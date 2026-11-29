@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
+import { PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
+import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
 import ClosetRoom, { isFloor } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
@@ -16,6 +17,7 @@ const HINTS = {
 };
 
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
+const SETTINGS_KEY = 'ondressme.closet.settings';
 
 // Pregunta el nombre con el que se guardará la prenda.
 function NamePrompt({ file, onSave, onCancel }) {
@@ -68,6 +70,12 @@ export default function ClosetPage() {
   const [hoverId, setHoverId] = useState(null);
   const [panel, setPanel] = useState(false); // pop-up "Mi closet": subir y quitar prendas
   const [sheet, setSheet] = useState(true); // panel de datos abierto u oculto hacia abajo
+  const [options, setOptions] = useState(false); // pop-up de opciones (engrane del header)
+  // letra/acabado/color de los letreros y luz del cuarto; se recuerdan en este navegador
+  const [look, setLook] = useState(() => {
+    try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return DEFAULT_SETTINGS; }
+  });
+  useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(look)); }, [look]);
   // rail: pared que se ve (una por categoría, ver WALLS). level: 'hang' (prendas colgadas) o 'floor' (en el piso bajo la barra)
   // zoom (en modo 'rail'): 'mid' = vista media (se ve un tramo de la barra) o 'near' = cerca. Al entrar se empieza en la media.
   const [nav, setNav] = useState({ mode: 'rail', zoom: 'mid', rail: START_RAIL, level: 'hang', selected: null, steps: 0 });
@@ -253,11 +261,11 @@ export default function ClosetPage() {
           </div>
           <button
             type="button"
-            aria-label="Subir prenda"
-            onClick={() => setPanel(true)}
+            aria-label="Opciones"
+            onClick={() => setOptions(true)}
             className="shrink-0 rounded-lg p-1.5 text-slate-200 hover:bg-slate-800 hover:text-violet-300"
           >
-            <SquarePlus size={24} />
+            <Settings size={24} />
           </button>
         </div>
       </header>
@@ -279,6 +287,7 @@ export default function ClosetPage() {
             scroll={scroll}
             motion={motion}
             gesture={gesture}
+            look={look}
             onSelect={(id) => setNav((n) => {
               if (n.mode !== 'rail') return n;
               const item = items.find((i) => i.id === id); // en vista media se puede abrir algo del piso o colgado
@@ -343,8 +352,17 @@ export default function ClosetPage() {
         <a href="#" className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-slate-400 hover:text-slate-100">
           <PersonStanding size={24} /> Probador
         </a>
-        <WallNavButton wall={nav.rail} onPick={goWall} />
+        <WallNavButton wall={nav.rail} onPick={goWall} onUpload={() => setPanel(true)} />
       </nav>
+
+      {options && (
+        <SettingsPanel
+          settings={look}
+          onChange={setLook}
+          onUpload={() => { setOptions(false); setPanel(true); }}
+          onClose={() => setOptions(false)}
+        />
+      )}
 
       {panel && (
         <div

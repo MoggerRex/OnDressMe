@@ -217,7 +217,8 @@ function Room() {
   );
 }
 
-export default function ClosetRoom({ items, nav, scroll, motion, gesture, onSelect, onHover, onMove, onGarmentError }) {
+// look: opciones del usuario (letra/acabado/color de los letreros y la luz del cuarto)
+export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, onSelect, onHover, onMove, onGarmentError }) {
   const placed = placeItems(items, isFloor);
   const floor = nav.level === 'floor';
   // drag: { id, rail (barra actual bajo el puntero), floor, sx, sy (inicio en pantalla), moved }; held.x: x del puntero en la barra
@@ -233,9 +234,10 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, onSele
   return (
     <>
       <color attach="background" args={['#14111a']} />
-      <ambientLight intensity={0.9} />
-      <pointLight position={[0, 2.8, 0]} intensity={14} />
-      <pointLight position={[0, 2.6, -2]} intensity={8} />
+      {/* luz del cuarto: encendida con el color elegido; apagada queda una penumbra (se ven los letreros de neón) */}
+      <ambientLight intensity={look.lightOn ? 0.9 : 0.06} color={look.lightColor} />
+      <pointLight position={[0, 2.8, 0]} intensity={look.lightOn ? 14 : 0} color={look.lightColor} />
+      <pointLight position={[0, 2.6, -2]} intensity={look.lightOn ? 8 : 0} color={look.lightColor} />
       <Room />
       <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} floor={floor} scroll={scroll} motion={motion} />
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
@@ -247,7 +249,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, onSele
             <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3, 10]} />
             <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
           </mesh>
-          <WallSign text={WALL_SIGNS[ri]} />
+          <WallSign text={WALL_SIGNS[ri]} font={look.font} color={look.color} finish={look.finish} light={look.lightOn ? look.lightColor : null} />
         </group>
       ))}
       {/* cada prenda en el marco de su barra; al arrastrarla a otra barra solo cambia ese marco (no se vuelve a cargar) */}
