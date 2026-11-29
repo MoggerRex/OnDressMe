@@ -4,20 +4,23 @@ import * as THREE from 'three';
 import HangingGarment from './HangingGarment';
 import FloorShoe from './FloorShoe';
 import { CUTS } from './cuts';
-import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, placeItems, railToWorld, slotAt, slotX, worldToRail } from './layout';
+import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, placeItems, railToWorld, slotAt, slotX, worldToRail } from './layout';
 
 export const isFloor = (item) => Boolean(CUTS[item.cut]?.floor);
 
-const W = 8, D = 6, H = 3;
+const W = ROOM, D = ROOM, H = 3;
 
-const OVERVIEW_DIST = 5.4; // m de la barra en vista general vertical (la pared de enfrente está a 5.7 m de la del fondo)
+const OVERVIEW_DIST = 5.4; // m de la barra en vista general vertical (la barra de enfrente está a 7.4 m: queda espacio para sus prendas)
+const CENTER = ROOM / 2 - 0.3; // m de cada barra al centro del cuarto
+const TURN = 4.5; // 1/s: rapidez del giro de la cámara entre paredes (resorte críticamente amortiguado)
 
 // Cámara estática: en 'overview' mira la barra elegida desde el centro; en 'rail'/'detail' se acerca a ella y sigue a scroll.cur.
 function CameraRig({ mode, zoom, rail, floor, scroll, motion }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  const pos = useRef(null);
-  const look = useRef(new THREE.Vector3());
+  // estado de la cámara: posición + hacia dónde mira (yaw/pitch, con su velocidad de giro)
+  const cam = useRef(null);
+  const tmp = useRef(new THREE.Vector3()).current;
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -43,22 +46,32 @@ function CameraRig({ mode, zoom, rail, floor, scroll, motion }) {
     const back = mode === 'detail' ? 0.3 : portrait ? 0.6 : 0;
     // piso (zapatos): la cámara baja y mira la fila de zapatos bajo la barra
     // vista general en vertical: se retrocede frente a la barra elegida, casi hasta la pared de enfrente
-    const wantPos = !near ? (portrait ? railToWorld(rail, 0, -0.35, OVERVIEW_DIST) : new THREE.Vector3(0, 1.65, 0.6))
+    // vista general: en horizontal desde el centro del cuarto; en vertical más atrás, frente a la pared elegida
+    const mid = mode === 'rail' && zoom === 'mid';
+    const wantPos = !near ? railToWorld(rail, 0, -0.35, portrait ? OVERVIEW_DIST : CENTER)
       // en detalle de zapatos cámara y zapato se adelantan 20 cm más: el desenfoque queda delante de las prendas
       // colgadas (cuyo dobladillo baja hasta la altura de la cámara) y detrás del zapato al girarlo
+      // vista media: a medio camino entre la lejana y la cercana (se ven varias prendas y, abajo, el calzado)
+      : mid ? railToWorld(rail, scroll.cur, -0.4, portrait ? 3.4 : 2.6)
       : floor ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.42, FLOOR_Z + 0.62 + (mode === 'detail' ? back + 0.2 : back))
-      // vista media: a medio camino entre la lejana y la cercana (se ven varias prendas)
-      : mode === 'rail' && zoom === 'mid' ? railToWorld(rail, scroll.cur, -0.4, portrait ? 3.4 : 2.6)
       : railToWorld(rail, scroll.cur, -0.35, 1.6 + back);
     const wantLook = !near ? railToWorld(rail, 0, -0.3, 0)
+      : mid ? railToWorld(rail, scroll.cur, -0.45, 0)
       : floor ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.12 + (mode === 'detail' ? 0.3 : 0), FLOOR_Z)
-      : railToWorld(rail, scroll.cur, mode === 'rail' && zoom === 'mid' ? -0.45 : -0.35, 0);
-    if (!pos.current) { pos.current = wantPos.clone(); look.current.copy(wantLook); }
-    const k = 1 - Math.exp(-(scroll.dragging ? 12 : 4) * dt);
-    pos.current.lerp(wantPos, k);
-    look.current.lerp(wantLook, k);
-    camera.position.copy(pos.current);
-    camera.lookAt(look.current);
+      : railToWorld(rail, scroll.cur, -0.35, 0);
+    const d = tmp.copy(wantLook).sub(wantPos);
+    const yawW = Math.atan2(d.x, d.z), pitchW = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    if (!cam.current) cam.current = { pos: wantPos.clone(), yaw: yawW, pitch: pitchW, vy: 0, vp: 0 };
+    const c = cam.current;
+    c.pos.lerp(wantPos, 1 - Math.exp(-(scroll.dragging ? 12 : 4) * dt));
+    // Giro hacia la pared elegida con un resorte críticamente amortiguado: arranca y se detiene suave, y una pared
+    // lejana (p. ej. la de atrás) se alcanza con más velocidad de giro, no con más tiempo. Siempre por el lado corto.
+    const dYaw = Math.atan2(Math.sin(yawW - c.yaw), Math.cos(yawW - c.yaw));
+    c.vy += (TURN * TURN * dYaw - 2 * TURN * c.vy) * dt; c.yaw += c.vy * dt;
+    c.vp += (TURN * TURN * (pitchW - c.pitch) - 2 * TURN * c.vp) * dt; c.pitch += c.vp * dt;
+    camera.position.copy(c.pos);
+    const cp = Math.cos(c.pitch);
+    camera.lookAt(tmp.set(c.pos.x + Math.sin(c.yaw) * cp, c.pos.y + Math.sin(c.pitch), c.pos.z + Math.cos(c.yaw) * cp));
   });
   return null;
 }
@@ -99,9 +112,10 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Ve
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 // ¿Sobre qué barra y en qué x está el puntero? Colgadas: plano vertical de cada barra. Zapatos: el piso, junto a la pared.
-function pointerOnRail(floor) {
+function pointerOnRail(floor, wall) {
   let best = null;
   RAILS.forEach(({ pos, rotY }, rail) => {
+    if (rail !== wall) return; // cada prenda se queda en la pared de su categoría
     let local, score;
     if (floor) {
       if (!ray.ray.intersectPlane(floorPlane, hit)) return;
@@ -167,7 +181,7 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
     }
     ndc.set(px, py);
     ray.setFromCamera(ndc, camera);
-    const on = pointerOnRail(drag.floor);
+    const on = pointerOnRail(drag.floor, drag.rail);
     if (!on) return;
     held.x = on.x;
     // vista de barra: la prenda nunca va más rápido que la cámara; se queda dentro de lo que la cámara ve en ese momento
@@ -242,7 +256,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, onSele
           x: pl.x,
           held: isHeld,
           heldPos: held,
-          interactive: nav.mode === 'rail' && rail === nav.rail && pl.floor === floor,
+          interactive: nav.mode === 'rail' && rail === nav.rail && (nav.zoom === 'mid' || pl.floor === floor),
           draggable: nav.mode !== 'detail',
           selected: nav.selected === item.id,
           steps: nav.steps,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export const label = 'Tenis / zapatos';
+export const wall = 2; // pared 3 del closet
 export const floor = true; // va en el piso bajo la barra, no colgado
 
 const LENGTH = 0.3; // m: largo del tenis

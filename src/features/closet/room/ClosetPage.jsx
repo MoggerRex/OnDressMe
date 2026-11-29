@@ -1,30 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
+import WallNavButton from './WallNavButton';
 import ClosetRoom, { isFloor } from './ClosetRoom';
-import { CUTS } from './cuts';
+import { CUTS, WALLS, guessCut } from './cuts';
 import { RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, slotX } from './layout';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
 const HINTS = {
   mid: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↑ acercarse · ↓ / Esc alejarse',
-  overview: '← → cambia de barra · ↑ acercarse · arrastra una prenda para cambiarla de lugar',
+  overview: '← → cambia de pared · ↑ acercarse · arrastra una prenda para cambiarla de lugar · mantén presionado Closet para ir a una pared',
   rail: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↓ zapatos / alejarse · Esc alejarse',
   floor: '← → o scroll recorre los zapatos · clic en uno para verlo · arrástralo para moverlo · ↑ prendas · ↓ / Esc alejarse',
   detail: '← → gira la prenda · Esc la devuelve a la barra',
 };
 
-const RAIL_NAMES = ['Izquierda', 'Fondo', 'Derecha'];
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 
 // Pregunta el nombre con el que se guardará la prenda.
 function NamePrompt({ file, onSave, onCancel }) {
   const [name, setName] = useState(file.name.replace(/\.[^.]+$/, ''));
-  const [cut, setCut] = useState(
-    /tenis|zapat|shoe|sneaker|bota/i.test(file.name) ? 'shoes'
-      : /pantal|pant|jean/i.test(file.name) ? 'pants'
-        : /larga|long/i.test(file.name) ? 'longSleeve' : 'tshirt',
-  );
+  const [cut, setCut] = useState(() => guessCut(file.name));
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4">
       <form
@@ -48,7 +44,11 @@ function NamePrompt({ file, onSave, onCancel }) {
             onChange={(e) => setCut(e.target.value)}
             className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none focus:border-violet-500"
           >
-            {Object.entries(CUTS).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+            {WALLS.map((wall, w) => (
+              <optgroup key={wall} label={`Pared ${w + 1} · ${wall}`}>
+                {Object.entries(CUTS).filter(([, c]) => c.wall === w).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
         <div className="mt-4 flex justify-end gap-2 text-sm">
@@ -66,9 +66,9 @@ export default function ClosetPage() {
   const [pending, setPending] = useState([]); // archivos esperando nombre
   const [query, setQuery] = useState('');
   const [hoverId, setHoverId] = useState(null);
-  const [panel, setPanel] = useState(false);
-  const [sheet, setSheet] = useState(true); // panel de datos abierto u oculto hacia abajo // pop-up "Mi closet": subir y quitar prendas
-  // level: 'hang' (prendas colgadas) o 'floor' (zapatos en el piso bajo la barra)
+  const [panel, setPanel] = useState(false); // pop-up "Mi closet": subir y quitar prendas
+  const [sheet, setSheet] = useState(true); // panel de datos abierto u oculto hacia abajo
+  // rail: pared que se ve (una por categoría, ver WALLS). level: 'hang' (prendas colgadas) o 'floor' (en el piso bajo la barra)
   // zoom (en modo 'rail'): 'mid' = vista media (se ve un tramo de la barra) o 'near' = cerca. Al entrar se empieza en la media.
   const [nav, setNav] = useState({ mode: 'rail', zoom: 'mid', rail: START_RAIL, level: 'hang', selected: null, steps: 0 });
   const scroll = useRef({ target: 0, cur: 0 }).current; // posición de la cámara a lo largo de la barra (m)
@@ -76,13 +76,19 @@ export default function ClosetPage() {
   const live = useRef({});
   const placed = placeItems(items, isFloor);
   const rangeOf = (rail, level) => railRange(placed, rail, level === 'floor');
-  live.current = { nav, rangeOf, range: rangeOf(nav.rail, nav.level) || [0, 0] };
+  // en vista media se recorre todo lo de la pared (colgado y en el piso); de cerca, solo la fila que se ve
+  const rangeNow = (n) => {
+    if (n.zoom !== 'mid') return rangeOf(n.rail, n.level) || [0, 0];
+    const rs = [rangeOf(n.rail, 'hang'), rangeOf(n.rail, 'floor')].filter(Boolean);
+    return rs.length ? [Math.min(...rs.map((r) => r[0])), Math.max(...rs.map((r) => r[1]))] : [0, 0];
+  };
+  live.current = { nav, rangeOf, range: rangeNow(nav) };
 
   function savePending(name, cut) {
     const f = pending[0];
-    const slot = freeSlot(items, Boolean(CUTS[cut]?.floor), isFloor);
-    // la cámara va hacia la prenda nueva si está en esa barra (si no, podría quedar fuera de vista)
-    if (nav.mode === 'rail' && slot.rail === nav.rail && !CUTS[cut]?.floor === (nav.level === 'hang')) scroll.target = slotX(slot.n);
+    const slot = freeSlot(items, CUTS[cut], isFloor); // se guarda en la pared de su categoría
+    // la cámara va hacia la prenda nueva si cae en la pared que se está viendo (si no, podría quedar fuera de vista)
+    if (nav.mode === 'rail' && slot.rail === nav.rail) scroll.target = slotX(slot.n);
     setItems((cur) => [...cur, {
       id: crypto.randomUUID(), name, cut, ext: f.name.slice(-3).toLowerCase(), size: f.size, url: URL.createObjectURL(f),
       slot,
@@ -115,6 +121,13 @@ export default function ClosetPage() {
     document.activeElement?.blur();
   }
 
+  // Ir a una pared (abanico del botón Closet): la cámara gira hacia ella y queda en vista media, centrada en lo que tenga.
+  function goWall(w) {
+    const r = rangeNow({ rail: w, zoom: 'mid' });
+    scroll.target = scroll.cur = (r[0] + r[1]) / 2;
+    setNav({ mode: 'rail', zoom: 'mid', rail: w, level: 'hang', selected: null, steps: 0 });
+  }
+
   const results = query.trim()
     ? items.filter((i) => i.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 6)
     : [];
@@ -133,11 +146,11 @@ export default function ClosetPage() {
     };
     const dir = k === 'right' ? 1 : k === 'left' ? -1 : 0;
     if (n.mode === 'overview') {
-      if (dir) setNav({ ...n, rail: Math.min(RAILS.length - 1, Math.max(0, n.rail + dir)) });
+      if (dir) setNav({ ...n, rail: (n.rail + dir + RAILS.length) % RAILS.length }); // las 4 paredes dan la vuelta
       // lejana -> media (al centro de la barra, aunque esté vacía)
       else if (k === 'up') {
-        const r = rangeOf(n.rail, 'hang');
-        scroll.target = scroll.cur = r ? (r[0] + r[1]) / 2 : 0; // centrada sobre las prendas de esa barra
+        const r = rangeNow({ rail: n.rail, zoom: 'mid' });
+        scroll.target = scroll.cur = (r[0] + r[1]) / 2; // centrada sobre lo que tenga esa pared
         setNav({ ...n, mode: 'rail', level: 'hang', zoom: 'mid' });
       }
     } else if (n.mode === 'rail') {
@@ -145,14 +158,18 @@ export default function ClosetPage() {
       if (dir) scroll.target = clamp(scroll.target + dir * SPACING, range);
       else if (k === 'up') {
         if (n.level === 'floor') enter('hang');
-        else if (n.zoom === 'mid') { scroll.target = clamp(scroll.target, range); setNav({ ...n, zoom: 'near' }); }
+        else if (n.zoom === 'mid') {
+          // de media a cerca: las prendas colgadas; si la pared solo tiene cosas en el piso (calzado), directo a ellas
+          const r = rangeOf(n.rail, 'hang');
+          if (r || !enter('floor')) { scroll.target = clamp(scroll.target, r || [0, 0]); setNav({ ...n, zoom: 'near' }); }
+        }
       } else if (k === 'down' && n.level === 'hang' && n.zoom === 'near' && enter('floor')) { /* baja a los zapatos */ }
       else if ((k === 'down' || k === 'back') && (n.level === 'floor' || n.zoom === 'near')) setNav({ ...n, level: 'hang', zoom: 'mid' });
       else setNav({ ...n, mode: 'overview' }); // desde la vista media
     } else if (dir) {
       setNav({ ...n, steps: n.steps + dir });
     } else if (k === 'back') {
-      setNav({ ...n, mode: 'rail', selected: null });
+      setNav({ ...n, mode: 'rail', selected: null, level: n.zoom === 'mid' ? 'hang' : n.level });
     }
   };
 
@@ -262,7 +279,11 @@ export default function ClosetPage() {
             scroll={scroll}
             motion={motion}
             gesture={gesture}
-            onSelect={(id) => setNav((n) => (n.mode === 'rail' ? { ...n, mode: 'detail', selected: id, steps: 0 } : n))}
+            onSelect={(id) => setNav((n) => {
+              if (n.mode !== 'rail') return n;
+              const item = items.find((i) => i.id === id); // en vista media se puede abrir algo del piso o colgado
+              return { ...n, mode: 'detail', selected: id, steps: 0, level: item && isFloor(item) ? 'floor' : 'hang' };
+            })}
             onHover={setHoverId}
             onMove={move}
             onGarmentError={remove}
@@ -295,7 +316,7 @@ export default function ClosetPage() {
             <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs md:mt-3 md:gap-y-1.5 md:text-sm">
               <dt className="text-slate-400">Tipo</dt><dd>{CUTS[shown.cut]?.label}</dd>
               <dt className="text-slate-400">Formato</dt><dd>{shown.ext.toUpperCase()} · {(shown.size / 1048576).toFixed(2)} MB</dd>
-              <dt className="text-slate-400">Barra</dt><dd>{RAIL_NAMES[shownPl.rail]}{shownPl.floor ? ' (piso)' : ''}</dd>
+              <dt className="text-slate-400">Pared</dt><dd>{shownPl.rail + 1} · {WALLS[shownPl.rail]}{shownPl.floor ? ' (piso)' : ''}</dd>
               <dt className="text-slate-400">Posición</dt><dd>{shownPl.n + 1}</dd>
             </dl>
           </section>
@@ -322,9 +343,7 @@ export default function ClosetPage() {
         <a href="#" className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-slate-400 hover:text-slate-100">
           <PersonStanding size={24} /> Probador
         </a>
-        <span aria-current="page" className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-pink-300">
-          <Shirt size={24} /> Closet
-        </span>
+        <WallNavButton wall={nav.rail} onPick={goWall} />
       </nav>
 
       {panel && (

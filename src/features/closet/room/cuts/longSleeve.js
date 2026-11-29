@@ -4,6 +4,7 @@ import * as tshirt from './tshirt';
 const { clamp, smoothstep } = THREE.MathUtils;
 
 export const label = 'Playera manga larga';
+export const wall = 0; // pared 1 del closet
 
 // Playera de manga larga: cuelga igual que la de manga corta (mismo giro de mangas sobre el hombro y misma física),
 // con la manga más cerrada hacia el cuerpo. Solo cambia cómo se mide la prenda: los modelos de manga larga suelen venir

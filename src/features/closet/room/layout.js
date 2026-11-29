@@ -4,14 +4,17 @@ export const RAIL_Y = 2.0;
 export const PER_RAIL = 14;
 export const SPACING = 0.4; // separación entre ganchos: las prendas no se tocan
 export const RAIL_LEN = PER_RAIL * SPACING;
-// Orden de navegación con ←/→: izquierda, fondo, derecha. Las prendas miran hacia el centro del cuarto.
+export const ROOM = 8; // m: cuarto cuadrado de 8 x 8, una barra por pared
+const WALL = ROOM / 2 - 0.3; // las barras van a 30 cm de cada pared
+// Una pared por categoría, numeradas como reloj desde la que se ve al entrar: 1 frente, 2 derecha, 3 atrás, 4 izquierda.
+// Las prendas miran hacia el centro del cuarto. ←/→ pasa a la pared de al lado.
 export const RAILS = [
-  { pos: [-3.7, RAIL_Y, 0], rotY: Math.PI / 2 },
-  { pos: [0, RAIL_Y, -2.7], rotY: 0 },
-  { pos: [3.7, RAIL_Y, 0], rotY: -Math.PI / 2 },
+  { pos: [0, RAIL_Y, -WALL], rotY: 0 },
+  { pos: [WALL, RAIL_Y, 0], rotY: -Math.PI / 2 },
+  { pos: [0, RAIL_Y, WALL], rotY: Math.PI },
+  { pos: [-WALL, RAIL_Y, 0], rotY: Math.PI / 2 },
 ];
-export const START_RAIL = 1;
-const FILL = [1, 0, 2]; // la barra del fondo se llena primero
+export const START_RAIL = 0; // al entrar: pared 1 (camisas)
 
 export const slotX = (n) => (n - (PER_RAIL - 1) / 2) * SPACING;
 // lugar más cercano a una posición x a lo largo de la barra
@@ -25,12 +28,13 @@ export function placeItems(items, isFloor) {
   return items.map((item) => ({ rail: item.slot.rail, x: slotX(item.slot.n), n: item.slot.n, floor: isFloor(item) }));
 }
 
-// Primer lugar libre de esa fila (la barra del fondo se llena primero).
-// shortcut: con las 3 barras llenas (42 prendas o 42 zapatos) los lugares se reutilizan (se solapan); agregar barras al llegar a ese límite.
-export function freeSlot(items, floor, isFloor) {
-  const taken = new Set(items.filter((i) => isFloor(i) === floor).map((i) => `${i.slot.rail}:${i.slot.n}`));
-  for (const rail of FILL) for (let n = 0; n < PER_RAIL; n++) if (!taken.has(`${rail}:${n}`)) return { rail, n };
-  return { rail: FILL[0], n: 0 };
+// Primer lugar libre en la pared de su categoría (`wall` del tipo de prenda), en su fila (colgada / piso).
+// shortcut: con la fila llena (14 lugares) los lugares se reutilizan (se solapan); agregar más barras al llegar a ese límite.
+export function freeSlot(items, cutDef, isFloor) {
+  const rail = cutDef.wall, floor = Boolean(cutDef.floor);
+  const taken = new Set(items.filter((i) => i.slot.rail === rail && isFloor(i) === floor).map((i) => i.slot.n));
+  for (let n = 0; n < PER_RAIL; n++) if (!taken.has(n)) return { rail, n };
+  return { rail, n: taken.size % PER_RAIL };
 }
 
 export function railRange(placed, rail, floor = false) {

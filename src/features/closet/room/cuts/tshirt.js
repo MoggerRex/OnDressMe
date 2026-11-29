@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const { smoothstep, lerp, clamp } = THREE.MathUtils;
 
 export const label = 'Playera manga corta';
+export const wall = 0; // pared 1 del closet
 
 // Pose colgada de una playera de manga corta (modelo en "T"): las mangas giran sobre el hombro hasta colgar.
 // `fit` permite a otros cortes reusar esta misma caída cambiando solo cómo se mide la prenda (ver longSleeve.js).

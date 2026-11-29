@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const { clamp, lerp } = THREE.MathUtils;
 
 export const label = 'Pantalón';
+export const wall = 3; // pared 4 del closet
 // largo de pretina a dobladillo. Las playeras miden 0.8 m; un pantalón de adulto es ~1.4 veces ese largo,
 // así ambas prendas parecen de la misma persona.
 export const height = 1.15;
