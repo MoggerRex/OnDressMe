@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
 import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
 import ClosetRoom, { isFloor } from './ClosetRoom';
@@ -234,8 +234,9 @@ export default function ClosetPage() {
         <h1 className="shrink-0 bg-gradient-to-r from-pink-400 to-violet-400 bg-clip-text text-xl font-bold text-transparent">
           OnDressMe
         </h1>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="relative min-w-0">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          {/* el buscador toma el espacio libre del header; su lista sale justo debajo, del mismo ancho */}
+          <div className="relative min-w-0 max-w-sm flex-1">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
@@ -246,10 +247,10 @@ export default function ClosetPage() {
               }}
               placeholder="Buscar prenda…"
               aria-label="Buscar prenda"
-              className="w-36 rounded-full border border-slate-700 bg-slate-900 py-1.5 pl-9 pr-3 text-sm outline-none focus:border-violet-500 sm:w-56"
+              className="w-full rounded-full border border-slate-700 bg-slate-900 py-1.5 pl-9 pr-3 text-sm outline-none focus:border-violet-500"
             />
             {query.trim() && (
-              <ul className="absolute right-0 z-20 mt-2 w-64 max-w-[80vw] overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-sm shadow-xl">
+              <ul className="absolute inset-x-0 z-20 mt-2 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-sm shadow-xl">
                 {results.map((i) => (
                   <li key={i.id}>
                     <button type="button" onClick={() => goTo(i)} className="block w-full truncate px-4 py-2 text-left hover:bg-slate-800">{i.name}</button>
@@ -359,7 +360,10 @@ export default function ClosetPage() {
         <SettingsPanel
           settings={look}
           onChange={setLook}
+          items={items}
+          wall={nav.rail}
           onUpload={() => { setOptions(false); setPanel(true); }}
+          onRemove={remove}
           onClose={() => setOptions(false)}
         />
       )}
@@ -371,8 +375,11 @@ export default function ClosetPage() {
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPanel(false); } }}
         >
           <section role="dialog" aria-modal="true" aria-label="Mi closet" className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-semibold"><Shirt size={17} /> Mi closet</h2>
+            <div className="mb-4 flex items-center gap-2">
+              <button type="button" aria-label="Regresar a opciones" onClick={() => { setPanel(false); setOptions(true); }} className="-ml-1 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100">
+                <ChevronLeft size={18} />
+              </button>
+              <h2 className="flex flex-1 items-center gap-2 font-semibold"><Shirt size={17} /> Mi closet</h2>
               <button type="button" aria-label="Cerrar" onClick={() => setPanel(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100">
                 <X size={18} />
               </button>

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HexColorInput, HexColorPicker } from 'react-colorful';
-import { ChevronLeft, ChevronRight, Lightbulb, LightbulbOff, Settings, SquarePlus, Type, X } from 'lucide-react';
-import { SIGN_FONTS } from './WallSign';
+import { ChevronLeft, ChevronRight, Lightbulb, LightbulbOff, List, Settings, SquarePlus, Trash2, Type, X } from 'lucide-react';
+import { SIGN_FONTS, paintSign } from './WallSign';
+import { CUTS, WALLS, WALL_SIGNS } from './cuts';
+import { WALL_ICONS } from './icons';
 
 export const DEFAULT_SETTINGS = { font: 'sans', color: '#a855f7', finish: 'neon', lightOn: true, lightColor: '#ffffff' };
 
@@ -19,6 +21,32 @@ function ColorField({ color, onChange }) {
   );
 }
 
+// Vista previa del letrero tal como se dibuja en la pared (mismo lienzo), sobre un tono de pared iluminada o a oscuras.
+function SignPreview({ text, settings }) {
+  const canvas = useRef();
+  useEffect(() => {
+    paintSign(canvas.current, text, settings.font, settings.color, settings.finish);
+  }, [text, settings.font, settings.color, settings.finish]);
+  const dark = !settings.lightOn;
+  return (
+    <div
+      className="overflow-hidden rounded-lg border border-slate-700"
+      style={{ background: dark ? '#141218' : `linear-gradient(180deg, #e9e4dc, #cfc8bc)` }}
+    >
+      {/* el metal no brilla: a oscuras se ve apagado, igual que en el cuarto */}
+      <canvas
+        ref={canvas}
+        aria-label={`Vista previa: ${text}`}
+        className="block h-auto w-full"
+        style={{ filter: dark && settings.finish === 'metal' ? 'brightness(0.15)' : undefined }}
+      />
+    </div>
+  );
+}
+
+// Orden de la lista de prendas: Camisas, Pantalones, Chaquetas, Accesorios (índices de pared)
+const LIST_ORDER = [0, 3, 1, 2];
+
 function Row({ Icon, label, hint, onClick }) {
   return (
     <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-slate-800">
@@ -33,10 +61,10 @@ function Row({ Icon, label, hint, onClick }) {
 }
 
 // Pop-up de opciones del closet (botón de engrane del header).
-export default function SettingsPanel({ settings, onChange, onUpload, onClose }) {
-  const [view, setView] = useState('menu'); // 'menu' | 'type' | 'light'
+export default function SettingsPanel({ settings, onChange, items, wall, onUpload, onRemove, onClose }) {
+  const [view, setView] = useState('menu'); // 'menu' | 'type' | 'light' | 'list'
   const set = (patch) => onChange((cur) => ({ ...cur, ...patch })); // siempre sobre el valor más reciente
-  const title = { menu: 'Opciones', type: 'Tipografía de las paredes', light: 'Iluminación' }[view];
+  const title = { menu: 'Opciones', type: 'Tipografía de las paredes', light: 'Iluminación', list: 'Lista de prendas' }[view];
 
   return (
     <div
@@ -64,11 +92,13 @@ export default function SettingsPanel({ settings, onChange, onUpload, onClose })
             <Row Icon={SquarePlus} label="Subir una prenda" hint="Archivos .glb u .obj" onClick={onUpload} />
             <Row Icon={Type} label="Cambiar tipografía" hint="Letra, acabado y color de las palabras de las paredes" onClick={() => setView('type')} />
             <Row Icon={Lightbulb} label="Cambiar iluminación" hint={settings.lightOn ? 'Encendida' : 'Apagada'} onClick={() => setView('light')} />
+            <Row Icon={List} label="Lista de prendas" hint={`${items.length} ${items.length === 1 ? 'prenda' : 'prendas'} por categoría`} onClick={() => setView('list')} />
           </div>
         )}
 
         {view === 'type' && (
           <div className="space-y-4">
+            <SignPreview text={WALL_SIGNS[wall] ?? WALL_SIGNS[0]} settings={settings} />
             <div>
               <p className="mb-1.5 text-xs text-slate-400">Letra</p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -109,6 +139,37 @@ export default function SettingsPanel({ settings, onChange, onUpload, onClose })
             <button type="button" onClick={() => set({ font: DEFAULT_SETTINGS.font, color: DEFAULT_SETTINGS.color, finish: DEFAULT_SETTINGS.finish })} className="text-xs text-slate-400 underline-offset-2 hover:text-slate-100 hover:underline">
               Restablecer (neón morado)
             </button>
+          </div>
+        )}
+
+        {view === 'list' && (
+          <div className="space-y-4">
+            {LIST_ORDER.map((w) => {
+              const WallIcon = WALL_ICONS[w];
+              const mine = items.filter((i) => i.slot.rail === w);
+              return (
+                <div key={w}>
+                  <h3 className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-200">
+                    <WallIcon size={17} className="text-violet-300" /> {WALL_SIGNS[w]}
+                    <span className="text-xs font-normal text-slate-500">{mine.length}</span>
+                  </h3>
+                  <ul className="space-y-1">
+                    {mine.map((i) => (
+                      <li key={i.id} className="flex items-center gap-2 rounded-lg bg-slate-800/70 px-3 py-1.5">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm">{i.name}</span>
+                          <span className="block truncate text-xs text-slate-400">{CUTS[i.cut]?.label}</span>
+                        </span>
+                        <button type="button" aria-label={`Eliminar ${i.name}`} onClick={() => onRemove(i.id)} className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-700 hover:text-red-300">
+                          <Trash2 size={15} />
+                        </button>
+                      </li>
+                    ))}
+                    {!mine.length && <li className="px-1 text-xs text-slate-500">Sin prendas en {WALLS[w].toLowerCase()}.</li>}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
         )}
 

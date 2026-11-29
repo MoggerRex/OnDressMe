@@ -77,21 +77,26 @@ function drawMetal(g, text, x, y, color, fontPx) {
   g.strokeStyle = mix(base, '#000000', 0.35); g.lineWidth = 3; g.strokeText(text, x, y);
 }
 
-function drawSign(text, fontKey, color, finish) {
+// Dibuja el letrero en un lienzo de 2048x512 (también lo usa la vista previa de Opciones). Devuelve qué fracción del
+// ancho ocupan las letras.
+export function paintSign(c, text, fontKey, color, finish) {
   const f = SIGN_FONTS[fontKey] || SIGN_FONTS.sans;
   const fontPx = 250;
-  const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
   g.font = `${f.weight} ${fontPx}px ${f.family}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const x = W / 2, y = H / 2;
   if (finish === 'metal') drawMetal(g, text, x, y, color, fontPx);
   else drawNeon(g, text, x, y, color);
+  return g.measureText(text).width / W;
+}
 
-  // ancho real de las letras, como fracción del lienzo (para saber cuánto escalarlo)
-  const frac = g.measureText(text).width / W;
+function drawSign(text, fontKey, color, finish) {
+  const c = document.createElement('canvas');
+  const frac = paintSign(c, text, fontKey, color, finish);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
