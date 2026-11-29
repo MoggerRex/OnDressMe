@@ -3,7 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import HangingGarment from './HangingGarment';
 import FloorShoe from './FloorShoe';
-import { CUTS } from './cuts';
+import { CUTS, WALL_SIGNS } from './cuts';
+import WallSign from './WallSign';
 import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, placeItems, railToWorld, slotAt, slotX, worldToRail } from './layout';
 
 export const isFloor = (item) => Boolean(CUTS[item.cut]?.floor);
@@ -241,10 +242,13 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, onSele
       {/* zapatos: el seleccionado queda a ~0.6 m de la cámara y los del piso a ~1.1 m */}
       <DetailBackdrop active={nav.mode === 'detail'} dist={floor ? 0.7 : BACKDROP_DIST} />
       {RAILS.map((r, ri) => (
-        <mesh key={ri} position={r.pos} rotation={[0, r.rotY, Math.PI / 2]}>
-          <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3, 10]} />
-          <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
-        </mesh>
+        <group key={ri} position={r.pos} rotation={[0, r.rotY, 0]}>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3, 10]} />
+            <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
+          </mesh>
+          <WallSign text={WALL_SIGNS[ri]} />
+        </group>
       ))}
       {/* cada prenda en el marco de su barra; al arrastrarla a otra barra solo cambia ese marco (no se vuelve a cargar) */}
       {items.map((item, i) => {

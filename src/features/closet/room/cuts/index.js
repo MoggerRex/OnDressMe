@@ -29,6 +29,8 @@ export const CUTS = {
 
 // Paredes del closet, numeradas como reloj desde la que se ve al entrar (índice = barra en layout.RAILS)
 export const WALLS = ['Camisas y playeras', 'Chaquetas y sudaderas', 'Accesorios y calzado', 'Pantalones'];
+// Letrero de neón sobre cada barra
+export const WALL_SIGNS = ['Camisas', 'Chaquetas', 'Accesorios', 'Pantalones'];
 
 // Tipo sugerido por el nombre del archivo (el usuario lo puede cambiar al subirlo)
 const GUESS = [

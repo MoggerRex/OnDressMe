@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { WALLS } from './cuts';
 import { WALL_ICONS } from './icons';
 
+const DEG = Math.PI / 180;
 const HOLD_MS = 380; // mantener presionado para abrir el abanico
 // Abanico sobre el botón (como el menú de Pinterest): Pantalones, Camisas, Chaquetas, Accesorios, de izquierda a derecha,
-// sobre un arco suave (los de en medio más arriba) y apenas inclinados hacia afuera.
+// sobre un arco de círculo con centro en el botón. Ángulos iguales entre botones: todos quedan a la misma distancia
+// del vecino (62 px) y del botón; apenas inclinados hacia afuera.
 const ORDER = [3, 0, 1, 2];
-const SPOTS = [-84, -28, 28, 84].map((x) => ({ x, y: -(92 - 0.006 * x * x), rot: x * 0.12 }));
+const RADIUS = 90, STEP = 40; // px, grados entre botones
+const SPOTS = [-1.5, -0.5, 0.5, 1.5].map((k) => {
+  const a = DEG * k * STEP;
+  return { x: RADIUS * Math.sin(a), y: -RADIUS * Math.cos(a) - 6, rot: k * STEP * 0.2 };
+});
 
 // Botón "Closet" del navbar: su ícono es el de la pared que se está viendo. Mantenerlo presionado abre el abanico;
 // se elige deslizando el dedo hasta una pared y soltando, o tocándola después.
