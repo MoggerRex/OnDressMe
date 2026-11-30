@@ -6,6 +6,7 @@ import FloorShoe from './FloorShoe';
 import { CUTS, WALL_SIGNS } from './cuts';
 import WallSign from './WallSign';
 import AccessoryWall from './AccessoryWall';
+import RoomBody from './RoomBody';
 import { CABINET, CABINET_RAIL, MANNEQUIN_Z, NECK, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, levelOf, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
 
 // fila de una prenda: 'hang' (colgada) o su lugar en el mueble de accesorios (ver layout.SPOTS)
@@ -229,7 +230,8 @@ function Room({ b }) {
 }
 
 // look: opciones del usuario (letra/acabado/color de los letreros y la luz del cuarto)
-export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, onSelect, onHover, onMove, onGarmentError }) {
+export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, bodyUrl, onSelect, onHover, onMove, onGarmentError }) {
+  const view = useThree((s) => s.size);
   fitRoom(items, itemRow); // largo de cada pared según sus prendas (mueve las barras de RAILS)
   const bounds = { ...room };
   const placed = placeItems(items, itemRow);
@@ -256,6 +258,8 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
       {/* mueble: el accesorio abierto queda a 0.6 m de la cámara y el frente del mueble a ~1.35 m */}
       <DetailBackdrop active={nav.mode === 'detail'} dist={low ? 1.0 : BACKDROP_DIST} />
+      {/* el body de SAM 3D Body, parado en el cuarto: solo en la vista lejana */}
+      <RoomBody url={bodyUrl} rail={nav.rail} visible={nav.mode === 'overview'} camDist={view.width < view.height ? OVERVIEW_DIST : CENTER} />
       {RAILS.map((r, ri) => (
         // copia de pos: RAILS cambia en su lugar y el mismo arreglo no se volvería a aplicar
         <group key={ri} position={[...r.pos]} rotation={[0, r.rotY, 0]}>

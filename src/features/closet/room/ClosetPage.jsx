@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ChevronLeft, PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePen, SquarePlus, Trash2, Upload, X } from 'lucide-react';
 import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
 import ClosetRoom, { itemLevel, itemRow } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
 import { LEVELS, RAILS, SPACING, START_RAIL, freeSlot, levelOf, placeItems, railRange, rowOf, rowX } from './layout';
-import { deleteFile, loadItems, saveFile, saveMeta } from './storage';
+import { deleteFile, loadBody, loadItems, saveFile, saveMeta } from './storage';
+import OutfitPanel from './OutfitPanel';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
 // lugar de cada fila del mueble de accesorios, para el panel de datos
@@ -22,6 +23,38 @@ const HINTS = {
 
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 const SETTINGS_KEY = 'ondressme.closet.settings';
+
+// Cambia el nombre de una prenda ya guardada.
+function RenamePrompt({ item, onSave, onCancel }) {
+  const [name, setName] = useState(item.name);
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4"
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <form
+        aria-label="Editar nombre"
+        className="w-full max-w-80 rounded-xl border border-slate-700 bg-slate-900 p-5"
+        onSubmit={(e) => { e.preventDefault(); onSave(name.trim() || item.name); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}
+      >
+        <h3 className="flex items-center gap-2 font-semibold"><SquarePen size={17} className="text-violet-300" /> Editar nombre</h3>
+        <input
+          autoFocus
+          aria-label="Nombre de la prenda"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-violet-500"
+        />
+        <div className="mt-4 flex justify-end gap-2 text-sm">
+          <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-slate-300 hover:bg-slate-800">Cancelar</button>
+          <button type="submit" className="rounded-lg bg-violet-600 px-4 py-2 font-semibold hover:bg-violet-500">Guardar</button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 // Pregunta el nombre con el que se guardará la prenda.
 function NamePrompt({ file, onSave, onCancel }) {
@@ -87,6 +120,14 @@ export default function ClosetPage() {
   const [sheet, setSheet] = useState(true); // panel de datos abierto u oculto hacia abajo
   const [options, setOptions] = useState(false); // pop-up de opciones (engrane del header)
   const [confirmDel, setConfirmDel] = useState(null); // prenda a punto de borrarse (pide confirmación)
+  const [renaming, setRenaming] = useState(null); // prenda a la que se le cambia el nombre
+  const [outfit, setOutfit] = useState(false); // panel del outfit (vista lejana) abierto
+  const [bodyUrl, setBodyUrl] = useState(null); // body de SAM 3D Body, parado en el cuarto en la vista lejana
+  useEffect(() => {
+    let live = true, url = null;
+    loadBody().then((u) => { url = u; if (live) setBodyUrl(u); else if (u) URL.revokeObjectURL(u); });
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, []);
   // letra/acabado/color de los letreros y luz del cuarto; se recuerdan en este navegador
   const [look, setLook] = useState(() => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return DEFAULT_SETTINGS; }
@@ -134,6 +175,10 @@ export default function ClosetPage() {
       const other = cur.find((i) => i.id !== id && itemRow(i) === itemRow(me) && i.slot.rail === rail && i.slot.n === n);
       return cur.map((i) => (i === me ? { ...i, slot: { rail, n } } : i === other ? { ...i, slot: me.slot } : i));
     });
+  }
+
+  function rename(id, name) {
+    setItems((cur) => cur.map((i) => (i.id === id ? { ...i, name } : i)));
   }
 
   function remove(id) {
@@ -319,6 +364,7 @@ export default function ClosetPage() {
             motion={motion}
             gesture={gesture}
             look={look}
+            bodyUrl={bodyUrl}
             onSelect={(id) => setNav((n) => {
               if (n.mode !== 'rail') return n;
               const item = items.find((i) => i.id === id); // en vista media se puede abrir algo del piso o colgado
@@ -364,6 +410,16 @@ export default function ClosetPage() {
             {nav.mode === 'detail' && (
               <button
                 type="button"
+                aria-label={`Editar nombre de ${shown.name}`}
+                onClick={() => setRenaming(shown)}
+                className="-mb-1 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-violet-300"
+              >
+                <SquarePen size={18} />
+              </button>
+            )}
+            {nav.mode === 'detail' && (
+              <button
+                type="button"
                 aria-label={`Eliminar ${shown.name}`}
                 onClick={() => setConfirmDel(shown)}
                 className="-mb-1 -mr-1 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-red-300"
@@ -388,6 +444,9 @@ export default function ClosetPage() {
         <p className="pointer-events-none absolute bottom-4 left-4 hidden rounded-full bg-slate-900/80 px-4 py-2 text-xs text-slate-300 md:block">
           {HINTS[nav.mode !== 'rail' ? nav.mode : nav.zoom === 'mid' ? 'mid' : nav.level !== 'hang' ? 'floor' : 'rail']}
         </p>
+
+        {/* vista lejana: pestaña del panel del outfit en la orilla derecha */}
+        {nav.mode === 'overview' && <OutfitPanel open={outfit} onToggle={() => setOutfit((o) => !o)} />}
 
         {/* en detalle: salir y devolver la prenda a su lugar (igual que Esc) */}
         {nav.mode === 'detail' && (
@@ -478,6 +537,10 @@ export default function ClosetPage() {
             </div>
           </section>
         </div>
+      )}
+
+      {renaming && (
+        <RenamePrompt item={renaming} onSave={(name) => { rename(renaming.id, name); setRenaming(null); }} onCancel={() => setRenaming(null)} />
       )}
 
       {pending[0] && (

@@ -31,3 +31,10 @@ export const Pants = createLucideIcon('pants', [
 
 // Ícono de cada pared (mismo orden que WALLS y RAILS)
 export const WALL_ICONS = [Shirt, Jacket, Cap, Pants];
+
+// Cinto (lucide no tiene): la correa a los lados y la hebilla al centro con su pasador.
+export const Belt = createLucideIcon('belt', [
+  ['path', { d: 'M2 9h6M2 15h6M16 9h6M16 15h6', key: 'strap' }],
+  ['rect', { x: '8', y: '6', width: '8', height: '12', rx: '1.5', key: 'buckle' }],
+  ['path', { d: 'M11 12h5', key: 'prong' }],
+]);

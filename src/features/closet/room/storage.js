@@ -45,3 +45,12 @@ export async function loadItems() {
   }
   return out;
 }
+
+// Body (maniquí de SAM 3D Body) que se ve parado en el cuarto en la vista lejana. Se guarda junto a los archivos de las
+// prendas, con su propia clave.
+const BODY_KEY = 'body';
+export const saveBody = (blob) => run('readwrite', (s) => s.put(blob, BODY_KEY));
+export async function loadBody() {
+  const blob = await run('readonly', (s) => s.get(BODY_KEY)).catch(() => null);
+  return blob ? URL.createObjectURL(blob) : null;
+}
