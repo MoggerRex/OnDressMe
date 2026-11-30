@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { BELTS_PER_HOOK, BELT_GAP, CABINET, MANNEQUIN_Z, RAIL_Y, SPACING, slotX } from './layout';
+import { BELTS_PER_HOOK, CABINET, MANNEQUIN_Z, RAIL_Y, SPACING, rowX, slotX } from './layout';
 
 // Muebles de la pared de accesorios, en el marco de su barra (y desde la barra, z hacia el cuarto; la pared está en
 // z = -0.3). cells: cubos que tiene la pared (crece con las prendas, igual que la barra).
@@ -52,22 +52,29 @@ function Cabinet({ cells }) {
   );
 }
 
-// Maniquí de cuello para collares (busto plano de terciopelo negro sobre una base), uno sobre cada cubo, casi contra
-// la pared: al frente queda lugar para pulseras, relojes y lentes.
+// Maniquí de cuello para collares (busto de terciopelo negro: hombros redondos y anchos, cuello corto y grueso con la
+// tapa ovalada), uno sobre cada cubo, casi contra la pared: al frente quedan pulseras, relojes y lentes.
 function useBustGeometry() {
   return useMemo(() => {
     const s = new THREE.Shape();
-    s.moveTo(-0.075, 0);
-    s.bezierCurveTo(-0.08, 0.07, -0.085, 0.12, -0.06, 0.15); // costado y hombro
-    s.bezierCurveTo(-0.04, 0.17, -0.024, 0.175, -0.022, 0.2); // del hombro al cuello
-    s.lineTo(-0.022, 0.255);
-    s.quadraticCurveTo(0, 0.275, 0.022, 0.255); // tapa del cuello
-    s.lineTo(0.022, 0.2);
-    s.bezierCurveTo(0.024, 0.175, 0.04, 0.17, 0.06, 0.15);
-    s.bezierCurveTo(0.085, 0.12, 0.08, 0.07, 0.075, 0);
+    // mitad izquierda de abajo hacia arriba y luego la derecha (espejo): base un poco abierta, costados rectos,
+    // hombros redondos y un cuello corto, bien marcado (mucho más angosto que los hombros)
+    s.moveTo(-0.1, 0);
+    s.bezierCurveTo(-0.09, 0.06, -0.092, 0.12, -0.098, 0.165); // costado
+    s.bezierCurveTo(-0.102, 0.205, -0.085, 0.218, -0.06, 0.221); // hombro ancho y casi plano
+    s.lineTo(-0.045, 0.224);
+    s.quadraticCurveTo(-0.034, 0.23, -0.034, 0.245); // base del cuello
+    s.lineTo(-0.031, 0.285);
+    s.quadraticCurveTo(0, 0.291, 0.031, 0.285); // tapa del cuello
+    s.lineTo(0.034, 0.245);
+    s.quadraticCurveTo(0.034, 0.23, 0.045, 0.224);
+    s.lineTo(0.06, 0.221);
+    s.bezierCurveTo(0.085, 0.218, 0.102, 0.205, 0.098, 0.165);
+    s.bezierCurveTo(0.092, 0.12, 0.09, 0.06, 0.1, 0);
     s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3, curveSegments: 16 });
-    g.translate(0, 0, -0.02);
+    // bisel grueso: se ve redondeado de frente y de lado, como un busto acolchado
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.008, bevelSegments: 6, curveSegments: 24 });
+    g.translate(0, 0, -0.025);
     return g;
   }, []);
 }
@@ -77,7 +84,7 @@ function Mannequins({ cells, bust }) {
   return Array.from({ length: cells }, (_, i) => (
     <group key={i} position={[slotX(i), y, MANNEQUIN_Z]}>
       <mesh position={[0, 0.006, 0]}>
-        <boxGeometry args={[0.15, 0.012, 0.08]} />
+        <boxGeometry args={[0.23, 0.012, 0.11]} />
         <meshStandardMaterial color="#141416" roughness={0.9} />
       </mesh>
       <mesh geometry={bust} position={[0, 0.012, 0]}>
@@ -87,46 +94,30 @@ function Mannequins({ cells, bust }) {
   ));
 }
 
-// Gancho de cintos: tabla plana que cuelga de la barra con un gancho de alambre, con BELTS_PER_HOOK ganchitos que
-// salen al frente; de cada uno cuelga un cinto en línea recta.
-const tube = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 24, r, 6);
-function useHangerGeometry() {
-  return useMemo(() => ({
-    // sube por delante de la barra, pasa por encima y baja por detrás
-    hook: tube([[0, -0.064, 0], [0, -0.035, 0.022], [0, 0, 0.027], [0, 0.024, 0.012], [0, 0.026, -0.012], [0, 0.008, -0.027], [0, -0.012, -0.024]], 0.003),
-    // ganchito: baja de la tabla y se dobla hacia el frente y arriba (J)
-    peg: tube([[0, -0.1, 0.006], [0, -0.122, 0.012], [0, -0.134, 0.03], [0, -0.124, 0.046]], 0.0028),
-  }), []);
+// Ganchitos de cintos soldados al tubo, parejos a lo largo de toda la barra (BELTS_PER_HOOK por cubo): bajan del tubo y
+// se doblan hacia el frente y arriba (J); de cada uno cuelga un cinto en línea recta.
+function usePegGeometry() {
+  return useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
+    [[0, -0.008, 0.004], [0, -0.03, 0.006], [0, -0.046, 0.022], [0, -0.036, 0.04]].map((p) => new THREE.Vector3(...p)),
+  ), 20, 0.003, 6), []);
 }
 
-function BeltHangers({ cells, geo }) {
-  const width = BELT_GAP * BELTS_PER_HOOK + 0.02;
-  return Array.from({ length: cells }, (_, i) => (
-    <group key={i} position={[slotX(i), 0, 0]}>
-      <mesh geometry={geo.hook}>
-        <meshStandardMaterial color="#b8b8bc" metalness={0.9} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, -0.0835, 0]}>
-        <boxGeometry args={[width, 0.04, 0.016]} />
-        <meshStandardMaterial color="#26262a" roughness={0.55} />
-      </mesh>
-      {Array.from({ length: BELTS_PER_HOOK }, (_, k) => (
-        <mesh key={k} geometry={geo.peg} position={[(k - (BELTS_PER_HOOK - 1) / 2) * BELT_GAP, 0, 0]}>
-          <meshStandardMaterial color="#b8b8bc" metalness={0.9} roughness={0.25} />
-        </mesh>
-      ))}
-    </group>
+function BeltPegs({ cells, peg }) {
+  return Array.from({ length: cells * BELTS_PER_HOOK }, (_, n) => (
+    <mesh key={n} geometry={peg} position={[rowX('belt', n), 0, 0]}>
+      <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
+    </mesh>
   ));
 }
 
 export default function AccessoryWall({ cells }) {
   const bust = useBustGeometry();
-  const hanger = useHangerGeometry();
+  const peg = usePegGeometry();
   return (
     <group>
       <Cabinet cells={cells} />
       <Mannequins cells={cells} bust={bust} />
-      <BeltHangers cells={cells} geo={hanger} />
+      <BeltPegs cells={cells} peg={peg} />
     </group>
   );
 }

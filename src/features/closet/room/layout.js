@@ -48,24 +48,24 @@ export const slotAt = (x, cap = PER_RAIL) => THREE.MathUtils.clamp(Math.round(x 
 
 // Mueble de accesorios (pared 3): un cubo de SPACING de ancho por lugar, en dos filas (abajo tenis/zapatos, arriba
 // gorras/sombreros); encima, un maniquí de cuello por cubo (collares) pegado a la pared y, frente a él, pulseras, relojes y
-// lentes; en la barra, un gancho de cintos por cubo con BELTS_PER_HOOK ganchitos. Alturas en m desde el piso.
+// lentes; en la barra, BELTS_PER_HOOK ganchitos de cintos por cubo, soldados al tubo. Alturas en m desde el piso.
 export const CABINET_RAIL = 2; // pared de accesorios
 export const CABINET = { depth: 0.38, z: -0.1, board: 0.025, bottom: 0.09, middle: 0.385, top: 0.69 };
 export const BELTS_PER_HOOK = 4;
-export const BELT_GAP = 0.085; // m entre ganchitos de un gancho de cintos
+export const BELT_GAP = SPACING / BELTS_PER_HOOK; // m entre ganchitos: parejos a lo largo de toda la barra
 export const MANNEQUIN_Z = -0.2; // casi contra la pared (está a -0.3): deja lugar al frente para las pulseras
 // Dónde se apoya cada fila, en el marco de la barra (y desde la barra, z hacia el cuarto)
 export const SPOTS = {
   shoe: { y: -RAIL_Y + CABINET.bottom, z: CABINET.z },
   hat: { y: -RAIL_Y + CABINET.middle, z: CABINET.z },
-  neck: { y: -RAIL_Y + CABINET.top + 0.07, z: MANNEQUIN_Z + 0.04 }, // al pecho del maniquí
+  neck: { y: -RAIL_Y + CABINET.top + 0.09, z: MANNEQUIN_Z + 0.06 }, // al pecho del maniquí
   top: { y: -RAIL_Y + CABINET.top, z: 0.02 },
-  belt: { y: -0.132, z: 0.03 }, // cuelgan de los ganchitos
+  belt: { y: -0.05, z: 0.03 }, // cuelgan de los ganchitos del tubo
 };
 
 // Fila de un tipo de prenda: 'hang' (colgada con física) o un lugar del mueble de accesorios (spot del tipo)
 export const rowOf = (cutDef) => cutDef?.spot ?? 'hang';
-// Cubo / lugar de la barra que ocupa el lugar n de una fila (los cintos van de 4 en 4 en un gancho)
+// Cubo / lugar de la barra que ocupa el lugar n de una fila (los cintos van de 4 en 4 por cubo)
 export const cellOf = (row, n) => (row === 'belt' ? Math.floor(n / BELTS_PER_HOOK) : n);
 export const rowX = (row, n) => (row === 'belt'
   ? slotX(cellOf(row, n)) + ((n % BELTS_PER_HOOK) - (BELTS_PER_HOOK - 1) / 2) * BELT_GAP
