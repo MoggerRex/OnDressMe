@@ -5,7 +5,8 @@ import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
 import ClosetRoom, { itemLevel, itemRow } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
-import { LEVELS, RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, rowOf, rowX } from './layout';
+import { LEVELS, RAILS, SPACING, START_RAIL, freeSlot, levelOf, placeItems, railRange, rowOf, rowX } from './layout';
+import { deleteFile, loadItems, saveFile, saveMeta } from './storage';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
 // lugar de cada fila del mueble de accesorios, para el panel de datos
@@ -65,9 +66,20 @@ function NamePrompt({ file, onSave, onCancel }) {
   );
 }
 
-// shortcut: prendas solo en memoria, se pierden al recargar; persistir en IndexedDB/backend después.
+// shortcut: las prendas se guardan solo en este navegador (ver storage.js); un backend vendría después.
 export default function ClosetPage() {
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false); // ya se leyeron las prendas guardadas (antes no se guarda nada encima)
+  useEffect(() => {
+    let live = true;
+    loadItems().then((saved) => {
+      if (!live) { saved.forEach((i) => URL.revokeObjectURL(i.url)); return; }
+      setItems((cur) => [...saved, ...cur]);
+      setLoaded(true);
+    });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => { if (loaded) saveMeta(items); }, [items, loaded]);
   const [pending, setPending] = useState([]); // archivos esperando nombre
   const [query, setQuery] = useState('');
   const [hoverId, setHoverId] = useState(null);
@@ -100,10 +112,15 @@ export default function ClosetPage() {
   function savePending(name, cut) {
     const f = pending[0];
     const slot = freeSlot(items, CUTS[cut], itemRow); // se guarda en la pared de su categoría, en su fila
-    // la cámara va hacia la prenda nueva si cae en la pared que se está viendo (si no, podría quedar fuera de vista)
-    if (nav.mode === 'rail' && slot.rail === nav.rail) scroll.target = rowX(rowOf(CUTS[cut]), slot.n);
+    // la cámara va a verla de cerca, en su pared y su fila (si se suben varias, se queda en la última)
+    const row = rowOf(CUTS[cut]);
+    scroll.target = rowX(row, slot.n);
+    if (slot.rail !== nav.rail || nav.mode === 'overview') scroll.cur = scroll.target;
+    setNav({ mode: 'rail', zoom: 'near', rail: slot.rail, level: levelOf(row), selected: null, steps: 0 });
+    const id = crypto.randomUUID();
+    saveFile(id, f).catch(() => {}); // sin espacio o en modo privado: solo dura esta sesión
     setItems((cur) => [...cur, {
-      id: crypto.randomUUID(), name, cut, ext: f.name.slice(-3).toLowerCase(), size: f.size, url: URL.createObjectURL(f),
+      id, name, cut, ext: f.name.slice(-3).toLowerCase(), size: f.size, url: URL.createObjectURL(f),
       slot,
     }]);
     setPending((cur) => cur.slice(1));
@@ -120,6 +137,9 @@ export default function ClosetPage() {
   }
 
   function remove(id) {
+    const gone = items.find((i) => i.id === id);
+    if (gone) URL.revokeObjectURL(gone.url);
+    deleteFile(id).catch(() => {});
     setItems((cur) => cur.filter((i) => i.id !== id));
     setNav((n) => (n.selected === id ? { ...n, mode: 'rail', selected: null } : n));
   }
