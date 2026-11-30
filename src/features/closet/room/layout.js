@@ -66,7 +66,7 @@ export const SPOTS = {
 // Collar en el maniquí (m, desde su base; el busto es plano y su frente está en z = 0.047): pegado al frente, apenas
 // ladeado hacia el cuello; la parte de arriba rodea la base del cuello (top) y el dije cae sobre el pecho.
 // width: ancho del collar (más que el cuello, que mide ~8 cm).
-export const NECK = { top: 0.238, back: 0.05, front: 0.058, width: 0.11 };
+export const NECK = { top: 0.238, back: 0.05, front: 0.058, width: 0.11, perimeter: 0.5, center: 0.08 };
 
 // Niveles de la vista cercana, de arriba a abajo. En la pared de accesorios: cintos (en la barra), maniquíes con lo que
 // va sobre el mueble, y el mueble de madera. En las demás paredes solo hay prendas colgadas.

@@ -369,6 +369,18 @@ export default function ClosetPage() {
           {HINTS[nav.mode !== 'rail' ? nav.mode : nav.zoom === 'mid' ? 'mid' : nav.level !== 'hang' ? 'floor' : 'rail']}
         </p>
 
+        {/* en detalle: salir y devolver la prenda a su lugar (igual que Esc) */}
+        {nav.mode === 'detail' && (
+          <button
+            type="button"
+            aria-label="Cerrar vista de detalle"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => act.current('back')}
+            className="absolute right-3 top-3 rounded-full border border-slate-700 bg-slate-900/80 p-2 text-slate-200 shadow-lg backdrop-blur hover:bg-slate-800 hover:text-white"
+          >
+            <X size={20} />
+          </button>
+        )}
       </main>
 
       {/* navegación entre secciones, abajo como en una app */}

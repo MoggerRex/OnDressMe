@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { beltRig, necklaceRig } from './rope';
 
 export const label = 'Tenis / zapatos';
 export const wall = 2; // pared 3 del closet
@@ -43,14 +44,20 @@ export function buildShoe(scene, { size: LENGTH = 0.3, hang = false, single = fa
   } else if (drape && size.y < Math.min(size.x, size.z)) turn(new THREE.Matrix4().makeRotationX(-Math.PI / 2)); // acostado: se para
   // lado ancho a lo ancho (de frente a la cámara); en lo apoyado, el lado largo
   if (size.z > size.x) turn(new THREE.Matrix4().makeRotationY(Math.PI / 2));
-  if (drape) { fitDrape(meshes, box, drape); return finish(meshes); }
+  if (drape) {
+    // con física de cadena si el modelo es una cadena cerrada; si no, rígido sobre el pecho
+    const rig = necklaceRig(meshes, drape);
+    if (rig) return finish(meshes, rig);
+    fitDrape(meshes, box, drape);
+    return finish(meshes);
+  }
   const c = box.getCenter(new THREE.Vector3());
   const s = LENGTH / (hang ? size.y : Math.max(size.x, size.z) || 1);
   const mx = new THREE.Matrix4().makeScale(s, s, s)
     .multiply(new THREE.Matrix4().makeTranslation(-c.x, hang ? -box.max.y : -box.min.y, -c.z));
   meshes.forEach((m) => m.geometry.applyMatrix4(mx));
 
-  return finish(meshes);
+  return finish(meshes, hang ? beltRig(meshes, LENGTH) : null); // lo que cuelga se mece como cuerda
 }
 
 // Escala el collar al ancho del maniquí y lo ladea hacia atrás desde el dije: arriba queda detrás del cuello y el dije
@@ -88,12 +95,13 @@ function keepMainPiece(meshes) {
   }
 }
 
-function finish(meshes) {
+function finish(meshes, rig = null) {
   const root = new THREE.Group();
   meshes.forEach((m) => root.add(m));
 
   return {
     root,
+    rig,
     dispose() {
       meshes.forEach((m) => {
         m.geometry.dispose();

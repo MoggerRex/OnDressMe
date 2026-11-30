@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildShoe } from './cuts/shoes';
 
 const damp = THREE.MathUtils.damp;
+const _m = new THREE.Matrix4();
 const QUARTER = Math.PI / 2;
 
 class SkipOnError extends Component {
@@ -33,18 +34,28 @@ function ShoeModel({ scene, fit, present, hit, x, interactive, held, heldPos, dr
     // hover: se levanta un poco; seleccionado: sale al frente de la cámara
     // arrastrado: sigue al puntero y queda levantado como en hover
     p.x = damp(p.x, selected ? scroll.cur : held ? heldPos.x : x, held ? 12 : 7, dt);
-    const ty = selected ? present[0] : (hovered && interactive) || held ? 0.06 : 0;
+    // el collar no se levanta al pasar encima: está puesto en el maniquí
+    const ty = selected ? present[0] : (hovered && interactive && !fit.drape) || held ? 0.06 : 0;
     p.y = damp(p.y, ty, ty < p.y ? 3.5 : 7, dt); // baja más despacio de lo que sube: se posa suave
     p.z = damp(p.z, selected ? present[1] : 0, 7, dt);
     const cur = yaw.current.rotation.y, goal = selected ? steps * QUARTER : 0;
     yaw.current.rotation.y = damp(cur, goal + 2 * Math.PI * Math.round((cur - goal) / (2 * Math.PI)), 8, dt);
+    if (shoe.rig) {
+      // física de cuerda/cadena en el marco del lugar: la matriz del accesorio dentro de él
+      place.current.updateMatrix();
+      yaw.current.updateMatrix();
+      _m.multiplyMatrices(place.current.matrix, yaw.current.matrix);
+      const home = !selected && !held && Math.abs(p.x - x) + Math.abs(p.y) + Math.abs(p.z) < 0.004
+        && Math.abs(Math.sin(yaw.current.rotation.y / 2)) < 0.005;
+      shoe.rig.frame(dt, _m, { home, x });
+    }
   });
 
   return (
     <group
       ref={place}
       position={[x, 0, 0]}
-      onPointerOver={(e) => { e.stopPropagation(); setHovered(true); onHover(true); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHovered(true); onHover(true); if (interactive) shoe.rig?.poke(); }}
       onPointerOut={() => { setHovered(false); onHover(false); }}
       onPointerDown={onGrab}
       onClick={(e) => { e.stopPropagation(); if (interactive && e.delta <= 4) onSelect(); }} // delta > 4 px: fue un arrastre
