@@ -58,7 +58,9 @@ class Rope {
       pos[k] = p[0]; pos[k + 1] = p[1]; pos[k + 2] = p[2];
     }
     for (let it = 0; it < this.iterations; it++) {
-      for (let i = 0; i < this.len.length; i++) this.link(i, (i + 1) % n, this.len[i], 1);
+      // de ida y de vuelta en turnos: así no se carga hacia un lado (el collar queda parejo)
+      const L = this.len.length;
+      for (let c = 0; c < L; c++) { const i = it % 2 ? L - 1 - c : c; this.link(i, (i + 1) % n, this.len[i], 1); }
       if (this.bend) for (let i = 0; i < this.len2.length; i++) this.link(i, i + 2, this.len2[i], this.bend);
       if (this.collide) {
         for (let i = 0; i < n; i++) {
@@ -128,7 +130,7 @@ class Skin {
         off[v * 3 + 2] = _v.z - (a.z + (b.z - a.z) * bf);
       }
       mesh.frustumCulled = false; // se dobla: su caja original ya no sirve
-      return { pa, na, seg, f, off, nrm: na ? Float32Array.from(na.array) : null };
+      return { pa, na, seg, f, off, nrm: na ? Float32Array.from(na.array) : null, anchor };
     });
     this.q = new Float32Array(this.n * 4);
   }
@@ -142,8 +144,9 @@ class Skin {
       qa.setFromUnitVectors(ta.fromArray(restT, i * 3), tb.fromArray(curT, i * 3));
       qa.toArray(q, i * 4);
     }
-    for (const { pa, na, seg, f, off, nrm } of this.parts) {
+    for (const { pa, na, seg, f, off, nrm, anchor } of this.parts) {
       const P = pa.array, N = na?.array;
+      if (anchor != null) { this.hang(anchor, cur, curT, pa, na, off, nrm); continue; }
       for (let v = 0; v < seg.length; v++) {
         const i = seg[v], j = (i + 1) % n, t = f[v], s = 1 - t;
         const a = i * 3, b = j * 3, qi = i * 4, qj = j * 4;
@@ -164,6 +167,22 @@ class Skin {
     }
   }
 }
+
+Skin.prototype.hang = function hang(i, cur, curT, pa, na, off, nrm) {
+  // el dije cuelga derecho hacia abajo (por su peso): solo gira de lado a lado siguiendo la dirección de la cadena
+  const rt = this.restT, k = i * 3;
+  const a0 = Math.atan2(-rt[k + 2], rt[k]), a1 = Math.atan2(-curT[k + 2], curT[k]);
+  const h = Math.hypot(curT[k], curT[k + 2]) > 0.2 ? (a1 - a0) / 2 : 0;
+  const qy = Math.sin(h), qw = Math.cos(h);
+  const P = pa.array, N = na?.array;
+  for (let o = 0; o < off.length; o += 3) {
+    rotate(off, o, 0, qy, 0, qw, P, o);
+    P[o] += cur[k]; P[o + 1] += cur[k + 1]; P[o + 2] += cur[k + 2];
+    if (N) rotate(nrm, o, 0, qy, 0, qw, N, o);
+  }
+  pa.needsUpdate = true;
+  if (na) na.needsUpdate = true;
+};
 
 // out[o] = q * src[s] (vector de 3)
 function rotate(src, s, qx, qy, qz, qw, out, o) {
@@ -332,29 +351,46 @@ class NecklaceRig extends RopeRig {
     // la cadena es la pieza más grande; lo demás (dije) cuelga de la partícula más cercana
     const diag = (m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox.getSize(new THREE.Vector3()).length(); };
     const chain = meshes.reduce((a, m) => (diag(m) > diag(a) ? m : a));
-    const loop = traceLoop(chain.geometry);
+    let loop = traceLoop(chain.geometry);
     if (!loop) throw new Error('sin cadena');
+    // dije (todo lo que no es la cadena): cuelga junto del punto de la cadena más cercano a su parte de arriba
+    const charms = meshes.filter((m) => m !== chain);
+    const cb = new THREE.Box3();
+    charms.forEach((m) => cb.union(m.geometry.boundingBox));
+    if (charms.length) {
+      const top = new THREE.Vector3((cb.min.x + cb.max.x) / 2, cb.max.y, (cb.min.z + cb.max.z) / 2);
+      let k = 0;
+      loop.forEach((p, i) => { if (p.distanceTo(top) < loop[k].distanceTo(top)) k = i; });
+      loop = [...loop.slice(k), ...loop.slice(0, k)]; // la partícula 0 es la del dije
+    }
     const { out, total } = resample(loop, N_CHAIN);
+    // collar parejo: cada lado es el espejo del otro respecto al punto del dije (x = 0)
     const box = new THREE.Box3().setFromPoints(out), lc = box.getCenter(new THREE.Vector3());
     const s = perimeter / total;
     const fit = new THREE.Matrix4().makeTranslation(0, center, 0)
       .multiply(new THREE.Matrix4().makeScale(s, s, s))
-      .multiply(new THREE.Matrix4().makeTranslation(-lc.x, -lc.y, -lc.z));
+      .multiply(new THREE.Matrix4().makeTranslation(-out[0].x, -lc.y, -lc.z));
     meshes.forEach((m) => m.geometry.applyMatrix4(fit));
     const rest = out.map((p) => p.applyMatrix4(fit));
+    for (let i = 1; i < N_CHAIN / 2; i++) {
+      const a = rest[i], b = rest[N_CHAIN - i];
+      const x = (a.x - b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2;
+      a.set(x, y, z); b.set(-x, y, z);
+    }
+    rest[0].x = 0; rest[N_CHAIN / 2].x = 0;
 
-    const parts = [], heavy = new Map();
-    for (const mesh of meshes) {
-      if (mesh === chain) { parts.push({ mesh }); continue; }
-      mesh.geometry.computeBoundingBox();
-      const b = mesh.geometry.boundingBox, top = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2);
-      let anchor = 0;
-      rest.forEach((p, i) => { if (p.distanceTo(top) < rest[anchor].distanceTo(top)) anchor = i; });
-      parts.push({ mesh, anchor });
-      heavy.set(anchor, Math.max(heavy.get(anchor) || 0, (b.max.z - b.min.z) / 2));
+    const parts = [{ mesh: chain }];
+    let half = 0;
+    if (charms.length) {
+      // el dije, centrado justo debajo de su punto de la cadena
+      cb.makeEmpty();
+      charms.forEach((m) => { m.geometry.computeBoundingBox(); cb.union(m.geometry.boundingBox); });
+      const c = cb.getCenter(new THREE.Vector3());
+      charms.forEach((m) => { m.geometry.translate(rest[0].x - c.x, 0, rest[0].z - c.z); parts.push({ mesh: m, anchor: 0 }); });
+      half = (cb.max.z - cb.min.z) / 2;
     }
     super(new Rope(rest, { closed: true, damping: 0.982, iterations: 12, friction: 0.5 }), new Skin(rest, true, parts));
-    for (const [i, half] of heavy) { this.rope.w[i] = 1 / 6; this.rope.rad[i] = Math.max(this.rope.rad[i], half); } // el dije pesa
+    if (charms.length) { this.rope.w[0] = 1 / 6; this.rope.rad[0] = Math.max(this.rope.rad[0], half); } // el dije pesa
     this.rest = rest;
     this.top = Math.round(N_CHAIN / 2);
     this.mode = null;

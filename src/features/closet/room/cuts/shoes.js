@@ -21,7 +21,7 @@ export function buildShoe(scene, { size: LENGTH = 0.3, hang = false, single = fa
     const geo = o.geometry.clone();
     geo.applyMatrix4(o.matrixWorld);
     if (!geo.attributes.normal) geo.computeVertexNormals();
-    const mat = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+    const mat = Array.isArray(o.material) ? o.material.map(solid) : solid(o.material);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = o.name;
     meshes.push(mesh);
@@ -93,6 +93,19 @@ function keepMainPiece(meshes) {
     meshes[i].geometry.dispose();
     meshes.splice(i, 1);
   }
+}
+
+// Copia del material. Si el archivo lo marca transparente sin serlo (p. ej. el cinto), se vuelve sólido con recorte:
+// lo transparente no se ve a través del vidrio esmerilado de la vista detalle, y el accesorio desaparecía mientras
+// ese vidrio se desvanecía (~1 s al regresarlo a su lugar).
+function solid(m) {
+  const c = m.clone();
+  if (c.transparent && c.opacity >= 1) {
+    c.transparent = false;
+    c.depthWrite = true;
+    c.alphaTest = c.map || c.alphaMap ? 0.5 : 0;
+  }
+  return c;
 }
 
 function finish(meshes, rig = null) {
