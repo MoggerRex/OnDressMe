@@ -3,16 +3,19 @@ import { Canvas } from '@react-three/fiber';
 import { ChevronLeft, PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
 import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
-import ClosetRoom, { isFloor } from './ClosetRoom';
+import ClosetRoom, { isFloor, itemRow } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
-import { RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, slotX } from './layout';
+import { RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, rowOf, rowX } from './layout';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
+// lugar de cada fila del mueble de accesorios, para el panel de datos
+const ROW_NAMES = { shoe: 'mueble, abajo', hat: 'mueble, arriba', neck: 'maniquí', top: 'sobre el mueble', belt: 'gancho de cintos' };
+
 const HINTS = {
   mid: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↑ acercarse · ↓ / Esc alejarse',
   overview: '← → cambia de pared · ↑ acercarse · arrastra una prenda para cambiarla de lugar · mantén presionado Closet para ir a una pared',
   rail: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↓ zapatos / alejarse · Esc alejarse',
-  floor: '← → o scroll recorre los zapatos · clic en uno para verlo · arrástralo para moverlo · ↑ prendas · ↓ / Esc alejarse',
+  floor: '← → o scroll recorre el mueble de accesorios · clic en uno para verlo · arrástralo para moverlo · ↑ prendas · ↓ / Esc alejarse',
   detail: '← → gira la prenda · Esc la devuelve a la barra',
 };
 
@@ -71,6 +74,7 @@ export default function ClosetPage() {
   const [panel, setPanel] = useState(false); // pop-up "Mi closet": subir y quitar prendas
   const [sheet, setSheet] = useState(true); // panel de datos abierto u oculto hacia abajo
   const [options, setOptions] = useState(false); // pop-up de opciones (engrane del header)
+  const [confirmDel, setConfirmDel] = useState(null); // prenda a punto de borrarse (pide confirmación)
   // letra/acabado/color de los letreros y luz del cuarto; se recuerdan en este navegador
   const [look, setLook] = useState(() => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return DEFAULT_SETTINGS; }
@@ -82,7 +86,7 @@ export default function ClosetPage() {
   const scroll = useRef({ target: 0, cur: 0 }).current; // posición de la cámara a lo largo de la barra (m)
   const motion = useRef({ vel: 0 }).current;
   const live = useRef({});
-  const placed = placeItems(items, isFloor);
+  const placed = placeItems(items, itemRow);
   const rangeOf = (rail, level) => railRange(placed, rail, level === 'floor');
   // en vista media se recorre todo lo de la pared (colgado y en el piso); de cerca, solo la fila que se ve
   const rangeNow = (n) => {
@@ -94,9 +98,9 @@ export default function ClosetPage() {
 
   function savePending(name, cut) {
     const f = pending[0];
-    const slot = freeSlot(items, CUTS[cut], isFloor); // se guarda en la pared de su categoría
+    const slot = freeSlot(items, CUTS[cut], itemRow); // se guarda en la pared de su categoría, en su fila
     // la cámara va hacia la prenda nueva si cae en la pared que se está viendo (si no, podría quedar fuera de vista)
-    if (nav.mode === 'rail' && slot.rail === nav.rail) scroll.target = slotX(slot.n);
+    if (nav.mode === 'rail' && slot.rail === nav.rail) scroll.target = rowX(rowOf(CUTS[cut]), slot.n);
     setItems((cur) => [...cur, {
       id: crypto.randomUUID(), name, cut, ext: f.name.slice(-3).toLowerCase(), size: f.size, url: URL.createObjectURL(f),
       slot,
@@ -104,12 +108,12 @@ export default function ClosetPage() {
     setPending((cur) => cur.slice(1));
   }
 
-  // Prenda soltada en otro lugar: si ahí había otra de su misma fila (colgada / piso), intercambian lugares.
+  // Prenda soltada en otro lugar: si ahí había otra de su misma fila (colgada / cada lugar del mueble), intercambian lugares.
   function move(id, rail, n) {
     setItems((cur) => {
       const me = cur.find((i) => i.id === id);
       if (!me || (me.slot.rail === rail && me.slot.n === n)) return cur;
-      const other = cur.find((i) => i.id !== id && isFloor(i) === isFloor(me) && i.slot.rail === rail && i.slot.n === n);
+      const other = cur.find((i) => i.id !== id && itemRow(i) === itemRow(me) && i.slot.rail === rail && i.slot.n === n);
       return cur.map((i) => (i === me ? { ...i, slot: { rail, n } } : i === other ? { ...i, slot: me.slot } : i));
     });
   }
@@ -327,7 +331,7 @@ export default function ClosetPage() {
             <dl className="mt-1.5 grid flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs md:mt-3 md:gap-y-1.5 md:text-sm">
               <dt className="text-slate-400">Tipo</dt><dd>{CUTS[shown.cut]?.label}</dd>
               <dt className="text-slate-400">Formato</dt><dd>{shown.ext.toUpperCase()} · {(shown.size / 1048576).toFixed(2)} MB</dd>
-              <dt className="text-slate-400">Pared</dt><dd>{shownPl.rail + 1} · {WALLS[shownPl.rail]}{shownPl.floor ? ' (piso)' : ''}</dd>
+              <dt className="text-slate-400">Pared</dt><dd>{shownPl.rail + 1} · {WALLS[shownPl.rail]}{ROW_NAMES[shownPl.row] ? ` (${ROW_NAMES[shownPl.row]})` : ''}</dd>
               <dt className="text-slate-400">Posición</dt><dd>{shownPl.n + 1}</dd>
             </dl>
             {/* en detalle: eliminar la prenda abierta (abajo a la derecha del panel) */}
@@ -335,7 +339,7 @@ export default function ClosetPage() {
               <button
                 type="button"
                 aria-label={`Eliminar ${shown.name}`}
-                onClick={() => remove(shown.id)}
+                onClick={() => setConfirmDel(shown)}
                 className="-mb-1 -mr-1 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-red-300"
               >
                 <Trash2 size={18} />
@@ -376,7 +380,7 @@ export default function ClosetPage() {
           items={items}
           wall={nav.rail}
           onUpload={() => { setOptions(false); setPanel(true); }}
-          onRemove={remove}
+          onRemove={(id) => setConfirmDel(items.find((i) => i.id === id))}
           onClose={() => setOptions(false)}
         />
       )}
@@ -411,6 +415,29 @@ export default function ClosetPage() {
                 }}
               />
             </label>
+          </section>
+        </div>
+      )}
+
+      {confirmDel && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setConfirmDel(null); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setConfirmDel(null); } }}
+        >
+          <section role="alertdialog" aria-modal="true" aria-label="Confirmar borrado" className="w-full max-w-xs rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <p className="flex items-start gap-2 text-sm">
+              <Trash2 size={18} className="mt-0.5 shrink-0 text-red-300" />
+              <span>¿Seguro de borrar <strong className="break-words">"{confirmDel.name}"</strong>?</span>
+            </p>
+            <div className="mt-5 flex justify-end gap-2 text-sm">
+              <button type="button" autoFocus onClick={() => setConfirmDel(null)} className="rounded-lg px-3 py-2 text-slate-300 hover:bg-slate-800">
+                Cancelar
+              </button>
+              <button type="button" onClick={() => { remove(confirmDel.id); setConfirmDel(null); }} className="rounded-lg bg-red-600 px-3 py-2 font-semibold hover:bg-red-500">
+                Sí, borrar
+              </button>
+            </div>
           </section>
         </div>
       )}

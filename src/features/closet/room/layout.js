@@ -25,9 +25,9 @@ export const caps = [PER_RAIL, PER_RAIL, PER_RAIL, PER_RAIL];
 export const room = { xMin: -ROOM / 2, xMax: ROOM / 2, zMin: -ROOM / 2, zMax: ROOM / 2 };
 
 // Ajusta caps, room y la posición de las barras a las prendas (se llama al dibujar; RAILS se actualiza en su lugar).
-export function fitRoom(items) {
+export function fitRoom(items, rowOfItem) {
   for (let r = 0; r < RAILS.length; r++) {
-    caps[r] = Math.max(PER_RAIL, ...items.filter((i) => i.slot.rail === r).map((i) => i.slot.n + 1));
+    caps[r] = Math.max(PER_RAIL, ...items.filter((i) => i.slot.rail === r).map((i) => cellOf(rowOfItem(i), i.slot.n) + 1));
   }
   const extra = (r) => (caps[r] - PER_RAIL) * SPACING;
   // +x local de cada barra en el mundo: frente -> +x, derecha -> +z, atrás -> -x, izquierda -> -z
@@ -46,19 +46,53 @@ export const slotX = (n) => (n - (PER_RAIL - 1) / 2) * SPACING;
 // lugar más cercano a una posición x a lo largo de la barra (cap: lugares que tiene esa barra)
 export const slotAt = (x, cap = PER_RAIL) => THREE.MathUtils.clamp(Math.round(x / SPACING + (PER_RAIL - 1) / 2), 0, cap - 1);
 
-export const FLOOR_Z = -0.17; // m: los zapatos van en el piso bajo la barra, casi contra la pared (está a -0.3)
+// Mueble de accesorios (pared 3): un cubo de SPACING de ancho por lugar, en dos filas (abajo tenis/zapatos, arriba
+// gorras/sombreros); encima, un maniquí de cuello por cubo (collares) pegado a la pared y, frente a él, pulseras, relojes y
+// lentes; en la barra, un gancho de cintos por cubo con BELTS_PER_HOOK ganchitos. Alturas en m desde el piso.
+export const CABINET_RAIL = 2; // pared de accesorios
+export const CABINET = { depth: 0.38, z: -0.1, board: 0.025, bottom: 0.09, middle: 0.385, top: 0.69 };
+export const BELTS_PER_HOOK = 4;
+export const BELT_GAP = 0.085; // m entre ganchitos de un gancho de cintos
+export const MANNEQUIN_Z = -0.2; // casi contra la pared (está a -0.3): deja lugar al frente para las pulseras
+// Dónde se apoya cada fila, en el marco de la barra (y desde la barra, z hacia el cuarto)
+export const SPOTS = {
+  shoe: { y: -RAIL_Y + CABINET.bottom, z: CABINET.z },
+  hat: { y: -RAIL_Y + CABINET.middle, z: CABINET.z },
+  neck: { y: -RAIL_Y + CABINET.top + 0.07, z: MANNEQUIN_Z + 0.04 }, // al pecho del maniquí
+  top: { y: -RAIL_Y + CABINET.top, z: 0.02 },
+  belt: { y: -0.132, z: 0.03 }, // cuelgan de los ganchitos
+};
+
+// Fila de un tipo de prenda: 'hang' (colgada con física) o un lugar del mueble de accesorios (spot del tipo)
+export const rowOf = (cutDef) => cutDef?.spot ?? 'hang';
+// Cubo / lugar de la barra que ocupa el lugar n de una fila (los cintos van de 4 en 4 en un gancho)
+export const cellOf = (row, n) => (row === 'belt' ? Math.floor(n / BELTS_PER_HOOK) : n);
+export const rowX = (row, n) => (row === 'belt'
+  ? slotX(cellOf(row, n)) + ((n % BELTS_PER_HOOK) - (BELTS_PER_HOOK - 1) / 2) * BELT_GAP
+  : slotX(n));
+// lugar de la fila más cercano a una x de la barra (cap: cubos que tiene esa barra)
+export function rowAt(row, x, cap = PER_RAIL) {
+  const cell = slotAt(x, cap);
+  if (row !== 'belt') return cell;
+  const k = THREE.MathUtils.clamp(Math.round((x - slotX(cell)) / BELT_GAP + (BELTS_PER_HOOK - 1) / 2), 0, BELTS_PER_HOOK - 1);
+  return cell * BELTS_PER_HOOK + k;
+}
 
 // Cada prenda guarda su lugar fijo `slot = { rail, n }` (el usuario la puede arrastrar a otro).
-// Prendas colgadas y zapatos tienen cada uno su propia fila de lugares en cada barra.
-export function placeItems(items, isFloor) {
-  return items.map((item) => ({ rail: item.slot.rail, x: slotX(item.slot.n), n: item.slot.n, floor: isFloor(item) }));
+// Cada fila (colgadas, y cada lugar del mueble) tiene sus propios lugares en cada barra. rowOfItem: item -> fila.
+// floor: va en el mueble (nivel de abajo de la cámara); los cintos cuelgan de la barra, como la ropa.
+export function placeItems(items, rowOfItem) {
+  return items.map((item) => {
+    const row = rowOfItem(item);
+    return { rail: item.slot.rail, x: rowX(row, item.slot.n), n: item.slot.n, row, floor: row !== 'hang' && row !== 'belt' };
+  });
 }
 
 // Primer lugar libre en la pared de su categoría (`wall` del tipo de prenda), en su fila (colgada / piso).
-// Con la fila llena toma el siguiente lugar y la barra se alarga (ver fitRoom).
-export function freeSlot(items, cutDef, isFloor) {
-  const rail = cutDef.wall, floor = Boolean(cutDef.floor);
-  const taken = new Set(items.filter((i) => i.slot.rail === rail && isFloor(i) === floor).map((i) => i.slot.n));
+// Con la fila llena toma el siguiente lugar y la barra (y el mueble) se alarga (ver fitRoom).
+export function freeSlot(items, cutDef, rowOfItem) {
+  const rail = cutDef.wall, row = rowOf(cutDef);
+  const taken = new Set(items.filter((i) => i.slot.rail === rail && rowOfItem(i) === row).map((i) => i.slot.n));
   let n = 0;
   while (taken.has(n)) n++;
   return { rail, n };

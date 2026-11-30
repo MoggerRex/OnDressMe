@@ -13,17 +13,19 @@ import * as hat from './hat';
 import * as glasses from './glasses';
 import * as watch from './watch';
 import * as jewelry from './jewelry';
+import * as bracelet from './bracelet';
 import * as belt from './belt';
 import * as pants from './pants';
 import * as jeans from './jeans';
 import * as leggings from './leggings';
 
-// Un archivo por tipo de prenda: cada uno decide cómo cuelga (mangas, hombros, etc.) o, si es `floor`, va en el piso.
+// Un archivo por tipo de prenda: cada uno decide cómo cuelga (mangas, hombros, etc.) o, si tiene `spot`, en qué lugar
+// del mueble de accesorios va (estático).
 // `wall` es la pared del closet donde se guarda (ver WALLS).
 export const CUTS = {
   tshirt, longSleeve, buttonShirt, sleeveless, tankTop,
   jacket, hoodie, blazer,
-  shoes, sandals, cap, hat, glasses, watch, jewelry, belt,
+  shoes, sandals, cap, hat, glasses, watch, jewelry, bracelet, belt,
   pants, jeans, leggings,
 };
 
@@ -36,7 +38,7 @@ export const WALL_SIGNS = ['Camisas', 'Chaquetas', 'Accesorios', 'Pantalones'];
 const GUESS = [
   [/tenis|zapat|shoe|sneaker|bota/i, 'shoes'], [/sandal|chancla/i, 'sandals'], [/gorra|(^|[\W_])cap/i, 'cap'],
   [/sombrero|(^|[\W_])hat/i, 'hat'], [/lente|gafa|glasses|sunglass/i, 'glasses'], [/reloj|watch/i, 'watch'],
-  [/collar|pulsera|anillo|joya|arete|necklace|bracelet/i, 'jewelry'], [/cintur|cinto|belt/i, 'belt'],
+  [/pulsera|brazalete|bracelet/i, 'bracelet'], [/collar|anillo|joya|arete|necklace/i, 'jewelry'], [/cintur|cinto|belt/i, 'belt'],
   [/legging|licra/i, 'leggings'], [/jean|mezclilla/i, 'jeans'], [/pantal|pant/i, 'pants'],
   [/chaqueta|chamarra|jacket/i, 'jacket'], [/sudadera|hoodie/i, 'hoodie'], [/saco|blazer/i, 'blazer'],
   [/boton|button/i, 'buttonShirt'], [/tirante|tank/i, 'tankTop'], [/sin_?\s?manga|sleeveless/i, 'sleeveless'],

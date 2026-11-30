@@ -1,5 +1,4 @@
 export const label = 'Cinturón';
 export const wall = 2; // pared 3 del closet
-// shortcut: por ahora se muestra estático en el piso bajo la barra, como los tenis (shoes.js).
-// Pendiente: su propio script (tamaño, si cuelga o va en repisa, etc.).
-export const floor = true;
+export const spot = 'belt'; // colgado de un gancho de cintos en la barra (4 por gancho)
+export const size = 0.75; // m: lado más largo del modelo

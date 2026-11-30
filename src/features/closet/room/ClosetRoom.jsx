@@ -5,9 +5,15 @@ import HangingGarment from './HangingGarment';
 import FloorShoe from './FloorShoe';
 import { CUTS, WALL_SIGNS } from './cuts';
 import WallSign from './WallSign';
-import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, caps, fitRoom, placeItems, railToWorld, room, slotAt, slotX, worldToRail } from './layout';
+import AccessoryWall from './AccessoryWall';
+import { CABINET, CABINET_RAIL, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
 
-export const isFloor = (item) => Boolean(CUTS[item.cut]?.floor);
+// fila de una prenda: 'hang' (colgada) o su lugar en el mueble de accesorios (ver layout.SPOTS)
+export const itemRow = (item) => rowOf(CUTS[item.cut]);
+// nivel de abajo de la cámara: lo que va en el mueble (los cintos cuelgan de la barra, como la ropa)
+export const isFloor = (item) => { const r = itemRow(item); return r !== 'hang' && r !== 'belt'; };
+// Dónde queda un accesorio abierto en detalle (marco de la barra: y, z), frente a la cámara de su nivel
+const PRESENT = { belt: [0.1, 0.75], cabinet: [-RAIL_Y + 0.49, 0.85] };
 
 const H = 3;
 
@@ -54,11 +60,16 @@ function CameraRig({ mode, zoom, rail, floor, scroll, motion }) {
       // colgadas (cuyo dobladillo baja hasta la altura de la cámara) y detrás del zapato al girarlo
       // vista media: a medio camino entre la lejana y la cercana (se ven varias prendas y, abajo, el calzado)
       : mid ? railToWorld(rail, scroll.cur, -0.4, portrait ? 3.4 : 2.6)
-      : floor ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.42, FLOOR_Z + 0.62 + (mode === 'detail' ? back + 0.2 : back))
+      // mueble de accesorios: se ve completo (con los maniquíes); en detalle la cámara baja a la altura del accesorio
+      : floor ? (mode === 'detail'
+        ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 1.45)
+        : railToWorld(rail, scroll.cur, -RAIL_Y + 0.75, 1.25 + back))
       : railToWorld(rail, scroll.cur, -0.35, 1.6 + back);
     const wantLook = !near ? railToWorld(rail, 0, -0.3, 0)
       : mid ? railToWorld(rail, scroll.cur, -0.45, 0)
-      : floor ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.12 + (mode === 'detail' ? 0.3 : 0), FLOOR_Z)
+      : floor ? (mode === 'detail'
+        ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 0)
+        : railToWorld(rail, scroll.cur, -RAIL_Y + 0.5, CABINET.z))
       : railToWorld(rail, scroll.cur, -0.35, 0);
     const d = tmp.copy(wantLook).sub(wantPos);
     const yawW = Math.atan2(d.x, d.z), pitchW = Math.atan2(d.y, Math.hypot(d.x, d.z));
@@ -108,34 +119,20 @@ function DetailBackdrop({ active, dist }) {
 
 // Arrastrar prendas con el mouse (vista general o de barra). Al presionar, la prenda se levanta; mientras se mantiene
 // presionado sigue al puntero a lo largo de la barra (o salta a otra barra); al soltar se acomoda en el lugar más cercano.
-const X_MIN = slotX(0);
-const xMax = (rail) => slotX(caps[rail] - 1); // último lugar de esa barra (crece con la pared)
+const X_MIN = slotX(0) - 0.13; // 0.13: los ganchitos de las orillas de un gancho de cintos
+const xMax = (rail) => slotX(caps[rail] - 1) + 0.13; // último lugar de esa barra (crece con la pared)
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
-const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-// ¿Sobre qué barra y en qué x está el puntero? Colgadas: plano vertical de cada barra. Zapatos: el piso, junto a la pared.
-function pointerOnRail(floor, wall) {
-  let best = null;
-  RAILS.forEach(({ pos, rotY }, rail) => {
-    if (rail !== wall) return; // cada prenda se queda en la pared de su categoría
-    let local, score;
-    if (floor) {
-      if (!ray.ray.intersectPlane(floorPlane, hit)) return;
-      local = worldToRail(rail, hit);
-      if (local.z < -0.5 || local.z > 1.5) return;
-      score = Math.abs(local.z - FLOOR_Z);
-    } else {
-      const normal = new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY));
-      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...pos));
-      if (!ray.ray.intersectPlane(plane, hit)) return;
-      if (hit.y < RAIL_Y - 1.8 || hit.y > RAIL_Y + 0.6) return;
-      local = worldToRail(rail, hit);
-      score = ray.ray.origin.distanceTo(hit);
-    }
-    if (local.x < X_MIN - 0.4 || local.x > xMax(rail) + 0.4) return;
-    if (!best || score < best.score) best = { rail, x: THREE.MathUtils.clamp(local.x, X_MIN, xMax(rail)), score };
-  });
-  return best;
+// ¿En qué x de la barra está el puntero? Se corta el rayo con el plano vertical de la fila de la prenda (la barra para
+// lo colgado, el frente de su lugar en el mueble para los accesorios), solo en la pared de su categoría.
+function pointerOnRail(row, wall) {
+  const { rotY } = RAILS[wall];
+  const normal = new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY));
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, railToWorld(wall, 0, 0, SPOTS[row]?.z ?? 0));
+  if (!ray.ray.intersectPlane(plane, hit)) return null;
+  const local = worldToRail(wall, hit);
+  if (local.x < X_MIN - 0.4 || local.x > xMax(wall) + 0.4) return null;
+  return { rail: wall, x: THREE.MathUtils.clamp(local.x, X_MIN, xMax(wall)) };
 }
 
 function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) {
@@ -153,7 +150,7 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
     };
     const onUp = () => {
-      if (drag.moved) onMove(drag.id, drag.rail, slotAt(held.x, caps[drag.rail]));
+      if (drag.moved) onMove(drag.id, drag.rail, rowAt(drag.row, held.x, caps[drag.rail]));
       pointer.current = null;
       setDrag(null);
     };
@@ -183,7 +180,7 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
     }
     ndc.set(px, py);
     ray.setFromCamera(ndc, camera);
-    const on = pointerOnRail(drag.floor, drag.rail);
+    const on = pointerOnRail(drag.row, drag.rail);
     if (!on) return;
     held.x = on.x;
     // vista de barra: la prenda nunca va más rápido que la cámara; se queda dentro de lo que la cámara ve en ese momento
@@ -222,11 +219,11 @@ function Room({ b }) {
 
 // look: opciones del usuario (letra/acabado/color de los letreros y la luz del cuarto)
 export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, onSelect, onHover, onMove, onGarmentError }) {
-  fitRoom(items); // largo de cada pared según sus prendas (mueve las barras de RAILS)
+  fitRoom(items, itemRow); // largo de cada pared según sus prendas (mueve las barras de RAILS)
   const bounds = { ...room };
-  const placed = placeItems(items, isFloor);
+  const placed = placeItems(items, itemRow);
   const floor = nav.level === 'floor';
-  // drag: { id, rail (barra actual bajo el puntero), floor, sx, sy (inicio en pantalla), moved }; held.x: x del puntero en la barra
+  // drag: { id, rail (barra actual bajo el puntero), row, sx, sy (inicio en pantalla), moved }; held.x: x del puntero en la barra
   const [drag, setDrag] = useState(null);
   const held = useRef({ x: 0 }).current;
   const grab = (item, pl) => (e) => {
@@ -234,7 +231,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
     e.stopPropagation();
     gesture.onItem = true; // el dedo agarró una prenda: ClosetPage no lo toma como deslizar
     held.x = pl.x;
-    setDrag({ id: item.id, rail: pl.rail, floor: pl.floor, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, moved: false });
+    setDrag({ id: item.id, rail: pl.rail, row: pl.row, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, moved: false });
   };
   return (
     <>
@@ -246,8 +243,8 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
       <Room b={bounds} />
       <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} floor={floor} scroll={scroll} motion={motion} />
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
-      {/* zapatos: el seleccionado queda a ~0.6 m de la cámara y los del piso a ~1.1 m */}
-      <DetailBackdrop active={nav.mode === 'detail'} dist={floor ? 0.7 : BACKDROP_DIST} />
+      {/* mueble: el accesorio abierto queda a 0.6 m de la cámara y el frente del mueble a ~1.35 m */}
+      <DetailBackdrop active={nav.mode === 'detail'} dist={floor ? 1.0 : BACKDROP_DIST} />
       {RAILS.map((r, ri) => (
         // copia de pos: RAILS cambia en su lugar y el mismo arreglo no se volvería a aplicar
         <group key={ri} position={[...r.pos]} rotation={[0, r.rotY, 0]}>
@@ -256,6 +253,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
             <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3 + (caps[ri] - PER_RAIL) * SPACING, 10]} />
             <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
           </mesh>
+          {ri === CABINET_RAIL && <AccessoryWall cells={caps[ri]} />}
           <WallSign text={WALL_SIGNS[ri]} font={look.font} color={look.color} finish={look.finish} light={look.lightOn ? look.lightColor : null} />
         </group>
       ))}
@@ -281,9 +279,15 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
         };
         return (
           <group key={item.id} position={[...RAILS[rail].pos]} rotation={[0, RAILS[rail].rotY, 0]}>
-            {pl.floor
-              ? <group position={[0, -RAIL_Y, FLOOR_Z]}><FloorShoe {...common} /></group>
-              : <HangingGarment {...common} motion={motion} />}
+            {pl.row !== 'hang' ? (
+              <group position={[0, SPOTS[pl.row].y, SPOTS[pl.row].z]}>
+                <FloorShoe
+                  {...common}
+                  fit={{ size: CUTS[item.cut].size, hang: pl.row === 'belt' }}
+                  present={(([y, z]) => [y - SPOTS[pl.row].y, z - SPOTS[pl.row].z])(PRESENT[pl.row === 'belt' ? 'belt' : 'cabinet'])}
+                />
+              </group>
+            ) : <HangingGarment {...common} motion={motion} />}
           </group>
         );
       })}

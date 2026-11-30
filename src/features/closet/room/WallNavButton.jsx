@@ -102,8 +102,7 @@ export default function WallNavButton({ wall, onPick, onUpload }) {
                   transition: `transform 280ms cubic-bezier(.2,.9,.3,1.25) ${i * 35}ms, opacity 180ms ${i * 35}ms, background-color 120ms`,
                 }}
                 className={`absolute flex size-12 touch-none select-none items-center justify-center rounded-full border shadow-xl ${
-                  on ? 'border-violet-400 bg-violet-600 text-white'
-                    : upload ? 'border-violet-500/70 bg-slate-900 text-violet-300' : 'border-slate-700 bg-slate-900 text-slate-100'
+                  on ? 'border-violet-400 bg-violet-600 text-white' : 'border-slate-700 bg-slate-900 text-slate-100'
                 } ${w === wall ? 'ring-2 ring-pink-300/70' : ''}`}
               >
                 <WallIcon size={22} />

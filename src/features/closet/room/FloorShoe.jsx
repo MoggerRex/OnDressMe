@@ -15,25 +15,27 @@ class SkipOnError extends Component {
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-// Jerarquía: place (lugar en el piso / sacado) > yaw (giro en vista detalle) > zapato estático
-function ShoeModel({ scene, x, interactive, held, heldPos, draggable, onGrab, selected, steps, scroll, onSelect, onHover }) {
+// Accesorio estático (tenis, gorra, collar, cinto...). fit: tamaño y si cuelga. present: [y, z] a donde se mueve al
+// abrirlo en detalle (relativo a su lugar).
+// Jerarquía: place (lugar en el mueble / sacado) > yaw (giro en vista detalle) > zapato estático
+function ShoeModel({ scene, fit, present, x, interactive, held, heldPos, draggable, onGrab, selected, steps, scroll, onSelect, onHover }) {
   const place = useRef();
   const yaw = useRef();
   const [hovered, setHovered] = useState(false);
   useCursor(hovered && (interactive || draggable) && !held);
 
-  const shoe = useMemo(() => buildShoe(scene), [scene]);
+  const shoe = useMemo(() => buildShoe(scene, fit), [scene, fit.size, fit.hang]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => shoe.dispose(), [shoe]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const p = place.current.position;
-    // hover: se levanta un poco del piso; seleccionado: sube y se acerca a la cámara
+    // hover: se levanta un poco; seleccionado: sale al frente de la cámara
     // arrastrado: sigue al puntero y queda levantado como en hover
     p.x = damp(p.x, selected ? scroll.cur : held ? heldPos.x : x, held ? 12 : 7, dt);
-    const ty = selected ? 0.33 : (hovered && interactive) || held ? 0.06 : 0;
+    const ty = selected ? present[0] : (hovered && interactive) || held ? 0.06 : 0;
     p.y = damp(p.y, ty, ty < p.y ? 3.5 : 7, dt); // baja más despacio de lo que sube: se posa suave
-    p.z = damp(p.z, selected ? 0.65 : 0, 7, dt); // misma distancia a la cámara (0.47 m) que antes; ClosetRoom adelanta la cámara igual
+    p.z = damp(p.z, selected ? present[1] : 0, 7, dt);
     const cur = yaw.current.rotation.y, goal = selected ? steps * QUARTER : 0;
     yaw.current.rotation.y = damp(cur, goal + 2 * Math.PI * Math.round((cur - goal) / (2 * Math.PI)), 8, dt);
   });
