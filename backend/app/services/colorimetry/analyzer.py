@@ -1,10 +1,41 @@
+from functools import lru_cache
+
 import cv2
 import mediapipe as mp
 import numpy as np
 from fastapi import HTTPException, UploadFile
 
-# Inicializar utilidades de MediaPipe Face Detection / Mesh
-mp_face_detection = mp.solutions.face_detection
+from app.core.config import settings
+
+# MediaPipe >= 0.10.30 eliminó `mp.solutions`; se usa la Tasks API (FaceDetector).
+MIN_DETECTION_CONFIDENCE = 0.6
+
+
+@lru_cache(maxsize=1)
+def _face_detector():
+    from mediapipe.tasks.python import BaseOptions, vision
+
+    model_path = settings.face_detector_model
+    if not model_path.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail=f"Modelo de detección facial no encontrado: {model_path}",
+        )
+    options = vision.FaceDetectorOptions(
+        base_options=BaseOptions(model_asset_path=str(model_path)),
+        min_detection_confidence=MIN_DETECTION_CONFIDENCE,
+    )
+    return vision.FaceDetector.create_from_options(options)
+
+
+def _detect_face_box(rgb_img: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Devuelve (xmin, ymin, width, height) en píxeles del primer rostro, o None."""
+    image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb_img))
+    result = _face_detector().detect(image)
+    if not result.detections:
+        return None
+    box = result.detections[0].bounding_box
+    return box.origin_x, box.origin_y, box.width, box.height
 
 
 async def analyze_face_colorimetry(upload_file: UploadFile) -> dict:
@@ -21,32 +52,21 @@ async def analyze_face_colorimetry(upload_file: UploadFile) -> dict:
 
     # 1. Validación de Rostro usando MediaPipe
     rgb_img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    with mp_face_detection.FaceDetection(
-        model_selection=1, min_detection_confidence=0.6
-    ) as detector:
-        results = detector.process(rgb_img)
+    face_box = _detect_face_box(rgb_img)
+    if face_box is None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "No se detectó un rostro claro en la imagen. Por favor, asegúrate"
+                " de subir un primer plano de tu cara con buena iluminación y sin"
+                " obstrucciones."
+            ),
+        )
 
-        if not results.detections:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "No se detectó un rostro claro en la imagen. Por favor, asegúrate"
-                    " de subir un primer plano de tu cara con buena iluminación y sin"
-                    " obstrucciones."
-                ),
-            )
-
-        # Tomamos la primera detección y sus coordenadas relativas
-        detection = results.detections[0]
-        bboxC = detection.location_data.relative_bounding_box
-        xmin = int(bboxC.xmin * w)
-        ymin = int(bboxC.ymin * h)
-        box_width = int(bboxC.width * w)
-        box_height = int(bboxC.height * h)
-
-        # Asegurar límites dentro de la imagen
-        xmin, ymin = max(0, xmin), max(0, ymin)
-        xmax, ymax = min(w, xmin + box_width), min(h, ymin + box_height)
+    xmin, ymin, box_width, box_height = face_box
+    # Asegurar límites dentro de la imagen
+    xmin, ymin = max(0, xmin), max(0, ymin)
+    xmax, ymax = min(w, xmin + box_width), min(h, ymin + box_height)
 
     # 2. Análisis de Piel (Región de las mejillas dentro del rostro detectado)
     face_crop = img[ymin:ymax, xmin:xmax]
@@ -85,7 +105,7 @@ async def analyze_face_colorimetry(upload_file: UploadFile) -> dict:
     contrast_diff = abs(
         float(mean_skin_brightness) - float(mean_feature_brightness)
     )
-    is_high_contrast = contrast_divider = contrast_diff > 30.0
+    is_high_contrast = contrast_diff > 30.0
 
     # 4. Motor de Reglas de Colorimetría (4 Estaciones)
     if is_warm:

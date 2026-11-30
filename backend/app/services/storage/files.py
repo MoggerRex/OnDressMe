@@ -16,4 +16,4 @@ def save_upload(upload: UploadFile, job_id: str) -> str:
             if target.tell() > settings.max_upload_mb * 1024 * 1024:
                 destination.unlink(missing_ok=True)
                 raise HTTPException(status_code=413, detail="Uploaded file exceeds MAX_UPLOAD_MB")
-    return str(destination.relative_to(settings.storage_path))
+    return destination.relative_to(settings.storage_path).as_posix()

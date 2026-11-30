@@ -16,28 +16,10 @@ def create_dummy_image_bytes() -> bytes:
   return encoded.tobytes()
 
 
-@patch("app.services.colorimetry.analyzer.mp_face_detection.FaceDetection")
-def test_analyze_colorimetry_success(mock_face_detection):
-  # 1. Configuramos el mock de MediaPipe para simular que SÍ encontró un rostro
-  mock_instance = mock_face_detection.return_value.__enter__.return_value
-  mock_detection_obj = type(
-      "Detection",
-      (object,),
-      {
-          "location_data": type(
-              "LocData",
-              (object,),
-              {
-                  "relative_bounding_box": type(
-                      "BBox",
-                      (object,),
-                      {"xmin": 0.2, "ymin": 0.2, "width": 0.6, "height": 0.6},
-                  )()
-              },
-          )()
-      },
-  )()
-  mock_instance.process.return_value.detections = [mock_detection_obj]
+@patch("app.services.colorimetry.analyzer._detect_face_box")
+def test_analyze_colorimetry_success(mock_detect):
+  # 1. Simulamos que MediaPipe SÍ encontró un rostro (xmin, ymin, width, height en píxeles)
+  mock_detect.return_value = (40, 40, 120, 120)
 
   # 2. Preparamos el archivo simulado
   img_bytes = create_dummy_image_bytes()
@@ -59,11 +41,10 @@ def test_analyze_colorimetry_success(mock_face_detection):
   assert "metrics" in data["result"]
 
 
-@patch("app.services.colorimetry.analyzer.mp_face_detection.FaceDetection")
-def test_analyze_colorimetry_no_face(mock_face_detection):
+@patch("app.services.colorimetry.analyzer._detect_face_box")
+def test_analyze_colorimetry_no_face(mock_detect):
   # Simulamos que MediaPipe NO detecta ningún rostro en la imagen
-  mock_instance = mock_face_detection.return_value.__enter__.return_value
-  mock_instance.process.return_value.detections = None
+  mock_detect.return_value = None
 
   img_bytes = create_dummy_image_bytes()
 
@@ -75,3 +56,10 @@ def test_analyze_colorimetry_no_face(mock_face_detection):
   # Debe retornar un error 422 indicando que no se detectó un rostro
   assert response.status_code == 422
   assert "No se detectó un rostro claro" in response.json()["detail"]
+
+def test_face_detector_runs_with_real_model():
+  # Sin mocks: valida que el modelo .tflite carga con la versión instalada de MediaPipe.
+  from app.services.colorimetry.analyzer import _detect_face_box
+
+  gray = np.full((200, 200, 3), 210, dtype=np.uint8)
+  assert _detect_face_box(gray) is None

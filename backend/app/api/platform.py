@@ -15,6 +15,9 @@ async def analyze_colorimetry(
             "status": "completed",
             "result": analysis_result,
         }
+    except HTTPException:
+        # 422 (sin rostro), 400 (imagen inválida), 503 (sin modelo) llegan tal cual.
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=400,
