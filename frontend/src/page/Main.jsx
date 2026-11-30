@@ -1,750 +1,1176 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ArrowRight,
-	Check,
-	ChevronLeft,
-	ChevronRight,
-	Download,
-	Glasses,
-	Info,
-	Maximize2,
-	Menu,
-	Plus,
-	Shirt,
-	Sparkles,
-	UserRound,
-	X,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Heart,
+  Moon,
+  Palette,
+  Plus,
+  RotateCcw,
+  Search,
+  Shirt,
+  Sparkles,
+  Sun,
+  Upload,
+  UserRound,
+  X,
 } from 'lucide-react';
-import { PiBaseballCap, PiCoatHanger, PiPants, PiSneaker } from 'react-icons/pi';
-import MannequinCanvas from '../features/mannequin/MannequinScene.jsx';
-import OnboardingModal from '../features/onboarding/OnboardingModal.jsx';
-import '../App.css';
+import MannequinScene from '../features/mannequin/MannequinScene.jsx';
+import { analyzeColorimetry } from '../services/api.js';
 
-const categories = ['Hats', 'Accessories','Tops', 'Bottoms', 'Shoes'];
-const themeOptions = [
-	{ value: 'noir', label: 'Noir' },
-	{ value: 'light', label: 'Porcelain' },
-	{ value: 'amethyst', label: 'Amethyst' },
-	{ value: 'ocean', label: 'Ocean' },
-	{ value: 'forest', label: 'Forest' },
-	{ value: 'rose', label: 'Rose' },
-	{ value: 'amber', label: 'Amber' },
-	{ value: 'mint', label: 'Mint' },
-	{ value: 'sakura', label: 'Sakura' },
-	{ value: 'slate', label: 'Slate' },
-	{ value: 'terracotta', label: 'Terracota' },
-	{ value: 'cobalt', label: 'Cobalt' },
+const SECTIONS = [
+  { id: 'studio', label: 'Studio', icon: Sparkles },
+  { id: 'closet', label: 'My closet', icon: Shirt },
+  { id: 'colors', label: 'Your colors', icon: Palette },
+  { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
-const wardrobe = [
-	{ id: 'sweater-blue', name: 'Blue sweater', category: 'Tops', type: 'shirt', color: '#36546d', shade: 'Ink blue' },
-	{ id: 'wine-top', name: 'Wine top', category: 'Tops', type: 'shirt', color: '#773d50', shade: 'Wine' },
-	{ id: 'ice-shirt', name: 'Ice shirt', category: 'Tops', type: 'shirt', color: '#d8dce2', shade: 'Ice' },
-	{ id: 'onyx-shirt', name: 'Onyx shirt', category: 'Tops', type: 'shirt', color: '#17181d', shade: 'Onyx' },
-	{ id: 'pine-knit', name: 'Pine sweater', category: 'Tops', type: 'shirt', color: '#315b58', shade: 'Pine' },
-	{ id: 'silver-top', name: 'Silver top', category: 'Tops', type: 'shirt', color: '#aeb6c4', shade: 'Silver' },
-	{ id: 'sand-pants', name: 'Sand trousers', category: 'Bottoms', type: 'pants', color: '#c4a374', shade: 'Sand' },
-	{ id: 'charcoal-pants', name: 'Charcoal trousers', category: 'Bottoms', type: 'pants', color: '#34353a', shade: 'Charcoal' },
-	{ id: 'silver-watch', name: 'Silver watch', category: 'Accessories', type: 'accessory', color: '#b7bdc8', shade: 'Silver' },
-	{ id: 'black-glasses', name: 'Onyx glasses', category: 'Accessories', type: 'accessory', color: '#202126', shade: 'Onyx' },
-	{ id: 'white-sneakers', name: 'Ice sneakers', category: 'Shoes', type: 'shoes', color: '#e5e7eb', shade: 'Ice' },
-	{ id: 'pine-cap', name: 'Pine cap', category: 'Hats', type: 'hat', color: '#315b58', shade: 'Pine' },
+const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+
+const SEED_WARDROBE = [
+  { id: 'chocolate-blazer', name: 'Chocolate blazer', detail: 'Outerwear · Relaxed fit', category: 'Outerwear', kind: 'blazer', type: 'shirt', color: '#765746', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic', 'Relaxed'] },
+  { id: 'wide-leg-trouser', name: 'Wide-leg trouser', detail: 'Bottoms · Regular fit', category: 'Bottoms', kind: 'trousers', type: 'pants', color: '#c4b8a5', colorTone: 'Neutral', seasons: ['Autumn', 'Spring'], styles: ['Classic', 'Relaxed'] },
+  { id: 'everyday-knit', name: 'Everyday knit', detail: 'Tops · Relaxed fit', category: 'Tops', kind: 'knit', type: 'shirt', color: '#9b9b72', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Relaxed', 'Minimal'] },
+  { id: 'leather-loafers', name: 'Leather loafers', detail: 'Shoes · Size 38', category: 'Shoes', kind: 'loafers', type: 'shoes', color: '#654632', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic'] },
+  { id: 'ivory-shirt', name: 'Warm white shirt', detail: 'Tops · Relaxed fit', category: 'Tops', kind: 'shirt', type: 'shirt', color: '#e8dfce', colorTone: 'Neutral', seasons: ['Spring', 'Autumn'], styles: ['Classic', 'Minimal'] },
+  { id: 'olive-trouser', name: 'Olive trousers', detail: 'Bottoms · Regular fit', category: 'Bottoms', kind: 'trousers', type: 'pants', color: '#727b51', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Relaxed', 'Classic'] },
+  { id: 'soft-blue-knit', name: 'Soft blue knit', detail: 'Tops · Regular fit', category: 'Tops', kind: 'knit', type: 'shirt', color: '#8094a0', colorTone: 'Cool', seasons: ['Summer', 'Winter'], styles: ['Minimal', 'Relaxed'] },
+  { id: 'gold-earrings', name: 'Gold hoops', detail: 'Accessories · One size', category: 'Accessories', kind: 'earrings', type: 'accessory', color: '#b88e4e', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Classic'] },
+  { id: 'soft-cap', name: 'Soft cap', detail: 'Accessories · One size', category: 'Accessories', kind: 'hat', type: 'hat', color: '#4d5140', colorTone: 'Neutral', seasons: ['Autumn', 'Winter'], styles: ['Minimal', 'Relaxed'] },
 ];
 
-const defaultSavedLooks = [
-	{
-		id: 'saved-look-1',
-		name: 'Minimal indigo',
-		mood: 'Light layers',
-		signature: 'sweater-blue|sand-pants|silver-watch|white-sneakers|pine-cap',
-		items: { shirt: wardrobe[0], pants: wardrobe[6], accessory: wardrobe[8], shoes: wardrobe[10], hat: wardrobe[11] },
-	},
-	{
-		id: 'saved-look-2',
-		name: 'Understated evening',
-		mood: 'Urban chic',
-		signature: 'onyx-shirt|charcoal-pants|black-glasses|white-sneakers|pine-cap',
-		items: { shirt: wardrobe[3], pants: wardrobe[7], accessory: wardrobe[9], shoes: wardrobe[10], hat: wardrobe[11] },
-	},
+const SAVED_LOOKS = [
+  {
+    id: 'city-neutrals',
+    title: 'City neutrals',
+    detail: 'Work · 3 pieces',
+    pieces: { shirt: 'chocolate-blazer', pants: 'wide-leg-trouser', shoes: 'leather-loafers' },
+    colors: ['#765746', '#c4b8a5', '#654632'],
+  },
+  {
+    id: 'olive-edit',
+    title: 'The olive edit',
+    detail: 'Weekend · 3 pieces',
+    pieces: { shirt: 'everyday-knit', pants: 'olive-trouser', shoes: 'leather-loafers' },
+    colors: ['#9b9b72', '#727b51', '#654632'],
+  },
 ];
 
-const stageColors = {
-	Warm: { top: '#9b603f', middle: '#7b4b37', floor: '#d2a17a' },
-	Cool: { top: '#4c7598', middle: '#3d617f', floor: '#9cbed4' },
-	Neutral: { top: '#777c83', middle: '#5b6067', floor: '#adb2b8' },
+const DEFAULT_MEASUREMENTS = {
+  height: 168,
+  weight: 61,
+  chest: 86,
+  waist: 68,
+  hips: 94,
+  shoulders: 39,
+  bodyFat: 24,
+  muscle: 34,
+  complexion: 52,
 };
 
-const categoryIcons = {
-	Tops: Shirt,
-	Bottoms: PiPants,
-	Accessories: Glasses,
-	Shoes: PiSneaker,
-	Hats: PiBaseballCap,
-};
-
-const metricFields = [
-	{ key: 'height', label: 'Height', min: 140, max: 205, unit: 'cm' },
-	{ key: 'weight', label: 'Weight', min: 40, max: 140, unit: 'kg' },
-	{ key: 'complexion', label: 'Build', min: 0, max: 100 },
-	{ key: 'bodyFat', label: 'Body fat', min: 5, max: 50, unit: '%' },
-	{ key: 'muscle', label: 'Muscle mass', min: 10, max: 60, unit: '%' },
-	{ key: 'shoulders', label: 'Shoulders', min: 32, max: 60, unit: 'cm' },
-	{ key: 'waist', label: 'Waist', min: 50, max: 130, unit: 'cm' },
-	{ key: 'hips', label: 'Hips', min: 60, max: 145, unit: 'cm' },
+const BEST_COLORS = [
+  { name: 'Moss', hex: '#747c4d' },
+  { name: 'Espresso', hex: '#493b34' },
+  { name: 'Terracotta', hex: '#bb6949' },
+  { name: 'Caramel', hex: '#bd8c57' },
+  { name: 'Warm ivory', hex: '#e9dfc9' },
+  { name: 'Petrol', hex: '#496b68' },
 ];
 
-function formatMetric(field, value) {
-	if (field.key === 'complexion') {
-		if (value < 35) return 'Slim';
-		if (value > 65) return 'Broad';
-		return 'Average';
-	}
-	return `${value} ${field.unit}`;
+const AVOID_COLORS = [
+  { name: 'Icy pink', hex: '#e6ced2' },
+  { name: 'Cool grey', hex: '#b5b7b9' },
+  { name: 'Lilac', hex: '#c8c0d3' },
+  { name: 'Optic white', hex: '#f5f5f2' },
+];
+
+const SEASON_PALETTES = {
+  Otoño: BEST_COLORS,
+  Primavera: [
+    { name: 'Peach', hex: '#e9a47f' },
+    { name: 'Coral', hex: '#e87662' },
+    { name: 'Warm ivory', hex: '#f0e2c7' },
+    { name: 'Apple green', hex: '#93a75e' },
+    { name: 'Aqua', hex: '#70b5ad' },
+    { name: 'Camel', hex: '#b58a5d' },
+  ],
+  Invierno: [
+    { name: 'Black', hex: '#292b30' },
+    { name: 'Pure white', hex: '#f8f8f6' },
+    { name: 'Cherry', hex: '#a73549' },
+    { name: 'Royal blue', hex: '#365ca1' },
+    { name: 'Emerald', hex: '#286b57' },
+    { name: 'Icy lilac', hex: '#c8c6df' },
+  ],
+  Verano: [
+    { name: 'Dusty rose', hex: '#bd8791' },
+    { name: 'Soft blue', hex: '#9eb6c4' },
+    { name: 'Lavender', hex: '#b7abc9' },
+    { name: 'Pearl grey', hex: '#c1c2bf' },
+    { name: 'Mauve', hex: '#927f91' },
+    { name: 'Soft sage', hex: '#9ca58e' },
+  ],
+};
+
+const SEASON_AVOIDS = {
+  Otoño: AVOID_COLORS,
+  Primavera: [
+    { name: 'Charcoal', hex: '#4b4d50' },
+    { name: 'Burgundy', hex: '#5d2531' },
+    { name: 'Icy blue', hex: '#c6d4df' },
+    { name: 'Cool grey', hex: '#aeb2b6' },
+  ],
+  Invierno: [
+    { name: 'Rust', hex: '#a65838' },
+    { name: 'Mustard', hex: '#b79443' },
+    { name: 'Warm beige', hex: '#c4aa8d' },
+    { name: 'Olive', hex: '#77794d' },
+  ],
+  Verano: [
+    { name: 'Orange', hex: '#d46b3a' },
+    { name: 'Golden yellow', hex: '#d1a329' },
+    { name: 'Black', hex: '#292b30' },
+    { name: 'Bright coral', hex: '#ed635a' },
+  ],
+};
+
+const SEASON_LABELS = {
+  Otoño: 'Deep Autumn',
+  Primavera: 'Warm Spring',
+  Invierno: 'Cool Winter',
+  Verano: 'Soft Summer',
+};
+
+const SEASON_DESCRIPTIONS = {
+  Otoño: 'Warm, rich tones bring out your natural depth and warmth.',
+  Primavera: 'Bright, warm shades bring light and energy to your look.',
+  Invierno: 'Cool, high-contrast colors make your features stand out.',
+  Verano: 'Soft, cool shades complement your natural coloring.',
+};
+
+function getDisplaySeason(season) {
+  return SEASON_LABELS[season] || season || 'Deep Autumn';
 }
 
-function getLookSignature(items) {
-	return Object.values(items).map((item) => item.id).join('|');
+function GarmentArt({ item }) {
+  if (item.image) {
+    return <img className="garment-photo" src={item.image} alt="" />;
+  }
+
+  return (
+    <svg className={`garment-illustration garment-${item.kind}`} viewBox="0 0 160 150" role="img" aria-label={item.name}>
+      <ellipse cx="80" cy="135" rx="47" ry="7" fill="#22251f" opacity=".08" />
+      {item.kind === 'blazer' && (
+        <g>
+          <path d="M56 25 68 18h24l12 7 22 17-11 20-12-8 7 69H50l7-69-12 8-11-20z" fill={item.color} />
+          <path d="m68 18 12 27 12-27-12-7z" fill="#e6ddcd" />
+          <path d="m68 18 12 27-9 13-12-28M92 18 80 45l9 13 12-28" fill="none" stroke="#382c25" strokeWidth="2" opacity=".62" />
+          <path d="M80 47v71M60 72h13" fill="none" stroke="#f1e8dc" strokeWidth="1.5" opacity=".55" />
+          <circle cx="87" cy="73" r="1.5" fill="#eadfcf" />
+          <circle cx="87" cy="84" r="1.5" fill="#eadfcf" />
+        </g>
+      )}
+      {item.kind === 'trousers' && (
+        <g>
+          <path d="M48 22h64l-4 44-4 60H80l-5-51-6 51H46l-2-60z" fill={item.color} />
+          <path d="M48 31h63M76 25l4 50" fill="none" stroke="#51483e" strokeWidth="2" opacity=".55" />
+          <path d="M49 65h20M90 65h17" fill="none" stroke="#f0e9dd" strokeWidth="1.5" opacity=".6" />
+        </g>
+      )}
+      {item.kind === 'knit' && (
+        <g>
+          <path d="m57 28 15-10h16l15 10 20 17-12 17-12-8 5 62H56l5-62-12 8-12-17z" fill={item.color} />
+          <path d="M72 18c0 11 16 11 16 0M80 31v82" fill="none" stroke="#ece7d9" strokeWidth="2" opacity=".65" />
+          <path d="M58 97h45" stroke="#43483a" strokeWidth="2" opacity=".25" />
+        </g>
+      )}
+      {item.kind === 'shirt' && (
+        <g>
+          <path d="m58 27 14-9h16l14 9 20 17-12 17-12-8 5 62H57l5-62-12 8-12-17z" fill={item.color} />
+          <path d="m72 18 8 15 8-15M80 33v79" fill="none" stroke="#867c6d" strokeWidth="2" opacity=".6" />
+          <circle cx="84" cy="53" r="1.5" fill="#70685e" />
+          <circle cx="84" cy="66" r="1.5" fill="#70685e" />
+        </g>
+      )}
+      {item.kind === 'loafers' && (
+        <g>
+          <path d="M30 90c15 0 27-16 37-24l22 4 15 24c8 2 17 6 22 14l-2 10H34c-8 0-13-5-13-12 0-7 3-13 9-16z" fill={item.color} />
+          <path d="M34 111h89M62 78l13 11M83 76l11 15" fill="none" stroke="#ead7bd" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      {item.kind === 'earrings' && (
+        <g fill="none" stroke={item.color} strokeWidth="8">
+          <circle cx="61" cy="70" r="20" />
+          <circle cx="99" cy="70" r="20" />
+          <path d="M61 42v8M99 42v8" strokeWidth="5" />
+        </g>
+      )}
+      {item.kind === 'hat' && (
+        <g>
+          <path d="M45 77c4-26 19-43 39-43s35 17 39 43l-2 10H45z" fill={item.color} />
+          <path d="M30 86c10-8 35-12 55-12 24 0 44 5 48 13-9 10-29 15-53 15-22 0-40-5-50-16z" fill={item.color} />
+          <path d="M49 82h69" stroke="#f0e9dc" strokeWidth="3" opacity=".35" />
+        </g>
+      )}
+    </svg>
+  );
 }
 
-function downloadOutfitPalette(slots) {
-	const canvas = document.createElement('canvas');
-	canvas.width = 1000;
-	canvas.height = 340;
-	const context = canvas.getContext('2d');
-	if (!context) throw new Error('Unable to create the palette image.');
-
-	context.fillStyle = '#f7f5f0';
-	context.fillRect(0, 0, canvas.width, canvas.height);
-	context.fillStyle = '#25231f';
-	context.font = '600 27px Arial, sans-serif';
-	context.fillText('ON DRESS ME  /  OUTFIT PALETTE', 34, 48);
-	context.fillStyle = '#77736d';
-	context.font = '14px Arial, sans-serif';
-	context.fillText(new Date().toLocaleDateString(), 34, 74);
-
-	const cardWidth = 172;
-	const cardGap = 14;
-	const cardLeft = 34;
-	const cardTop = 100;
-	slots.forEach(({ category, item }, index) => {
-		const left = cardLeft + index * (cardWidth + cardGap);
-		context.fillStyle = '#ffffff';
-		context.fillRect(left, cardTop, cardWidth, 206);
-		context.fillStyle = item.color;
-		context.fillRect(left + 12, cardTop + 12, cardWidth - 24, 104);
-		context.fillStyle = '#77736d';
-		context.font = '12px Arial, sans-serif';
-		context.fillText(category.toUpperCase(), left + 12, cardTop + 139);
-		context.fillStyle = '#25231f';
-		context.font = '600 15px Arial, sans-serif';
-		context.fillText(item.shade, left + 12, cardTop + 161);
-		context.fillStyle = '#77736d';
-		context.font = '13px Arial, sans-serif';
-		context.fillText(item.color.toUpperCase(), left + 12, cardTop + 184);
-	});
-
-	return new Promise((resolve, reject) => {
-		canvas.toBlob((blob) => {
-			if (!blob) {
-				reject(new Error('Unable to export the palette image.'));
-				return;
-			}
-			try {
-				const url = URL.createObjectURL(blob);
-				const link = document.createElement('a');
-				link.href = url;
-				link.download = 'ondressme-outfit-palette.png';
-				link.click();
-				window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-				resolve();
-			} catch (error) {
-				reject(error);
-			}
-		}, 'image/png');
-	});
+function GarmentCard({ item, selected, onClick, closetMode = false }) {
+  return (
+    <button
+      className={`garment-card${selected ? ' is-selected' : ''}${closetMode ? ' closet-garment-card' : ''}`}
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      <span className="garment-card-art">
+        <GarmentArt item={item} />
+        {item.tag && <span className="garment-tag">{item.tag}</span>}
+        {selected && <span className="garment-check"><Check size={14} strokeWidth={2.5} /></span>}
+        {!selected && closetMode && (
+          <span className="garment-favorite" aria-hidden="true"><Heart size={15} /></span>
+        )}
+      </span>
+      <span className="garment-card-copy">
+        <span className="garment-card-name">{item.name}</span>
+        <span className="garment-card-detail">{closetMode ? item.detail : item.category}</span>
+      </span>
+    </button>
+  );
 }
 
-function localizeSavedStyle(style) {
-	if (!style || style === 'Invierno profundo') return 'Deep Winter';
-	const styleLabels = { Otoño: 'Autumn', Primavera: 'Spring', Invierno: 'Winter', Verano: 'Summer' };
-	const undertoneLabels = { Cálido: 'Warm', Frío: 'Cool' };
-	const match = style.match(/^(Otoño|Primavera|Invierno|Verano)\s*\((Cálido|Frío)\)$/);
-	return match ? `${styleLabels[match[1]]} (${undertoneLabels[match[2]]})` : style;
+function FilterSelect({ label, value, options, onChange }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const selectRef = useRef(null);
+  const triggerRef = useRef(null);
+  const optionRefs = useRef([]);
+  const selectedIndex = Math.max(options.indexOf(value), 0);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    function closeOnOutsideClick(event) {
+      if (!selectRef.current?.contains(event.target)) setIsOpen(false);
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, [isOpen]);
+
+  function focusOption(index) {
+    requestAnimationFrame(() => optionRefs.current[index]?.focus());
+  }
+
+  function handleTriggerKeyDown(event) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    setIsOpen(true);
+    focusOption(selectedIndex);
+  }
+
+  function handleOptionKeyDown(event, index) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+
+    const nextIndex = event.key === 'ArrowDown'
+      ? (index + 1) % options.length
+      : event.key === 'ArrowUp'
+        ? (index - 1 + options.length) % options.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? options.length - 1
+            : null;
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    focusOption(nextIndex);
+  }
+
+  return (
+    <div
+      className="filter-select"
+      ref={selectRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
+    >
+      <button
+        ref={triggerRef}
+        className="filter-select-trigger"
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span>{value}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div className="filter-select-menu" role="listbox" aria-label={label}>
+          {options.map((option, index) => (
+            <button
+              key={option}
+              ref={(element) => { optionRefs.current[index] = element; }}
+              className="filter-select-option"
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              onClick={() => {
+                onChange(option);
+                setIsOpen(false);
+                triggerRef.current?.focus();
+              }}
+              onKeyDown={(event) => handleOptionKeyDown(event, index)}
+            >
+              <span>{option}</span>
+              {value === option && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
-function CategoryTab({ category, isActive, onClick }) {
-	const Icon = categoryIcons[category];
-
-	return (
-		<button
-			aria-label={category}
-			aria-selected={isActive}
-			className={isActive ? 'category-tab is-active' : 'category-tab'}
-			onClick={onClick}
-			role="tab"
-			title={category}
-			type="button"
-		>
-			<Icon aria-hidden="true" size={17} strokeWidth={1.7} />
-		</button>
-	);
+function ProfileAvatar({ photo, name }) {
+  return (
+    <div className="profile-avatar" aria-label={`${name}'s profile photo`}>
+      {photo ? (
+        <img src={photo} alt="" />
+      ) : (
+        <span className="avatar-illustration" aria-hidden="true">
+          <span className="avatar-hair" />
+          <span className="avatar-face" />
+          <span className="avatar-neck" />
+          <span className="avatar-shirt" />
+        </span>
+      )}
+      <span className="avatar-status" />
+    </div>
+  );
 }
 
-function SaveLookButton({ saved, onClick }) {
-	return (
-		<button
-			aria-pressed={saved}
-			className={saved ? 'outline-button save-look-button is-saved' : 'outline-button save-look-button'}
-			onClick={onClick}
-			type="button"
-		>
-			<Check size={15} />			{saved ? 'Look saved' : 'Save look'}
-		</button>
-	);
+function SavedLookCard({ look, onClick }) {
+  return (
+    <button className="saved-look-card" type="button" onClick={onClick}>
+      <span className="saved-look-art">
+        <span className="saved-look-person">
+          {look.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+        </span>
+        <span className="saved-look-heart"><Heart size={15} /></span>
+      </span>
+      <span className="saved-look-copy">
+        <span className="saved-look-title">{look.title}</span>
+        <span className="saved-look-detail">{look.detail}</span>
+      </span>
+      <ChevronRight className="saved-look-arrow" size={17} />
+    </button>
+  );
 }
 
 export default function Main() {
-	const [activeView, setActiveView] = useState('DressMe');
-	const [menuOpen, setMenuOpen] = useState(false);
-	const [paletteDownloadError, setPaletteDownloadError] = useState('');
-	const [theme, setTheme] = useState(() => {
-		try {
-			const storedTheme = window.localStorage.getItem('ondressme-theme');
-			if (storedTheme === 'dark') return 'noir';
-			return themeOptions.some((option) => option.value === storedTheme) ? storedTheme : 'amber';
-		} catch {
-			return 'amber';
-		}
-	});
-	const [activeCategory, setActiveCategory] = useState('Tops');
-	const [profileForm, setProfileForm] = useState(() => {
-		try {
-			const stored = JSON.parse(window.localStorage.getItem('ondressme-profile') || '{}');
-			return {
-				name: stored.name || 'Eva Garcia',
-				email: stored.email || '',
-				style: localizeSavedStyle(stored.style),
-				photoName: stored.photoName === 'Sin foto aún' ? 'No photo yet' : stored.photoName || 'No photo yet',
-			};
-		} catch {
-			return { name: 'Eva Garcia', email: '', style: 'Deep Winter', photoName: 'No photo yet' };
-		}
-	});
-	const [profileModalOpen, setProfileModalOpen] = useState(() => {
-		try {
-			return !window.localStorage.getItem('ondressme-profile-created');
-		} catch {
-			return true;
-		}
-	});
-	const closetTrackRef = useRef(null);
-	const [selectedItems, setSelectedItems] = useState({
-		shirt: wardrobe[0],
-		pants: wardrobe[6],
-		accessory: wardrobe[8],
-		shoes: wardrobe[10],
-		hat: wardrobe[11],
-	});
-	const [undertone, setUndertone] = useState('Neutral');
-	const [savedLooks, setSavedLooks] = useState(defaultSavedLooks);
-	const [measurementsSaved, setMeasurementsSaved] = useState(false);
-	const [bodyMetrics, setBodyMetrics] = useState({
-		height: 173,
-		weight: 68,
-		complexion: 50,
-		bodyFat: 22,
-		muscle: 36,
-		shoulders: 44,
-		waist: 78,
-		hips: 96,
-	});
+  const [activeSection, setActiveSection] = useState('studio');
+  const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ondressme-theme') === 'dark');
+  const [wardrobe, setWardrobe] = useState(SEED_WARDROBE);
+  const [selectedIds, setSelectedIds] = useState(SAVED_LOOKS[0].pieces);
+  const [savedLooks, setSavedLooks] = useState(SAVED_LOOKS);
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [colorFilter, setColorFilter] = useState('Color');
+  const [seasonFilter, setSeasonFilter] = useState('Season');
+  const [styleFilter, setStyleFilter] = useState('Style');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [lightingMode, setLightingMode] = useState('neutral');
+  const [lightingPickerOpen, setLightingPickerOpen] = useState(false);
+  const [mannequinResetKey, setMannequinResetKey] = useState(0);
+  const [selectedPaletteColor, setSelectedPaletteColor] = useState('Moss');
+  const [profile, setProfile] = useState({ name: 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
+  const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
+  const [profilePhoto, setProfilePhoto] = useState(null);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [profileDraft, setProfileDraft] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [analysisPhoto, setAnalysisPhoto] = useState(null);
+  const [analysisError, setAnalysisError] = useState('');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [closetNotice, setClosetNotice] = useState('');
+  const [savedNotice, setSavedNotice] = useState('');
+  const uploadInputRef = useRef(null);
+  const colorInputRef = useRef(null);
+  const profilePhotoInputRef = useRef(null);
+  const closetGridRef = useRef(null);
+  const objectUrlsRef = useRef(new Set());
+  const lightingControlRef = useRef(null);
+  const lightingTriggerRef = useRef(null);
+  const lightingHoldTimerRef = useRef(null);
 
-	const currentLookSignature = getLookSignature(selectedItems);
-	const saved = savedLooks.some((look) => look.signature === currentLookSignature);
-	const visibleItems = wardrobe.filter((item) => item.category === activeCategory);
-	const outfitSlots = [
-		{ category: 'Hats', item: selectedItems.hat },
-		{ category: 'Accessories', item: selectedItems.accessory },
-		{ category: 'Tops', item: selectedItems.shirt },
-		{ category: 'Bottoms', item: selectedItems.pants },
-		{ category: 'Shoes', item: selectedItems.shoes },
-	];
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
+    localStorage.setItem('ondressme-theme', isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
 
-	function previewItem(item) {
-		setSelectedItems((current) => ({ ...current, [item.type]: item }));
-	}
+  useEffect(() => () => {
+    if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
+    objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
-	async function handleDownloadPalette() {
-		setPaletteDownloadError('');
-		try {
-			await downloadOutfitPalette(outfitSlots);
-		} catch (error) {
-			console.error('Failed to download the outfit palette.', error);
-			setPaletteDownloadError('Could not download the palette. Please try again.');
-		}
-	}
+  useEffect(() => {
+    if (!lightingPickerOpen) return undefined;
 
-	function toggleSaveCurrentLook() {
-		const signature = currentLookSignature;
-		const alreadySaved = savedLooks.some((look) => look.signature === signature);
+    function closePickerOnOutsideClick(event) {
+      if (!lightingControlRef.current?.contains(event.target)) {
+        setLightingPickerOpen(false);
+      }
+    }
 
-		if (alreadySaved) {
-			setSavedLooks((current) => current.filter((look) => look.signature !== signature));
-			return;
-		}
+    function closePickerOnEscape(event) {
+      if (event.key === 'Escape') {
+        setLightingPickerOpen(false);
+        lightingTriggerRef.current?.focus();
+      }
+    }
 
-		setSavedLooks((current) => [{
-			id: `saved-look-${Date.now()}`,
-			name: `Look ${current.length + 1}`,
-			mood: 'Saved today',
-			signature,
-			items: { ...selectedItems },
-		}, ...current].slice(0, 6));
-	}
+    document.addEventListener('pointerdown', closePickerOnOutsideClick);
+    document.addEventListener('keydown', closePickerOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closePickerOnOutsideClick);
+      document.removeEventListener('keydown', closePickerOnEscape);
+    };
+  }, [lightingPickerOpen]);
 
-	function applySavedLook(look) {
-		setSelectedItems(look.items);
-		setActiveCategory('Tops');
-	}
+  const selectedGarments = useMemo(() => ({
+    shirt: wardrobe.find((item) => item.id === selectedIds.shirt),
+    pants: wardrobe.find((item) => item.id === selectedIds.pants),
+    shoes: wardrobe.find((item) => item.id === selectedIds.shoes),
+    accessory: wardrobe.find((item) => item.id === selectedIds.accessory),
+    hat: wardrobe.find((item) => item.id === selectedIds.hat),
+  }), [wardrobe, selectedIds]);
 
-	function scrollCloset(direction) {
-		closetTrackRef.current?.scrollBy({ left: direction * 300, behavior: 'smooth' });
-	}
+  const filteredWardrobe = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return wardrobe.filter((item) => {
+      const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
+      const matchesSearch = !query || `${item.name} ${item.detail}`.toLowerCase().includes(query);
+      const matchesColor = colorFilter === 'Color' || item.colorTone === colorFilter;
+      const matchesSeason = seasonFilter === 'Season' || item.seasons?.includes(seasonFilter);
+      const matchesStyle = styleFilter === 'Style' || item.styles?.includes(styleFilter);
+      return matchesCategory && matchesSearch && matchesColor && matchesSeason && matchesStyle;
+    });
+  }, [activeCategory, colorFilter, searchQuery, seasonFilter, styleFilter, wardrobe]);
 
-	function selectTheme(event) {
-		const nextTheme = event.target.value;
-		setTheme(nextTheme);
-		try {
-			window.localStorage.setItem('ondressme-theme', nextTheme);
-		} catch {
-			return;
-		}
-	}
+  const seasonName = getDisplaySeason(analysisResult?.season);
+  const activePalette = SEASON_PALETTES[analysisResult?.season] || BEST_COLORS;
+  const activeAvoidColors = SEASON_AVOIDS[analysisResult?.season] || AVOID_COLORS;
+  const activePaletteColor = activePalette.some((color) => color.name === selectedPaletteColor)
+    ? selectedPaletteColor
+    : activePalette[0].name;
+  const undertoneLabel = analysisResult?.undertone === 'Cálido'
+    ? 'Warm undertone'
+    : analysisResult?.undertone === 'Frío'
+      ? 'Cool undertone'
+      : analysisResult?.undertone || 'Warm undertone';
+  const contrastLabel = analysisResult?.contrast === 'Alto'
+    ? 'Deep contrast'
+    : analysisResult?.contrast === 'Suave / Bajo'
+      ? 'Soft contrast'
+      : analysisResult?.contrast || 'Deep contrast';
 
-	function handleProfileChange(field, value) {
-		setProfileForm((current) => ({ ...current, [field]: value }));
-	}
+  function navigateTo(section) {
+    setActiveSection(section);
+    setClosetNotice('');
+    setSavedNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
-	useEffect(() => {
-		if (!profileModalOpen) {
-			try {
-				window.localStorage.setItem('ondressme-profile', JSON.stringify(profileForm));
-			} catch {
-				return;
-			}
-		}
-	}, [profileForm, profileModalOpen]);
+  function selectGarment(item) {
+    if (!item.type) return;
+    setSelectedIds((current) => ({ ...current, [item.type]: item.id }));
+    setSavedNotice('');
+  }
 
-	function renderClosetPanel() {
-		return (
-			<aside className={activeView === 'DressMe' ? 'closet-panel dressing-room-closet-panel' : 'closet-panel'} id="closet" aria-labelledby="closet-title">
-				<div className={activeView === 'DressMe' ? 'closet-heading dressing-room-closet-heading' : 'closet-heading'}>
-					<div className="closet-icon"><Shirt size={18} /></div>
-					<div><span className="eyebrow">{activeView === 'DressMe' ? 'Wardrobe' : 'Digital closet'}</span><h2 id="closet-title">{activeView === 'DressMe' ? 'Choose an item' : 'Your clothes'}</h2></div>
-					{activeView === 'DressMe' && <SaveLookButton saved={saved} onClick={toggleSaveCurrentLook} />}
-				</div>
-				<div className="category-tabs" role="tablist" aria-label="Clothing categories">
-					{categories.map((category) => (
-						<CategoryTab
-							category={category}
-							isActive={activeCategory === category}
-							key={category}
-							onClick={() => setActiveCategory(category)}
-						/>
-					))}
-				</div>
-				<h3 className="items-heading">{activeCategory}<span>{visibleItems.length} items</span></h3>
-				<div className="wardrobe-grid">
-					{visibleItems.map((item, index) => {
-						const ItemIcon = categoryIcons[item.category];
-						const isSelected = selectedItems[item.type].id === item.id;
-						return (
-							<button
-								aria-label={item.name}
-								aria-pressed={isSelected}
-								className={isSelected ? 'wardrobe-item is-selected' : 'wardrobe-item'}
-								key={item.id}
-								onClick={() => previewItem(item)}
-								style={{ '--item-index': index }}
-								type="button"
-							>
-								<span className="garment-preview" style={{ '--garment-color': item.color }}>
-									{activeView === 'DressMe' && <PiCoatHanger aria-hidden="true" className="garment-hanger" />}
-									<ItemIcon size={42} strokeWidth={1.35} />
-									{isSelected && <span className="garment-check"><Check size={12} strokeWidth={2.5} /></span>}
-								</span>
-								<span className="wardrobe-item-name">{item.name}</span>
-							</button>
-						);
-					})}
-				</div>
-				{activeView !== 'DressMe' && <div className="closet-actions">
-					<button className="action-button" type="button"><span className="add-garment-icon" aria-hidden="true"><Shirt size={16} /><Plus size={9} /></span> Add item</button>
-					<button className="action-button" onClick={() => setActiveView('Closet')} type="button">View full closet <PiCoatHanger size={15} /></button>
-				</div>}
-				<div className={activeView === 'DressMe' ? 'outfit-palette dressing-room-outfit-palette' : 'outfit-palette'}>
-					<div className="palette-title">
-						<span className="eyebrow">Outfit palette</span>
-						<div className="palette-title-actions">
-							<button
-								aria-label="Download outfit color palette"
-								className="palette-download"
-								onClick={handleDownloadPalette}
-								title="Download palette as PNG"
-								type="button"
-							>
-								<Download aria-hidden="true" size={14} />
-							</button>
-							<Sparkles aria-hidden="true" size={14} />
-						</div>
-					</div>
-					<div className="selected-swatches" aria-label="Outfit colors">
-						{(activeView === 'DressMe' ? outfitSlots.map(({ item }) => item) : [selectedItems.shirt, selectedItems.pants, selectedItems.accessory]).map((item) => (
-							<span key={item.type} title={item.shade} style={{ backgroundColor: item.color }} />
-						))}
-					</div>
-					{paletteDownloadError && <p className="palette-download-error" role="status">{paletteDownloadError}</p>}
-				</div>
-			</aside>
-		);
-	}
+  function startLightingHold() {
+    if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
+    lightingHoldTimerRef.current = setTimeout(() => {
+      setLightingPickerOpen(true);
+      lightingHoldTimerRef.current = null;
+    }, 450);
+  }
 
-	return (
-		<div className="dressme-app" data-theme={theme}>
-			{profileModalOpen && (
-				<OnboardingModal
-					isOpen={profileModalOpen}
-					initialProfile={profileForm}
-					onComplete={(newProfile) => {
-						setProfileForm(newProfile);
-						try {
-							window.localStorage.setItem('ondressme-profile-created', 'true');
-						} catch {
-							// Keep the completed profile in memory if browser storage is unavailable.
-						}
-						setProfileModalOpen(false);
-					}}
-				/>
-			)}
-			<header className="topbar relative z-50 flex h-[65px] items-center gap-[14px] border-b border-line bg-surface/90 px-[max(4.6vw,24px)] max-[700px]:h-[60px] max-[700px]:gap-[10px] max-[700px]:px-[14px]">
-				<button
-					aria-controls="main-navigation"
-					aria-expanded={menuOpen}
-					aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-					className="menu-toggle"
-					onClick={() => setMenuOpen(!menuOpen)}
-					type="button"
-				>
-					{menuOpen ? <X size={20} /> : <Menu size={20} />}
-				</button>
-				<a
-					className="brand"
-					href="#simulador"
-					aria-label="OnDressMe, go to DressMe"
-					onClick={(event) => {
-						event.preventDefault();
-						setActiveView('DressMe');
-						setMenuOpen(false);
-					}}
-				>
-					<img className="brand-logo" src="/ondressme-logo2.png" alt="OnDressMe logo" />
-				</a>
-				<nav id="main-navigation" className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
-					<a className={activeView === 'DressMe' ? 'nav-link is-current' : 'nav-link'} href="#simulador" onClick={(event) => { event.preventDefault(); setActiveView('DressMe'); setMenuOpen(false); }}>DressMe</a>
-					<a className={activeView === 'Avatar' ? 'nav-link is-current' : 'nav-link'} href="#avatar" onClick={(event) => { event.preventDefault(); setActiveView('Avatar'); setMenuOpen(false); }}>Avatar</a>
-					<a className={activeView === 'Closet' ? 'nav-link is-current' : 'nav-link'} href="#closet" onClick={(event) => { event.preventDefault(); setActiveView('Closet'); setMenuOpen(false); }}>Closet</a>
-					<a className={activeView === 'Profile' ? 'nav-link is-current' : 'nav-link'} href="#perfil" onClick={(event) => { event.preventDefault(); setActiveView('Profile'); setMenuOpen(false); }}>Profile</a>
-				</nav>
-				<div className="header-actions">
-					<label className="theme-picker" title="Color theme">
-						<span aria-hidden="true">Theme</span>
-						<select aria-label="Choose a color theme" onChange={selectTheme} value={theme}>
-							{themeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-						</select>
-					</label>
-					<button className="profile-menu" type="button" onClick={() => setActiveView('Profile')}>
-						<span className="profile-initials">{profileForm.name.slice(0, 2).toUpperCase() || 'E'}</span>
-						<span className="profile-copy"><strong>{profileForm.name}</strong><small>{profileForm.style}</small></span>
-						<ArrowRight size={15} aria-hidden="true" />
-					</button>
-				</div>
-			</header>
+  function cancelLightingHold() {
+    if (!lightingHoldTimerRef.current) return;
+    clearTimeout(lightingHoldTimerRef.current);
+    lightingHoldTimerRef.current = null;
+  }
 
-			<main className={activeView === 'DressMe'
-				? 'workspace dressing-room-workspace mx-auto mb-14 mt-5 w-[calc(100%-48px)] max-w-[1206px] max-[700px]:mt-[14px] max-[700px]:w-[calc(100%-28px)] max-[700px]:max-w-[540px]'
-				: 'workspace mx-auto mb-14 mt-5 w-[calc(100%-48px)] max-w-[1206px] max-[700px]:mt-[14px] max-[700px]:w-[calc(100%-28px)] max-[700px]:max-w-[540px]'} id="inicio">
-				{activeView === 'Profile' ? (
-					<section className="profile-page" aria-labelledby="profile-page-title">
-						<div className="profile-page-header">
-							<div>
-								<span className="eyebrow">Profile</span>
-								<h1 id="profile-page-title">Your profile</h1>
-							</div>
-							<button className="outline-button" type="button" onClick={() => setProfileModalOpen(true)}>Edit profile</button>
-						</div>
-						<div className="profile-page-grid">
-							<div className="profile-summary-card">
-								<div className="profile-avatar">
-									<span>{profileForm.name.charAt(0).toUpperCase() || 'E'}</span>
-								</div>
-								<div className="profile-summary-copy">
-									<strong>{profileForm.name}</strong>
-									<small>{profileForm.style}</small>
-								</div>
-							</div>
-							<div className="profile-guide-card">
-								<span className="eyebrow">Color analysis</span>
-								<h2>How to prepare your photo</h2>
-								<ol>
-									<li>Keep your face uncovered, without hats, glasses, or accessories that obscure it.</li>
-									<li>Use natural lighting, ideally soft daylight.</li>
-									<li>Take the photo against a neutral wall while looking straight ahead, with your face fully visible.</li>
-									<li>Avoid filters, heavy makeup, and harsh shadows for a more accurate reading.</li>
-								</ol>
-								<label className="profile-upload-box compact">
-									<div className="profile-upload-copy">
-										<strong>Upload a face photo</strong>
-										<p>{profileForm.photoName}</p>
-									</div>
-									<input
-										type="file"
-										accept="image/*"
-										onChange={(event) => {
-											const file = event.target.files?.[0];
-											if (file) handleProfileChange('photoName', file.name);
-										}}
-									/>
-								</label>
-							</div>
-						</div>
-					</section>
-				) : activeView === 'Closet' ? (
-					<section className="closet-library" id="closet" aria-labelledby="closet-library-title">
-						<div className="closet-library-heading">
+  function resetWardrobeFilters() {
+    setActiveCategory('All');
+    setColorFilter('Color');
+    setSeasonFilter('Season');
+    setStyleFilter('Style');
+    setSearchQuery('');
+  }
 
-							<div className="closet-library-title-row">
-								<h1 id="closet-library-title">Your closet</h1>
-								<button className="outline-button add-closet-item" type="button"><span className="add-garment-icon" aria-hidden="true"><Shirt size={16} /><Plus size={9} /></span> Add item</button>
-							</div>
-						</div>
-						<div className="closet-library-toolbar">
-							<div className="category-tabs" role="tablist" aria-label="Clothing categories">
-								{categories.map((category) => (
-									<CategoryTab
-										category={category}
-										isActive={activeCategory === category}
-										key={category}
-										onClick={() => setActiveCategory(category)}
-									/>
-								))}
-							</div>
-							<div className="closet-carousel-controls" aria-label="Browse clothing">
-								<button className="icon-button" onClick={() => scrollCloset(-1)} type="button" aria-label="Previous items"><ChevronLeft size={18} /></button>
-								<button className="icon-button" onClick={() => scrollCloset(1)} type="button" aria-label="Next items"><ChevronRight size={18} /></button>
-							</div>
-						</div>
-						<div className="closet-carousel">
-							<div className="closet-ruler" aria-hidden="true"><span /><i /><span /></div>
-							<div className="closet-card-track" ref={closetTrackRef}>
-								{visibleItems.map((item, index) => {
-									const ItemIcon = categoryIcons[item.category];
-									const isSelected = selectedItems[item.type].id === item.id;
-									return (
-										<button
-											aria-label={item.name}
-											aria-pressed={isSelected}
-											className={isSelected ? 'closet-look-card is-selected' : 'closet-look-card'}
-											key={item.id}
-											onClick={() => previewItem(item)}
-											style={{ '--item-index': index, '--garment-color': item.color }}
-											type="button"
-										>
-											<span className="closet-card-hanger"><PiCoatHanger size={22} /></span>
-											<span className="closet-card-visual"><ItemIcon className="closet-card-garment" size={150} strokeWidth={1.1} />{isSelected && <span className="closet-card-check"><Check size={12} /></span>}</span>
-											<span className="closet-card-color" />
-										</button>
-									);
-								})}
-							</div>
-						</div>
-						<div className="closet-library-footer"><span>{visibleItems.length} items in {activeCategory.toLowerCase()}</span><button type="button" onClick={() => setActiveView('DressMe')}>Back to DressMe <ArrowRight size={15} /></button></div>
-						<section className="saved-looks-panel" aria-labelledby="saved-looks-title-library">
-							<div className="saved-looks-header">
-								<div>
-									<span className="eyebrow">Saved looks</span>
-									<h2 id="saved-looks-title-library">Your favorite outfits</h2>
-								</div>
-								<span className="saved-looks-count">{savedLooks.length} saved</span>
-							</div>
-							<div className="saved-looks-list">
-								{savedLooks.length === 0 ? (
-									<div className="saved-look-empty">You haven't saved any looks yet. Save your current outfit to use it again later.</div>
-								) : (
-									savedLooks.map((look) => (
-										<article className="saved-look-card" key={look.id}>
-											<div className="saved-look-summary">
-												<div className="saved-look-swatches" aria-label={`Colors in ${look.name}`}>
-													{Object.values(look.items).map((item) => (
-														<span key={`${look.id}-${item.id}`} style={{ backgroundColor: item.color }} title={item.name} />
-													))}
-												</div>
-												<div className="saved-look-copy">
-													<strong>{look.name}</strong>
-													<small>{look.mood}</small>
-												</div>
-											</div>
-											<div className="saved-look-actions">
-												<button className="action-button" type="button" onClick={() => applySavedLook(look)}>Apply look</button>
-												<button className="ghost-button" type="button" onClick={() => setSavedLooks((current) => current.filter((savedLook) => savedLook.id !== look.id))}>Remove</button>
-											</div>
-										</article>
-									))
-								)}
-							</div>
-						</section>
-					</section>
-				) : (
-					<>
-						<div className={activeView === 'DressMe'
-							? 'workspace-grid dressing-room-grid'
-							: 'workspace-grid grid grid-cols-1 items-stretch gap-3 min-[951px]:grid-cols-[minmax(0,1.85fr)_minmax(330px,1fr)] max-[950px]:grid-cols-[minmax(0,1.45fr)_minmax(295px,1fr)] max-[700px]:grid-cols-1'}>
-							<section className="simulator-panel" id="simulador" aria-labelledby="simulator-title">
-								<div className={activeView === 'DressMe' ? 'panel-heading dressing-room-heading' : 'panel-heading'}>
-									<div>
-										{activeView !== 'DressMe' && <span className="eyebrow">Dressing room</span>}
-										<h1 id="simulator-title">{activeView === 'Avatar' ? 'Your avatar' : ''}</h1>
-									</div>
-									{activeView !== 'DressMe' && (
-										<button className="icon-button" type="button" title="Expand viewer" aria-label="Expand viewer">
-											<Maximize2 size={17} />
-										</button>
-									)}
-								</div>
-								<div className="simulator-stage-row">
-									<div
-										className={activeView === 'DressMe' ? 'avatar-stage has-outfit-slots' : 'avatar-stage'}
-										id="avatar"
-										style={{
-											'--stage-top': stageColors[undertone].top,
-											'--stage-middle': stageColors[undertone].middle,
-											'--stage-floor': stageColors[undertone].floor,
-										}}
-									>
-										{activeView === 'DressMe' && (
-											<aside className="outfit-slots" aria-label="Selected outfit items">
-												<div className="outfit-slot-list">
-													{outfitSlots.map(({ category, item }) => {
-														const SlotIcon = categoryIcons[category];
-														return (
-															<button
-																aria-label={`${category}: ${item.name}`}
-																aria-pressed={activeCategory === category}
-																className={activeCategory === category ? 'outfit-slot is-active' : 'outfit-slot'}
-																key={category}
-																onClick={() => setActiveCategory(category)}
-																title={`${category}: ${item.name}`}
-																type="button"
-															>
-																<span className="outfit-slot-visual" style={{ '--garment-color': item.color }}>
-																	<SlotIcon size={34} strokeWidth={1.5} />
-																</span>
-															</button>
-														);
-													})}
-												</div>
-											</aside>
-										)}
-										<div className={activeView === 'DressMe' ? 'mannequin-viewer dressing-room-mannequin-viewer' : 'mannequin-viewer'}>
-											<div className="height-markers" aria-hidden="true">
-												<span>190</span><i /><span>175</span><i /><span>155</span><i />
-											</div>
-											<div className="undertone-controls" aria-label="Skin undertone">
-												{[
-													['Warm', '#f08225'],
-													['Cool', '#a8d7e8'],
-													['Neutral', '#aeb1b5'],
-												].map(([label, color]) => (
-													<button
-														className={undertone === label ? 'undertone-option is-selected' : 'undertone-option'}
-														key={label}
-														onClick={() => setUndertone(label)}
-														type="button"
-													>
-														<span style={{ backgroundColor: color }} />{label}
-													</button>
-												))}
-											</div>
-											<MannequinCanvas
-												shirtColor={selectedItems.shirt.color}
-												pantsColor={selectedItems.pants.color}
-												accessoryColor={selectedItems.accessory.color}
-												shoesColor={selectedItems.shoes.color}
-												hatColor={selectedItems.hat.color}
-												bodyMetrics={bodyMetrics}
-											/>
-											<div className="rotate-hint"><span>↔</span> Drag to rotate</div>
-										</div>
-										{activeView === 'DressMe' && renderClosetPanel()}
-									</div>
-								</div>
-								{activeView === 'DressMe' && (
-									<div className="dressing-room-footer">
-										<div className="dressing-room-footer-copy">
-										
-										</div>
-									</div>
-								)}
-								<div className={activeView === 'Avatar' ? 'look-score' : 'look-score is-hidden'} id="perfil">
-									{activeView === 'Avatar' && <SaveLookButton saved={saved} onClick={toggleSaveCurrentLook} />}
-								</div>
-							</section>
+  function applySavedLook(look) {
+    resetWardrobeFilters();
+    setSelectedIds(look.pieces);
+    navigateTo('studio');
+  }
 
-							{activeView === 'Avatar' ? (
-								<aside className="metrics-panel" id="avatar-metrics" aria-labelledby="metrics-title">
-									<div className="metrics-heading">
-										<div className="closet-icon"><UserRound size={18} /></div>
-										<div><span className="eyebrow">Body measurements</span><h2 id="metrics-title">Define your body</h2></div>
-									</div>
-									<div className="metric-summary">
-										<div className="metric-card"><small>Height</small><strong>{bodyMetrics.height}<span> cm</span></strong></div>
-										<div className="metric-card"><small>Weight</small><strong>{bodyMetrics.weight}<span> kg</span></strong></div>
-									</div>
-									<div className="measurements-title">
-										<strong>Overall proportions</strong>
-										<small>Changes are reflected in your avatar</small>
-									</div>
-									<div className="measurement-grid">
-										{metricFields.map((field) => (
-											<label className="measure-control" key={field.key}>
-												<span className="measure-label"><span>{field.label}</span><strong>{formatMetric(field, bodyMetrics[field.key])}</strong></span>
-												<input
-													aria-label={field.label}
-													max={field.max}
-													min={field.min}
-													onChange={(event) => {
-														setBodyMetrics((current) => ({ ...current, [field.key]: Number(event.target.value) }));
-														setMeasurementsSaved(false);
-													}}
-													step="1"
-													type="range"
-													value={bodyMetrics[field.key]}
-												/>
-											</label>
-										))}
-									</div>
-									<div className="measurements-footer">
-										<span><Info size={13} /> Your measurements are saved on this device.</span>
-										<button className={measurementsSaved ? 'outline-button is-saved' : 'outline-button'} onClick={() => setMeasurementsSaved(true)} type="button">
-											<Check size={14} />{measurementsSaved ? 'Measurements saved' : 'Save measurements'}
-										</button>
-									</div>
-								</aside>
-							) : activeView === 'Closet' ? renderClosetPanel() : null}
-						</div>
-					</>
-				)}
-			</main>
-			<footer className="page-footer" aria-hidden="true" />
-		</div>
-	);
+  function saveCurrentLook() {
+    const look = {
+      id: `saved-${Date.now()}`,
+      title: 'Studio look',
+      detail: 'Just now · Personal edit',
+      pieces: { ...selectedIds },
+      colors: [
+        selectedGarments.shirt?.color || '#765746',
+        selectedGarments.pants?.color || '#c4b8a5',
+        selectedGarments.shoes?.color || '#654632',
+      ],
+    };
+    setSavedLooks((current) => [look, ...current]);
+    setSavedNotice('Look saved to your profile.');
+  }
+
+  function openProfileEditor() {
+    setProfileDraft({
+      name: profile.name,
+      fit: profile.fit,
+      style: profile.style,
+      height: measurements.height,
+      weight: measurements.weight,
+      chest: measurements.chest,
+      waist: measurements.waist,
+      hips: measurements.hips,
+    });
+    setProfileError('');
+    setProfileEditorOpen(true);
+  }
+
+  function saveProfile(event) {
+    event.preventDefault();
+    const name = profileDraft.name.trim();
+    const nextMeasurements = {
+      ...measurements,
+      height: Number(profileDraft.height),
+      weight: Number(profileDraft.weight),
+      chest: Number(profileDraft.chest),
+      waist: Number(profileDraft.waist),
+      hips: Number(profileDraft.hips),
+    };
+    if (!name) {
+      setProfileError('Please enter your name.');
+      return;
+    }
+    if (Object.values(nextMeasurements).some((value) => !Number.isFinite(value) || value <= 0)) {
+      setProfileError('Enter a valid value for each measurement.');
+      return;
+    }
+    setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
+    setMeasurements(nextMeasurements);
+    setProfileEditorOpen(false);
+  }
+
+  function handlePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setClosetNotice('Choose an image file to add an item.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setClosetNotice('Choose an image smaller than 15 MB.');
+      return;
+    }
+    resetWardrobeFilters();
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    const item = {
+      id: `upload-${Date.now()}`,
+      name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
+      detail: 'Tops · New to your closet',
+      category: 'Tops',
+      kind: 'photo',
+      type: 'shirt',
+      color: '#8e8d77',
+      colorTone: 'Neutral',
+      seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
+      styles: ['Classic', 'Relaxed', 'Minimal'],
+      image,
+      tag: 'NEW',
+    };
+    setWardrobe((current) => [item, ...current]);
+    setActiveCategory('All');
+    setClosetNotice('Photo added to your closet. Garment-to-3D conversion is not available yet.');
+  }
+
+  async function handleColorAnalysisUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAnalysisError('Choose an image file to analyze.');
+      return;
+    }
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setAnalysisPhoto(image);
+    setAnalysisError('');
+    setIsAnalyzing(true);
+
+    try {
+      const result = await analyzeColorimetry(file, 'maya-chen');
+      setAnalysisResult(result);
+    } catch (error) {
+      setAnalysisError(error instanceof Error ? error.message : 'Could not connect to the color analysis service.');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }
+
+  function handleProfilePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setProfileError('Choose an image file for your profile photo.');
+      return;
+    }
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setProfilePhoto(image);
+  }
+
+  function tryRecommendedLook() {
+    resetWardrobeFilters();
+    setSelectedIds((current) => ({
+      ...current,
+      shirt: 'everyday-knit',
+      pants: 'olive-trouser',
+      shoes: 'leather-loafers',
+    }));
+    navigateTo('studio');
+  }
+
+  function chooseItemFromColors() {
+    resetWardrobeFilters();
+    navigateTo('closet');
+  }
+
+  function renderPageHeading(title, description, trailing = null) {
+    const headingId = `${title.toLowerCase().replace(/\s+/g, '-')}-heading`;
+    return (
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ON DRESS ME · PERSONAL STYLE STUDIO</p>
+          <p className="page-description">{description}</p>
+        </div>
+        {trailing}
+      </div>
+    );
+  }
+
+  function renderFilters() {
+    return (
+      <div className="filter-row">
+        <FilterSelect label="Color filter" value={colorFilter} options={['Color', 'Warm', 'Cool', 'Neutral']} onChange={setColorFilter} />
+        <FilterSelect label="Season filter" value={seasonFilter} options={['Season', 'Spring', 'Summer', 'Autumn', 'Winter']} onChange={setSeasonFilter} />
+        <FilterSelect label="Style filter" value={styleFilter} options={['Style', 'Relaxed', 'Classic', 'Minimal']} onChange={setStyleFilter} />
+      </div>
+    );
+  }
+
+  function renderCategoryTabs() {
+    return (
+      <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
+        {CATEGORIES.map((category) => (
+          <button
+            key={category}
+            className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
+            type="button"
+            role="tab"
+            aria-selected={activeCategory === category}
+            onClick={() => setActiveCategory(category)}
+          >
+            {category}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  function renderStudio() {
+    const top = selectedGarments.shirt;
+    const bottoms = selectedGarments.pants;
+    const shoes = selectedGarments.shoes;
+
+    return (
+      <section className="page-content studio-page" aria-labelledby="studio-heading">
+        {renderPageHeading('Studio')}
+        <div className="studio-stage" data-lighting={lightingMode}>
+          <div className="stage-topline">
+            <button type="button" className="stage-help" aria-label="About the fitting room">
+              <span>How it works</span>
+              <span className="help-dot">?</span>
+            </button>
+          </div>
+          <div className="stage-canvas">
+            <MannequinScene
+              key={mannequinResetKey}
+              shirtColor={top?.color || '#765746'}
+              pantsColor={bottoms?.color || '#c4b8a5'}
+              shoesColor={shoes?.color || '#654632'}
+              accessoryColor={selectedGarments.accessory?.color}
+              hatColor={selectedGarments.hat?.color}
+              bodyMetrics={measurements}
+              lightingMode={lightingMode}
+            />
+          </div>
+          <div className="stage-caption">
+            <span>Drag to rotate</span>
+          </div>
+          <div className="stage-actions">
+            <button className="stage-action-button" type="button" onClick={() => closetGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+              <Shirt size={13} /> Outfits
+            </button>
+            <div className="lighting-control" ref={lightingControlRef}>
+              <button
+                className="stage-action-button"
+                ref={lightingTriggerRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={lightingPickerOpen}
+                aria-label="Lighting options"
+                onPointerDown={startLightingHold}
+                onPointerUp={cancelLightingHold}
+                onPointerLeave={cancelLightingHold}
+                onPointerCancel={cancelLightingHold}
+                onContextMenu={(event) => event.preventDefault()}
+                onClick={() => setLightingPickerOpen(true)}
+              >
+                <Sun size={13} /> Lighting
+              </button>
+              {lightingPickerOpen && (
+                <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
+                  {[
+                    { id: 'warm', label: 'Warm' },
+                    { id: 'cold', label: 'Cold' },
+                    { id: 'neutral', label: 'Neutral' },
+                  ].map((option, index) => (
+                    <button
+                      key={option.id}
+                      className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={lightingMode === option.id}
+                      aria-label={option.label}
+                      title={option.label}
+                      style={{ animationDelay: `${index * 45}ms` }}
+                      onClick={() => {
+                        setLightingMode(option.id);
+                        setLightingPickerOpen(false);
+                      }}
+                    >
+                      <span className="sr-only">{option.label}</span>
+                      {lightingMode === option.id && <Check size={14} />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button className="stage-action-button" type="button" onClick={() => setMannequinResetKey((key) => key + 1)}>
+              <RotateCcw size={13} /> Reset pose
+            </button>
+          </div>
+        </div>
+
+        <div className="studio-wardrobe" ref={closetGridRef}>
+          <div className="section-heading">
+
+          </div>
+          {renderFilters()}
+          {renderCategoryTabs()}
+          <div className="studio-garment-grid">
+            {filteredWardrobe.map((item) => (
+              <GarmentCard
+                key={item.id}
+                item={item}
+                selected={Object.values(selectedIds).includes(item.id)}
+                onClick={() => selectGarment(item)}
+              />
+            ))}
+            {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
+          </div>
+          <div className="studio-save-row">
+            <span>{savedNotice || 'Mix pieces from your closet to create a look.'}</span>
+            <button className="button button-dark button-small" type="button" onClick={saveCurrentLook}>
+              <Heart size={15} /> Save look
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  function renderCloset() {
+    const trailing = (
+      <button
+        className="icon-button search-toggle"
+        type="button"
+        aria-label={searchOpen ? 'Close search' : 'Search closet'}
+        onClick={() => {
+          setSearchOpen((open) => !open);
+          setSearchQuery('');
+        }}
+      >
+        {searchOpen ? <X size={19} /> : <Search size={19} />}
+      </button>
+    );
+
+    return (
+      <section className="page-content closet-page" aria-labelledby="my-closet-heading">
+        {renderPageHeading('My closet', trailing)}
+        {searchOpen && (
+          <label className="search-field">
+            <Search size={17} />
+            <input autoFocus type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search your closet" />
+          </label>
+        )}
+		   <button className="button button-outline" type="button" onClick={() => navigateTo('studio')}>
+            View in 3D <ArrowRight size={15} />
+          </button>
+        <div className="closet-overview">
+          <div>
+            <p className="eyebrow">YOUR COLLECTION</p>
+            <h2>{wardrobe.length} pieces <span>·</span> {savedLooks.length} saved looks</h2>
+          </div>
+          <span className="closet-round-icon"><Shirt size={19} /></span>
+        </div>
+        {renderFilters()}
+        {renderCategoryTabs()}
+        <div className="closet-garment-grid">
+          {filteredWardrobe.map((item) => (
+            <GarmentCard
+              key={item.id}
+              item={item}
+              selected={Object.values(selectedIds).includes(item.id)}
+              closetMode
+              onClick={() => selectGarment(item)}
+            />
+          ))}
+          {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match your search.</p>}
+        </div>
+
+        <div className="closet-actions">
+          <div className="closet-action-copy">
+            <span className="action-icon"><Sparkles size={17} /></span>
+            <span><strong>Photo to 3D</strong><small>Bring a new piece into your closet</small></span>
+          </div>
+          <button className="button button-outline" type="button" onClick={() => uploadInputRef.current?.click()}>
+            <Upload size={15} /> Choose photo
+          </button>
+          <input ref={uploadInputRef} className="sr-only" type="file" accept="image/*" onChange={handlePhotoUpload} />
+        </div>
+        <div className="closet-add-row">
+          <button className="button button-dark" type="button" onClick={() => uploadInputRef.current?.click()}>
+            <Plus size={16} /> Add item
+          </button>
+       
+        </div>
+        {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
+      </section>
+    );
+  }
+
+  function renderColors() {
+    return (
+      <section className="page-content colors-page" aria-labelledby="your-colors-heading">
+        {renderPageHeading('Your colors', 'A palette that brings your natural coloring to life.')}
+        <div className="season-card">
+          <div className="season-card-copy">
+            <span className="season-kicker"><Sparkles size={14} /> YOUR COLOR SEASON</span>
+            <h2>{seasonName}</h2>
+            <p>{analysisResult ? SEASON_DESCRIPTIONS[analysisResult.season] || analysisResult.description : 'Warm. Rich. Naturally you.'}</p>
+            <div className="season-tags">
+              <span>{undertoneLabel}</span>
+              <span>{contrastLabel}</span>
+            </div>
+          </div>
+          <div className="season-art" aria-hidden="true">
+            <span className="season-orbit orbit-one" />
+            <span className="season-orbit orbit-two" />
+            <span className="season-orbit orbit-three" />
+            <span className="season-sun" />
+            <span className="season-leaf leaf-one" />
+            <span className="season-leaf leaf-two" />
+          </div>
+        </div>
+
+        <div className="palette-section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR SIGNATURE SHADES</p>
+              <h2>Colors that love you back</h2>
+            </div>
+            <span className="palette-note">Tap a shade to explore</span>
+          </div>
+          <div className="palette-grid">
+            {activePalette.map((color) => (
+              <button
+                key={color.name}
+                className={`palette-swatch${activePaletteColor === color.name ? ' is-selected' : ''}`}
+                type="button"
+                aria-pressed={activePaletteColor === color.name}
+                onClick={() => setSelectedPaletteColor(color.name)}
+              >
+                <span className="swatch-circle" style={{ backgroundColor: color.hex }} />
+                <span>{color.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="avoid-section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">LESS HARMONIOUS</p>
+              <h2>Shades to wear mindfully</h2>
+            </div>
+            <span className="avoid-mark">○</span>
+          </div>
+          <div className="avoid-swatches">
+            {activeAvoidColors.map((color) => (
+              <div className="avoid-swatch" key={color.name}>
+                <span style={{ backgroundColor: color.hex }} />
+                <small>{color.name}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="color-recommendation">
+          <div className="recommendation-art">
+            <GarmentArt item={wardrobe.find((item) => item.id === 'everyday-knit')} />
+            <span className="recommendation-check"><Check size={13} /></span>
+          </div>
+          <div className="recommendation-copy">
+            <span className="eyebrow">A NATURAL MATCH</span>
+            <h3>{activePaletteColor} is a natural match</h3>
+            <p>Explore pieces and combinations that work with your color palette.</p>
+            <button className="text-link" type="button" onClick={chooseItemFromColors}>Find in my closet <ArrowRight size={15} /></button>
+          </div>
+        </div>
+
+        <div className="color-actions">
+          <button className="button button-dark" type="button" onClick={tryRecommendedLook}>
+            Try these in Studio <ArrowRight size={16} />
+          </button>
+          <button className="button button-outline" type="button" disabled={isAnalyzing} onClick={() => colorInputRef.current?.click()}>
+            {isAnalyzing ? <span className="spinner" /> : <Upload size={15} />}
+            {isAnalyzing ? 'Analyzing…' : 'Retake analysis'}
+          </button>
+          <input ref={colorInputRef} className="sr-only" type="file" accept="image/*" onChange={handleColorAnalysisUpload} />
+        </div>
+        {analysisPhoto && (
+          <div className="analysis-photo">
+            <img src={analysisPhoto} alt="Photo used for color analysis" />
+            <span>{analysisResult ? `Latest result: ${seasonName}` : 'Photo selected for color analysis'}</span>
+          </div>
+        )}
+        {analysisError && <p className="inline-notice error-notice" role="alert">{analysisError}</p>}
+      </section>
+    );
+  }
+
+  function renderProfile() {
+    return (
+      <section className="page-content profile-page" aria-labelledby="your-profile-heading">
+        <div className="profile-hero-card">
+          <div className="profile-identity">
+            <ProfileAvatar photo={profilePhoto} name={profile.name} />
+            <div className="profile-identity-copy">
+              <span className="profile-membership">YOUR PERSONAL STYLE PROFILE</span>
+              <h2>{profile.name}</h2>
+              <p>Finding your fit, one look at a time.</p>
+            </div>
+          </div>
+          <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
+        </div>
+
+        <div className="profile-content-grid">
+          <article className="profile-panel body-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">MADE FOR YOUR SHAPE</p>
+                <h2>Your fit profile</h2>
+              </div>
+              <button className="panel-icon-button" type="button" aria-label="Edit measurements" onClick={openProfileEditor}>
+                <ChevronRight size={18} />
+              </button>
+            </div>
+            <div className="measurement-list">
+              <div><span>Height</span><strong>{measurements.height} <small>cm</small></strong></div>
+              <div><span>Chest</span><strong>{measurements.chest} <small>cm</small></strong></div>
+              <div><span>Waist</span><strong>{measurements.waist} <small>cm</small></strong></div>
+              <div><span>Hips</span><strong>{measurements.hips} <small>cm</small></strong></div>
+            </div>
+            <div className="fit-note"><span className="fit-note-icon"><Check size={14} /></span><span>Your {profile.fit.toLowerCase()} fit is saved for outfit suggestions.</span></div>
+            <button className="text-link" type="button" onClick={openProfileEditor}>Recalculate measurements <ArrowRight size={15} /></button>
+          </article>
+
+          <article className="profile-panel dna-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">YOUR STYLE DNA</p>
+                <h2>The details that feel like you</h2>
+              </div>
+              <button className="panel-icon-button" type="button" aria-label="Edit style preferences" onClick={openProfileEditor}>
+                <ChevronRight size={18} />
+              </button>
+            </div>
+            <div className="style-tags">
+              <span>{profile.style}</span>
+              <span>{profile.fit} fit</span>
+              <span>Warm neutrals</span>
+              <span>Timeless layers</span>
+            </div>
+            <p className="dna-description">A considered wardrobe built around texture, natural tones and pieces that last.</p>
+            <button className="text-link" type="button" onClick={openProfileEditor}>Refine your style <ArrowRight size={15} /></button>
+          </article>
+        </div>
+
+        <div className="saved-looks-section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR PERSONAL EDIT</p>
+              <h2>Saved outfits <span className="saved-count">{savedLooks.length}</span></h2>
+            </div>
+            <button className="text-link" type="button" onClick={() => navigateTo('closet')}>My closet <ArrowRight size={15} /></button>
+          </div>
+          <div className="saved-look-grid">
+            {savedLooks.slice(0, 4).map((look) => <SavedLookCard key={look.id} look={look} onClick={() => applySavedLook(look)} />)}
+          </div>
+        </div>
+
+        <button className="color-profile-link" type="button" onClick={() => navigateTo('colors')}>
+          <span className="color-link-icon"><Palette size={19} /></span>
+          <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
+          <ChevronRight size={18} />
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="site-header">
+        <button className="wordmark" type="button" onClick={() => navigateTo('studio')} aria-label="OnDressMe home">
+          <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />
+          <span className="wordmark-name">OnDressMe</span>
+        </button>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)}>
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </nav>
+        <button
+          className="theme-toggle"
+          type="button"
+          onClick={() => setIsDarkMode((current) => !current)}
+          aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-pressed={isDarkMode}
+          title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
+        <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
+          <ProfileAvatar photo={profilePhoto} name={profile.name} />
+        </button>
+      </header>
+
+      <main className="app-main">
+        {activeSection === 'studio' && renderStudio()}
+        {activeSection === 'closet' && renderCloset()}
+        {activeSection === 'colors' && renderColors()}
+        {activeSection === 'profile' && renderProfile()}
+      </main>
+
+      <nav className="mobile-nav" aria-label="Main navigation">
+        {SECTIONS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" className={`mobile-nav-item${activeSection === id ? ' is-active' : ''}${id === 'profile' ? ' is-profile' : ''}`} onClick={() => navigateTo(id)} aria-current={activeSection === id ? 'page' : undefined}>
+            <Icon size={20} strokeWidth={activeSection === id ? 2.2 : 1.7} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {profileEditorOpen && profileDraft && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setProfileEditorOpen(false);
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">YOUR PERSONAL DETAILS</p>
+                <h2 id="profile-dialog-title">Edit your profile</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+            </div>
+            <form onSubmit={saveProfile}>
+              <div className="dialog-photo-row">
+                <ProfileAvatar photo={profilePhoto} name={profile.name} />
+                <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
+                <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
+              </div>
+              <label className="form-field">Name
+                <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
+              </label>
+              <div className="form-section-label">Fit profile <span>Measurements in cm</span></div>
+              <div className="measurement-fields">
+                {[
+                  ['height', 'Height'],
+                  ['chest', 'Chest'],
+                  ['waist', 'Waist'],
+                  ['hips', 'Hips'],
+                ].map(([key, label]) => (
+                  <label className="form-field" key={key}>{label}
+                    <input type="number" min="1" step="1" value={profileDraft[key]} onChange={(event) => setProfileDraft({ ...profileDraft, [key]: event.target.value })} required />
+                  </label>
+                ))}
+              </div>
+              <label className="form-field">Preferred fit
+                <select value={profileDraft.fit} onChange={(event) => setProfileDraft({ ...profileDraft, fit: event.target.value })}>
+                  <option>Relaxed</option><option>Classic</option><option>Tailored</option>
+                </select>
+              </label>
+              <label className="form-field">Style
+                <select value={profileDraft.style} onChange={(event) => setProfileDraft({ ...profileDraft, style: event.target.value })}>
+                  <option>Quiet luxury</option><option>Modern classic</option><option>Creative minimal</option><option>Soft romantic</option>
+                </select>
+              </label>
+              {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
+              <div className="dialog-actions">
+                <button className="button button-outline" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
+                <button className="button button-dark" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
 }
