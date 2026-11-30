@@ -6,12 +6,21 @@ import FloorShoe from './FloorShoe';
 import { CUTS, WALL_SIGNS } from './cuts';
 import WallSign from './WallSign';
 import AccessoryWall from './AccessoryWall';
-import { CABINET, CABINET_RAIL, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
+import { CABINET, CABINET_RAIL, MANNEQUIN_Z, NECK, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, levelOf, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
 
 // fila de una prenda: 'hang' (colgada) o su lugar en el mueble de accesorios (ver layout.SPOTS)
 export const itemRow = (item) => rowOf(CUTS[item.cut]);
-// nivel de abajo de la cámara: lo que va en el mueble (los cintos cuelgan de la barra, como la ropa)
-export const isFloor = (item) => { const r = itemRow(item); return r !== 'hang' && r !== 'belt'; };
+// nivel de la vista cercana donde se ve: 'hang' (barra), 'top' (maniquíes, sobre el mueble) o 'floor' (mueble)
+export const itemLevel = (item) => levelOf(itemRow(item));
+// Caja de clic de cada lugar del mueble (ancho, alto, fondo, y centro x, y, z desde su lugar): más grande que el
+// accesorio, para que sea fácil picarle. Invisible.
+const HIT = {
+  shoe: [0.36, 0.25, 0.34, 0, 0.125, 0],
+  hat: [0.36, 0.25, 0.34, 0, 0.125, 0],
+  neck: [0.24, 0.32, 0.16, 0, 0.16, 0],
+  top: [0.2, 0.07, 0.16, 0, 0.035, 0], // bajita: no tapa el pecho del maniquí que está detrás
+  belt: [0.095, 0.8, 0.08, 0, -0.4, 0],
+};
 // Dónde queda un accesorio abierto en detalle (marco de la barra: y, z), frente a la cámara de su nivel
 const PRESENT = { belt: [0.1, 0.75], cabinet: [-RAIL_Y + 0.49, 0.85] };
 
@@ -22,7 +31,7 @@ const CENTER = ROOM / 2 - 0.3; // m de cada barra al centro del cuarto
 const TURN = 4.5; // 1/s: rapidez del giro de la cámara entre paredes (resorte críticamente amortiguado)
 
 // Cámara estática: en 'overview' mira la barra elegida desde el centro; en 'rail'/'detail' se acerca a ella y sigue a scroll.cur.
-function CameraRig({ mode, zoom, rail, floor, scroll, motion }) {
+function CameraRig({ mode, zoom, rail, level, scroll, motion }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   // estado de la cámara: posición + hacia dónde mira (yaw/pitch, con su velocidad de giro)
@@ -55,21 +64,23 @@ function CameraRig({ mode, zoom, rail, floor, scroll, motion }) {
     // vista general en vertical: se retrocede frente a la barra elegida, casi hasta la pared de enfrente
     // vista general: en horizontal desde el centro del cuarto; en vertical más atrás, frente a la pared elegida
     const mid = mode === 'rail' && zoom === 'mid';
+    const low = level !== 'hang'; // maniquíes o mueble de la pared de accesorios
     const wantPos = !near ? railToWorld(rail, 0, -0.35, portrait ? OVERVIEW_DIST : CENTER)
       // en detalle de zapatos cámara y zapato se adelantan 20 cm más: el desenfoque queda delante de las prendas
       // colgadas (cuyo dobladillo baja hasta la altura de la cámara) y detrás del zapato al girarlo
       // vista media: a medio camino entre la lejana y la cercana (se ven varias prendas y, abajo, el calzado)
       : mid ? railToWorld(rail, scroll.cur, -0.4, portrait ? 3.4 : 2.6)
-      // mueble de accesorios: se ve completo (con los maniquíes); en detalle la cámara baja a la altura del accesorio
-      : floor ? (mode === 'detail'
-        ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 1.45)
-        : railToWorld(rail, scroll.cur, -RAIL_Y + 0.75, 1.25 + back))
+      // pared de accesorios: enfocada a los maniquíes (lo que va sobre el mueble) o al mueble de madera; en detalle la
+      // cámara queda a la altura del accesorio abierto
+      : low ? (mode === 'detail' ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 1.45)
+        : level === 'top' ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.95, 0.75 + back)
+          : railToWorld(rail, scroll.cur, -RAIL_Y + 0.42, 0.85 + back))
       : railToWorld(rail, scroll.cur, -0.35, 1.6 + back);
     const wantLook = !near ? railToWorld(rail, 0, -0.3, 0)
       : mid ? railToWorld(rail, scroll.cur, -0.45, 0)
-      : floor ? (mode === 'detail'
-        ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 0)
-        : railToWorld(rail, scroll.cur, -RAIL_Y + 0.5, CABINET.z))
+      : low ? (mode === 'detail' ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.55, 0)
+        : level === 'top' ? railToWorld(rail, scroll.cur, -RAIL_Y + 0.84, MANNEQUIN_Z + 0.1)
+          : railToWorld(rail, scroll.cur, -RAIL_Y + 0.36, CABINET.z))
       : railToWorld(rail, scroll.cur, -0.35, 0);
     const d = tmp.copy(wantLook).sub(wantPos);
     const yawW = Math.atan2(d.x, d.z), pitchW = Math.atan2(d.y, Math.hypot(d.x, d.z));
@@ -222,7 +233,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
   fitRoom(items, itemRow); // largo de cada pared según sus prendas (mueve las barras de RAILS)
   const bounds = { ...room };
   const placed = placeItems(items, itemRow);
-  const floor = nav.level === 'floor';
+  const low = nav.level !== 'hang';
   // drag: { id, rail (barra actual bajo el puntero), row, sx, sy (inicio en pantalla), moved }; held.x: x del puntero en la barra
   const [drag, setDrag] = useState(null);
   const held = useRef({ x: 0 }).current;
@@ -241,10 +252,10 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
       <pointLight position={[0, 2.8, 0]} intensity={look.lightOn ? 14 : 0} color={look.lightColor} />
       <pointLight position={[0, 2.6, -2]} intensity={look.lightOn ? 8 : 0} color={look.lightColor} />
       <Room b={bounds} />
-      <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} floor={floor} scroll={scroll} motion={motion} />
+      <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} level={nav.level} scroll={scroll} motion={motion} />
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
       {/* mueble: el accesorio abierto queda a 0.6 m de la cámara y el frente del mueble a ~1.35 m */}
-      <DetailBackdrop active={nav.mode === 'detail'} dist={floor ? 1.0 : BACKDROP_DIST} />
+      <DetailBackdrop active={nav.mode === 'detail'} dist={low ? 1.0 : BACKDROP_DIST} />
       {RAILS.map((r, ri) => (
         // copia de pos: RAILS cambia en su lugar y el mismo arreglo no se volvería a aplicar
         <group key={ri} position={[...r.pos]} rotation={[0, r.rotY, 0]}>
@@ -267,7 +278,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
           x: pl.x,
           held: isHeld,
           heldPos: held,
-          interactive: nav.mode === 'rail' && rail === nav.rail && (nav.zoom === 'mid' || pl.floor === floor),
+          interactive: nav.mode === 'rail' && rail === nav.rail && (nav.zoom === 'mid' || pl.level === nav.level),
           draggable: nav.mode !== 'detail',
           selected: nav.selected === item.id,
           steps: nav.steps,
@@ -283,7 +294,8 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
               <group position={[0, SPOTS[pl.row].y, SPOTS[pl.row].z]}>
                 <FloorShoe
                   {...common}
-                  fit={{ size: CUTS[item.cut].size, hang: pl.row === 'belt' }}
+                  fit={{ size: CUTS[item.cut].size, hang: pl.row === 'belt', single: pl.row === 'hat', drape: pl.row === 'neck' ? NECK : null }}
+                  hit={HIT[pl.row]}
                   present={(([y, z]) => [y - SPOTS[pl.row].y, z - SPOTS[pl.row].z])(PRESENT[pl.row === 'belt' ? 'belt' : 'cabinet'])}
                 />
               </group>

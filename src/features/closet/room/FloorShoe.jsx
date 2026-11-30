@@ -18,13 +18,13 @@ class SkipOnError extends Component {
 // Accesorio estático (tenis, gorra, collar, cinto...). fit: tamaño y si cuelga. present: [y, z] a donde se mueve al
 // abrirlo en detalle (relativo a su lugar).
 // Jerarquía: place (lugar en el mueble / sacado) > yaw (giro en vista detalle) > zapato estático
-function ShoeModel({ scene, fit, present, x, interactive, held, heldPos, draggable, onGrab, selected, steps, scroll, onSelect, onHover }) {
+function ShoeModel({ scene, fit, present, hit, x, interactive, held, heldPos, draggable, onGrab, selected, steps, scroll, onSelect, onHover }) {
   const place = useRef();
   const yaw = useRef();
   const [hovered, setHovered] = useState(false);
   useCursor(hovered && (interactive || draggable) && !held);
 
-  const shoe = useMemo(() => buildShoe(scene, fit), [scene, fit.size, fit.hang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shoe = useMemo(() => buildShoe(scene, fit), [scene, fit.size, fit.hang, fit.single, fit.drape]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => shoe.dispose(), [shoe]);
 
   useFrame((_, rawDt) => {
@@ -49,6 +49,13 @@ function ShoeModel({ scene, fit, present, x, interactive, held, heldPos, draggab
       onPointerDown={onGrab}
       onClick={(e) => { e.stopPropagation(); if (interactive && e.delta <= 4) onSelect(); }} // delta > 4 px: fue un arrastre
     >
+      {/* caja de clic invisible (más grande que el accesorio): no se dibuja pero sí recibe el puntero */}
+      {hit && (
+        <mesh position={[hit[3], hit[4], hit[5]]}>
+          <boxGeometry args={[hit[0], hit[1], hit[2]]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+        </mesh>
+      )}
       <group ref={yaw}>
         <primitive object={shoe.root} />
       </group>

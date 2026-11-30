@@ -58,10 +58,20 @@ export const MANNEQUIN_Z = -0.2; // casi contra la pared (está a -0.3): deja lu
 export const SPOTS = {
   shoe: { y: -RAIL_Y + CABINET.bottom, z: CABINET.z },
   hat: { y: -RAIL_Y + CABINET.middle, z: CABINET.z },
-  neck: { y: -RAIL_Y + CABINET.top + 0.09, z: MANNEQUIN_Z + 0.06 }, // al pecho del maniquí
+  neck: { y: -RAIL_Y + CABINET.top + 0.012, z: MANNEQUIN_Z }, // base del maniquí (el collar se acomoda con NECK)
   top: { y: -RAIL_Y + CABINET.top, z: 0.02 },
   belt: { y: -0.05, z: 0.03 }, // cuelgan de los ganchitos del tubo
 };
+
+// Collar en el maniquí (m, desde su base; el busto es plano y su frente está en z = 0.047): pegado al frente, apenas
+// ladeado hacia el cuello; la parte de arriba rodea la base del cuello (top) y el dije cae sobre el pecho.
+// width: ancho del collar (más que el cuello, que mide ~8 cm).
+export const NECK = { top: 0.238, back: 0.05, front: 0.058, width: 0.11 };
+
+// Niveles de la vista cercana, de arriba a abajo. En la pared de accesorios: cintos (en la barra), maniquíes con lo que
+// va sobre el mueble, y el mueble de madera. En las demás paredes solo hay prendas colgadas.
+export const LEVELS = ['hang', 'top', 'floor'];
+export const levelOf = (row) => (row === 'hang' || row === 'belt' ? 'hang' : row === 'neck' || row === 'top' ? 'top' : 'floor');
 
 // Fila de un tipo de prenda: 'hang' (colgada con física) o un lugar del mueble de accesorios (spot del tipo)
 export const rowOf = (cutDef) => cutDef?.spot ?? 'hang';
@@ -80,11 +90,11 @@ export function rowAt(row, x, cap = PER_RAIL) {
 
 // Cada prenda guarda su lugar fijo `slot = { rail, n }` (el usuario la puede arrastrar a otro).
 // Cada fila (colgadas, y cada lugar del mueble) tiene sus propios lugares en cada barra. rowOfItem: item -> fila.
-// floor: va en el mueble (nivel de abajo de la cámara); los cintos cuelgan de la barra, como la ropa.
+// level: nivel de la vista cercana donde se ve (ver LEVELS).
 export function placeItems(items, rowOfItem) {
   return items.map((item) => {
     const row = rowOfItem(item);
-    return { rail: item.slot.rail, x: rowX(row, item.slot.n), n: item.slot.n, row, floor: row !== 'hang' && row !== 'belt' };
+    return { rail: item.slot.rail, x: rowX(row, item.slot.n), n: item.slot.n, row, level: levelOf(row) };
   });
 }
 
@@ -98,8 +108,8 @@ export function freeSlot(items, cutDef, rowOfItem) {
   return { rail, n };
 }
 
-export function railRange(placed, rail, floor = false) {
-  const xs = placed.filter((p) => p.rail === rail && p.floor === floor).map((p) => p.x);
+export function railRange(placed, rail, level = 'hang') {
+  const xs = placed.filter((p) => p.rail === rail && p.level === level).map((p) => p.x);
   return xs.length ? [Math.min(...xs), Math.max(...xs)] : null;
 }
 

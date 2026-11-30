@@ -3,9 +3,9 @@ import { Canvas } from '@react-three/fiber';
 import { ChevronLeft, PanelBottomClose, PanelBottomOpen, PersonStanding, Search, Settings, Shirt, SquarePlus, Trash2, Upload, X } from 'lucide-react';
 import SettingsPanel, { DEFAULT_SETTINGS } from './SettingsPanel';
 import WallNavButton from './WallNavButton';
-import ClosetRoom, { isFloor, itemRow } from './ClosetRoom';
+import ClosetRoom, { itemLevel, itemRow } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
-import { RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, rowOf, rowX } from './layout';
+import { LEVELS, RAILS, SPACING, START_RAIL, freeSlot, placeItems, railRange, rowOf, rowX } from './layout';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
 // lugar de cada fila del mueble de accesorios, para el panel de datos
@@ -14,8 +14,8 @@ const ROW_NAMES = { shoe: 'mueble, abajo', hat: 'mueble, arriba', neck: 'maniqu�
 const HINTS = {
   mid: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↑ acercarse · ↓ / Esc alejarse',
   overview: '← → cambia de pared · ↑ acercarse · arrastra una prenda para cambiarla de lugar · mantén presionado Closet para ir a una pared',
-  rail: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↓ zapatos / alejarse · Esc alejarse',
-  floor: '← → o scroll recorre el mueble de accesorios · clic en uno para verlo · arrástralo para moverlo · ↑ prendas · ↓ / Esc alejarse',
+  rail: '← → o scroll recorre la barra · clic en una prenda para verla · arrástrala para cambiarla de lugar · ↓ baja de fila / alejarse · Esc alejarse',
+  floor: '← → o scroll recorre los accesorios · clic en uno para verlo · arrástralo para moverlo · ↑ ↓ cambia de fila (cintos, maniquíes, mueble) · Esc alejarse',
   detail: '← → gira la prenda · Esc la devuelve a la barra',
 };
 
@@ -80,18 +80,19 @@ export default function ClosetPage() {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return DEFAULT_SETTINGS; }
   });
   useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(look)); }, [look]);
-  // rail: pared que se ve (una por categoría, ver WALLS). level: 'hang' (prendas colgadas) o 'floor' (en el piso bajo la barra)
+  // rail: pared que se ve (una por categoría, ver WALLS). level: fila de la vista cercana (ver LEVELS): 'hang' (barra),
+  // 'top' (maniquíes y lo que va sobre el mueble) o 'floor' (mueble de madera)
   // zoom (en modo 'rail'): 'mid' = vista media (se ve un tramo de la barra) o 'near' = cerca. Al entrar se empieza en la media.
   const [nav, setNav] = useState({ mode: 'rail', zoom: 'mid', rail: START_RAIL, level: 'hang', selected: null, steps: 0 });
   const scroll = useRef({ target: 0, cur: 0 }).current; // posición de la cámara a lo largo de la barra (m)
   const motion = useRef({ vel: 0 }).current;
   const live = useRef({});
   const placed = placeItems(items, itemRow);
-  const rangeOf = (rail, level) => railRange(placed, rail, level === 'floor');
+  const rangeOf = (rail, level) => railRange(placed, rail, level);
   // en vista media se recorre todo lo de la pared (colgado y en el piso); de cerca, solo la fila que se ve
   const rangeNow = (n) => {
     if (n.zoom !== 'mid') return rangeOf(n.rail, n.level) || [0, 0];
-    const rs = [rangeOf(n.rail, 'hang'), rangeOf(n.rail, 'floor')].filter(Boolean);
+    const rs = LEVELS.map((l) => rangeOf(n.rail, l)).filter(Boolean);
     return rs.length ? [Math.min(...rs.map((r) => r[0])), Math.max(...rs.map((r) => r[1]))] : [0, 0];
   };
   live.current = { nav, rangeOf, range: rangeNow(nav) };
@@ -128,7 +129,7 @@ export default function ClosetPage() {
     const p = placed[items.indexOf(item)];
     scroll.target = p.x;
     if (p.rail !== live.current.nav.rail) scroll.cur = p.x;
-    setNav({ mode: 'detail', zoom: 'near', rail: p.rail, level: p.floor ? 'floor' : 'hang', selected: item.id, steps: 0 });
+    setNav({ mode: 'detail', zoom: 'near', rail: p.rail, level: p.level, selected: item.id, steps: 0 });
     setQuery('');
     document.activeElement?.blur();
   }
@@ -148,13 +149,18 @@ export default function ClosetPage() {
   const act = useRef(null);
   act.current = (k) => {
     const { nav: n, range, rangeOf } = live.current;
-    // entra a una fila (prendas o zapatos) de la barra actual, empezando en su primer lugar
+    // entra a una fila de la barra actual (si tiene algo), quedándose lo más cerca posible de donde estaba
     const enter = (level, zoom = 'near') => {
       const r = rangeOf(n.rail, level);
       if (!r) return false;
-      scroll.target = scroll.cur = r[0];
+      scroll.target = scroll.cur = clamp(scroll.cur, r);
       setNav({ ...n, mode: 'rail', level, zoom });
       return true;
+    };
+    // fila con algo más arriba (-1) o más abajo (+1) que la actual
+    const nextLevel = (step) => {
+      for (let i = LEVELS.indexOf(n.level) + step; i >= 0 && i < LEVELS.length; i += step) if (rangeOf(n.rail, LEVELS[i])) return LEVELS[i];
+      return null;
     };
     const dir = k === 'right' ? 1 : k === 'left' ? -1 : 0;
     if (n.mode === 'overview') {
@@ -166,17 +172,17 @@ export default function ClosetPage() {
         setNav({ ...n, mode: 'rail', level: 'hang', zoom: 'mid' });
       }
     } else if (n.mode === 'rail') {
-      // orden de cercanía: lejana <-> media <-> cerca (prendas) <-> zapatos
+      // orden de cercanía: lejana <-> media <-> cerca, y de cerca las filas de arriba a abajo (LEVELS): barra,
+      // maniquíes, mueble (las dos últimas solo en la pared de accesorios)
       if (dir) scroll.target = clamp(scroll.target + dir * SPACING, range);
       else if (k === 'up') {
-        if (n.level === 'floor') enter('hang');
-        else if (n.zoom === 'mid') {
-          // de media a cerca: las prendas colgadas; si la pared solo tiene cosas en el piso (calzado), directo a ellas
-          const r = rangeOf(n.rail, 'hang');
-          if (r || !enter('floor')) { scroll.target = clamp(scroll.target, r || [0, 0]); setNav({ ...n, zoom: 'near' }); }
-        }
-      } else if (k === 'down' && n.level === 'hang' && n.zoom === 'near' && enter('floor')) { /* baja a los zapatos */ }
-      else if ((k === 'down' || k === 'back') && (n.level === 'floor' || n.zoom === 'near')) setNav({ ...n, level: 'hang', zoom: 'mid' });
+        if (n.zoom === 'mid') {
+          // de media a cerca: la fila más alta que tenga algo (en una pared vacía, la barra)
+          const first = LEVELS.find((l) => rangeOf(n.rail, l)) || 'hang';
+          if (!enter(first)) setNav({ ...n, level: 'hang', zoom: 'near' });
+        } else if (nextLevel(-1)) enter(nextLevel(-1));
+      } else if (k === 'down' && n.zoom === 'near' && nextLevel(1)) enter(nextLevel(1));
+      else if ((k === 'down' || k === 'back') && n.zoom === 'near') setNav({ ...n, level: 'hang', zoom: 'mid' });
       else setNav({ ...n, mode: 'overview' }); // desde la vista media
     } else if (dir) {
       setNav({ ...n, steps: n.steps + dir });
@@ -296,7 +302,7 @@ export default function ClosetPage() {
             onSelect={(id) => setNav((n) => {
               if (n.mode !== 'rail') return n;
               const item = items.find((i) => i.id === id); // en vista media se puede abrir algo del piso o colgado
-              return { ...n, mode: 'detail', selected: id, steps: 0, level: item && isFloor(item) ? 'floor' : 'hang' };
+              return { ...n, mode: 'detail', selected: id, steps: 0, level: item ? itemLevel(item) : 'hang' };
             })}
             onHover={setHoverId}
             onMove={move}
@@ -360,7 +366,7 @@ export default function ClosetPage() {
         ))}
 
         <p className="pointer-events-none absolute bottom-4 left-4 hidden rounded-full bg-slate-900/80 px-4 py-2 text-xs text-slate-300 md:block">
-          {HINTS[nav.mode !== 'rail' ? nav.mode : nav.level === 'floor' ? 'floor' : nav.zoom === 'mid' ? 'mid' : 'rail']}
+          {HINTS[nav.mode !== 'rail' ? nav.mode : nav.zoom === 'mid' ? 'mid' : nav.level !== 'hang' ? 'floor' : 'rail']}
         </p>
 
       </main>
