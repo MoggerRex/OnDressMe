@@ -323,12 +323,25 @@ export default function ClosetPage() {
               </button>
             </div>
             <p className="break-words font-semibold md:mt-2 md:text-lg">{shown.name}</p>
-            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs md:mt-3 md:gap-y-1.5 md:text-sm">
+            <div className="flex items-end gap-2">
+            <dl className="mt-1.5 grid flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs md:mt-3 md:gap-y-1.5 md:text-sm">
               <dt className="text-slate-400">Tipo</dt><dd>{CUTS[shown.cut]?.label}</dd>
               <dt className="text-slate-400">Formato</dt><dd>{shown.ext.toUpperCase()} · {(shown.size / 1048576).toFixed(2)} MB</dd>
               <dt className="text-slate-400">Pared</dt><dd>{shownPl.rail + 1} · {WALLS[shownPl.rail]}{shownPl.floor ? ' (piso)' : ''}</dd>
               <dt className="text-slate-400">Posición</dt><dd>{shownPl.n + 1}</dd>
             </dl>
+            {/* en detalle: eliminar la prenda abierta (abajo a la derecha del panel) */}
+            {nav.mode === 'detail' && (
+              <button
+                type="button"
+                aria-label={`Eliminar ${shown.name}`}
+                onClick={() => remove(shown.id)}
+                className="-mb-1 -mr-1 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-red-300"
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
+            </div>
           </section>
         ) : (
           <button
@@ -398,17 +411,6 @@ export default function ClosetPage() {
                 }}
               />
             </label>
-            <ul className="mt-3 max-h-64 space-y-1 overflow-auto text-sm">
-              {items.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-800/70 px-3 py-1.5">
-                  <span className="truncate">{i.name}</span>
-                  <button type="button" aria-label={`Quitar ${i.name}`} onClick={() => remove(i.id)} className="p-1 text-slate-400 hover:text-red-300">
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-              {!items.length && <li className="text-xs text-slate-400">Sube una prenda: la ropa se cuelga en la barra y los zapatos van al piso.</li>}
-            </ul>
           </section>
         </div>
       )}

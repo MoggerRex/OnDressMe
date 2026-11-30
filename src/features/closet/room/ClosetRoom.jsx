@@ -5,11 +5,11 @@ import HangingGarment from './HangingGarment';
 import FloorShoe from './FloorShoe';
 import { CUTS, WALL_SIGNS } from './cuts';
 import WallSign from './WallSign';
-import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, placeItems, railToWorld, slotAt, slotX, worldToRail } from './layout';
+import { FLOOR_Z, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, caps, fitRoom, placeItems, railToWorld, room, slotAt, slotX, worldToRail } from './layout';
 
 export const isFloor = (item) => Boolean(CUTS[item.cut]?.floor);
 
-const W = ROOM, D = ROOM, H = 3;
+const H = 3;
 
 const OVERVIEW_DIST = 5.4; // m de la barra en vista general vertical (la barra de enfrente está a 7.4 m: queda espacio para sus prendas)
 const CENTER = ROOM / 2 - 0.3; // m de cada barra al centro del cuarto
@@ -108,7 +108,8 @@ function DetailBackdrop({ active, dist }) {
 
 // Arrastrar prendas con el mouse (vista general o de barra). Al presionar, la prenda se levanta; mientras se mantiene
 // presionado sigue al puntero a lo largo de la barra (o salta a otra barra); al soltar se acomoda en el lugar más cercano.
-const X_MIN = slotX(0), X_MAX = slotX(PER_RAIL - 1);
+const X_MIN = slotX(0);
+const xMax = (rail) => slotX(caps[rail] - 1); // último lugar de esa barra (crece con la pared)
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -131,8 +132,8 @@ function pointerOnRail(floor, wall) {
       local = worldToRail(rail, hit);
       score = ray.ray.origin.distanceTo(hit);
     }
-    if (Math.abs(local.x) > RAIL_LEN / 2 + 0.4) return;
-    if (!best || score < best.score) best = { rail, x: THREE.MathUtils.clamp(local.x, X_MIN, X_MAX), score };
+    if (local.x < X_MIN - 0.4 || local.x > xMax(rail) + 0.4) return;
+    if (!best || score < best.score) best = { rail, x: THREE.MathUtils.clamp(local.x, X_MIN, xMax(rail)), score };
   });
   return best;
 }
@@ -152,7 +153,7 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
     };
     const onUp = () => {
-      if (drag.moved) onMove(drag.id, drag.rail, slotAt(held.x));
+      if (drag.moved) onMove(drag.id, drag.rail, slotAt(held.x, caps[drag.rail]));
       pointer.current = null;
       setDrag(null);
     };
@@ -178,7 +179,7 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
     // cerca del borde la vista de barra se desplaza sola, más rápido cuanto más cerca del borde
     const edge = (Math.abs(px) - 0.55) / 0.45;
     if (mode === 'rail' && edge > 0) {
-      scroll.target = THREE.MathUtils.clamp(scroll.target + Math.sign(px) * 4 * edge * dt, X_MIN, X_MAX);
+      scroll.target = THREE.MathUtils.clamp(scroll.target + Math.sign(px) * 4 * edge * dt, X_MIN, xMax(railNow));
     }
     ndc.set(px, py);
     ray.setFromCamera(ndc, camera);
@@ -196,9 +197,11 @@ function DragController({ drag, setDrag, held, mode, railNow, scroll, onMove }) 
   return null;
 }
 
-function Room() {
+// b: límites del cuarto (room de layout.js); crece si alguna barra necesita más lugares
+function Room({ b }) {
+  const W = b.xMax - b.xMin, D = b.zMax - b.zMin;
   return (
-    <group>
+    <group position={[(b.xMin + b.xMax) / 2, 0, (b.zMin + b.zMax) / 2]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[W, D]} />
         <meshStandardMaterial color="#5b4636" roughness={0.6} />
@@ -219,6 +222,8 @@ function Room() {
 
 // look: opciones del usuario (letra/acabado/color de los letreros y la luz del cuarto)
 export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, onSelect, onHover, onMove, onGarmentError }) {
+  fitRoom(items); // largo de cada pared según sus prendas (mueve las barras de RAILS)
+  const bounds = { ...room };
   const placed = placeItems(items, isFloor);
   const floor = nav.level === 'floor';
   // drag: { id, rail (barra actual bajo el puntero), floor, sx, sy (inicio en pantalla), moved }; held.x: x del puntero en la barra
@@ -238,15 +243,17 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
       <ambientLight intensity={look.lightOn ? 0.9 : 0.06} color={look.lightColor} />
       <pointLight position={[0, 2.8, 0]} intensity={look.lightOn ? 14 : 0} color={look.lightColor} />
       <pointLight position={[0, 2.6, -2]} intensity={look.lightOn ? 8 : 0} color={look.lightColor} />
-      <Room />
+      <Room b={bounds} />
       <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} floor={floor} scroll={scroll} motion={motion} />
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
       {/* zapatos: el seleccionado queda a ~0.6 m de la cámara y los del piso a ~1.1 m */}
       <DetailBackdrop active={nav.mode === 'detail'} dist={floor ? 0.7 : BACKDROP_DIST} />
       {RAILS.map((r, ri) => (
-        <group key={ri} position={r.pos} rotation={[0, r.rotY, 0]}>
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3, 10]} />
+        // copia de pos: RAILS cambia en su lugar y el mismo arreglo no se volvería a aplicar
+        <group key={ri} position={[...r.pos]} rotation={[0, r.rotY, 0]}>
+          {/* la barra se alarga hacia su derecha con los lugares extra */}
+          <mesh position={[(caps[ri] - PER_RAIL) * SPACING / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.015, 0.015, RAIL_LEN + 0.3 + (caps[ri] - PER_RAIL) * SPACING, 10]} />
             <meshStandardMaterial color="#c9a45c" metalness={0.8} roughness={0.25} />
           </mesh>
           <WallSign text={WALL_SIGNS[ri]} font={look.font} color={look.color} finish={look.finish} light={look.lightOn ? look.lightColor : null} />
@@ -273,7 +280,7 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
           onError: onGarmentError,
         };
         return (
-          <group key={item.id} position={RAILS[rail].pos} rotation={[0, RAILS[rail].rotY, 0]}>
+          <group key={item.id} position={[...RAILS[rail].pos]} rotation={[0, RAILS[rail].rotY, 0]}>
             {pl.floor
               ? <group position={[0, -RAIL_Y, FLOOR_Z]}><FloorShoe {...common} /></group>
               : <HangingGarment {...common} motion={motion} />}

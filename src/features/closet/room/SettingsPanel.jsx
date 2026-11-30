@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HexColorInput, HexColorPicker } from 'react-colorful';
-import { ChevronLeft, ChevronRight, Lightbulb, LightbulbOff, List, Settings, SquarePlus, Trash2, Type, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lightbulb, LightbulbOff, List, Settings, SquarePlus, Trash2, Type, X } from 'lucide-react';
 import { SIGN_FONTS, paintSign } from './WallSign';
 import { CUTS, WALLS, WALL_SIGNS } from './cuts';
 import { WALL_ICONS } from './icons';
@@ -63,6 +63,8 @@ function Row({ Icon, label, hint, onClick }) {
 // Pop-up de opciones del closet (botón de engrane del header).
 export default function SettingsPanel({ settings, onChange, items, wall, onUpload, onRemove, onClose }) {
   const [view, setView] = useState('menu'); // 'menu' | 'type' | 'light' | 'list'
+  const [closed, setClosed] = useState([]); // categorías plegadas en la lista de prendas (todas abiertas al inicio)
+  const toggle = (w) => setClosed((cur) => (cur.includes(w) ? cur.filter((x) => x !== w) : [...cur, w]));
   const set = (patch) => onChange((cur) => ({ ...cur, ...patch })); // siempre sobre el valor más reciente
   const title = { menu: 'Opciones', type: 'Tipografía de las paredes', light: 'Iluminación', list: 'Lista de prendas' }[view];
 
@@ -147,12 +149,23 @@ export default function SettingsPanel({ settings, onChange, items, wall, onUploa
             {LIST_ORDER.map((w) => {
               const WallIcon = WALL_ICONS[w];
               const mine = items.filter((i) => i.slot.rail === w);
+              const open = !closed.includes(w);
               return (
                 <div key={w}>
                   <h3 className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-200">
                     <WallIcon size={17} className="text-violet-300" /> {WALL_SIGNS[w]}
-                    <span className="text-xs font-normal text-slate-500">{mine.length}</span>
+                    <span className="flex-1 text-xs font-normal text-slate-500">{mine.length}</span>
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-label={`${open ? 'Cerrar' : 'Abrir'} lista de ${WALL_SIGNS[w].toLowerCase()}`}
+                      onClick={() => toggle(w)}
+                      className="-mr-1 rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                    >
+                      {open ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                    </button>
                   </h3>
+                  {open && (
                   <ul className="space-y-1">
                     {mine.map((i) => (
                       <li key={i.id} className="flex items-center gap-2 rounded-lg bg-slate-800/70 px-3 py-1.5">
@@ -167,6 +180,7 @@ export default function SettingsPanel({ settings, onChange, items, wall, onUploa
                     ))}
                     {!mine.length && <li className="px-1 text-xs text-slate-500">Sin prendas en {WALLS[w].toLowerCase()}.</li>}
                   </ul>
+                  )}
                 </div>
               );
             })}
