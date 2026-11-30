@@ -42,6 +42,12 @@ PIECE_NAMES = {
     "collar": "Cuello",
     "cuff_left": "Puño izquierdo",
     "cuff_right": "Puño derecho",
+    # Pants and shorts (services/patterns/lower_segmenter.py).
+    "pant_front_left": "Delantero izquierdo",
+    "pant_front_right": "Delantero derecho",
+    "pant_back_left": "Trasero izquierdo",
+    "pant_back_right": "Trasero derecho",
+    "waistband": "Pretina",
 }
 MIN_ISLAND_SHARE = 0.002  # islands smaller than this are merged into a neighbour
 

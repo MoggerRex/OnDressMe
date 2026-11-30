@@ -10,8 +10,8 @@ matches the outline but fills it with fat (a bodybuilder comes out obese).
 
 Limits:
 - measurements come from the silhouette, so loose clothes read as body;
-- depth (bust, belly, buttocks) is barely visible in one photo: the bust is only
-  estimated in turned (3/4) views. Every factor can be corrected by hand.
+- depth (belly, buttocks) is barely visible in one photo. The bust is measured
+  and shaped separately (services/bust.py). Every value can be corrected by hand.
 """
 from __future__ import annotations
 
@@ -21,18 +21,20 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from services.bust import measure_bust
 from services.body_skeleton import PART_ARM, PART_LEG, PART_TORSO, label_body_vertices
 
-# Factor limits: 1.0 keeps the predicted shape.
+# Factor limits: 1.0 keeps the predicted shape ("bust" is in cm, 0 keeps it).
 FACTOR_RANGES = {
     "chest": (0.85, 1.4),  # chest, back and shoulders
     "waist": (0.8, 1.35),
     "hips": (0.85, 1.4),
     "arms": (0.8, 1.7),
     "legs": (0.8, 1.5),
-    "bust": (0.7, 1.8),
+    # Not a factor: bust projection in centimetres (see services/bust.py).
+    "bust": (0.0, 11.0),
 }
-NEUTRAL = {name: 1.0 for name in FACTOR_RANGES}
+NEUTRAL = {**{name: 1.0 for name in FACTOR_RANGES}, "bust": 0.0}
 SEGMENTS = {
     "arms": (("shoulder", "elbow"), ("elbow", "wrist")),
     "legs": (("hip", "knee"), ("knee", "ankle")),
@@ -227,8 +229,6 @@ def measure_factors(
         if len(found) >= 3:
             factors[name] = 1.0 + float(np.median([v for _, v in found]))
 
-    factors["bust"] = _measure_bust(vertices, faces, landmarks, focal, mask, codes, parts)
-
     if image_rgb is not None:
         # A wide outline over bare skin is the body; over clothes it is mostly
         # cloth, so only part of the extra width is believed.
@@ -242,35 +242,10 @@ def measure_factors(
                     # Limit first: an outline far wider than any body is clothing.
                     seen = min(factors[name], FACTOR_RANGES[name][1])
                     factors[name] = 1.0 + (seen - 1.0) * weight
-        factors["bust"] = min(factors["bust"], 1.6)
+    if image_rgb is not None:
+        size = measure_bust(image_rgb, mask, vertices, faces, landmarks, focal)
+        factors["bust"] = 0.0 if size is None else 100.0 * size
     return {k: round(float(np.clip(v, *FACTOR_RANGES[k])), 2) for k, v in factors.items()}
-
-
-def _measure_bust(vertices, faces, landmarks, focal, mask, codes, parts) -> float:
-    """Only in turned views, where the chest draws part of the outline."""
-    hip, up, length, lateral, forward = _torso_frame(landmarks)
-    view = -(hip + up * 0.65 * length)  # towards the camera at the origin
-    view /= np.linalg.norm(view)
-    turn = float(np.degrees(np.arccos(np.clip(forward @ view, -1, 1))))
-    if not 20 <= turn <= 80:
-        return 1.0
-    size = (mask.shape[1], mask.shape[0])
-    a, b = _project(np.stack([hip + up * 0.55 * length, hip + up * 0.8 * length]), focal, size)
-    axis = b - a
-    normal = np.array([-axis[1], axis[0]]) / max(np.linalg.norm(axis), 1e-6)
-    ahead = _project(np.stack([hip + up * 0.68 * length + forward * 0.3]), focal, size)[0]
-    if (ahead - (a + b) / 2) @ normal < 0:
-        normal = -normal
-    protrusion = []
-    for t in np.linspace(0.0, 1.0, 9):
-        result = _edge_offset(a + axis * t, normal, parts, mask, 2, int(0.5 * mask.shape[0]))
-        if result is not None:
-            depth = float((hip + up * 0.68 * length)[2])
-            protrusion.append(result[0] * depth / focal)  # metres
-    if len(protrusion) < 3:
-        return 1.0
-    seen = float(np.percentile(protrusion, 75)) / max(np.sin(np.radians(turn)), 0.35)
-    return 1.0 + seen / 0.11 if seen > 0.008 else 1.0
 
 
 def _smooth(values: np.ndarray, edges: np.ndarray, rounds: int) -> np.ndarray:
@@ -289,9 +264,12 @@ def sculpt(
     landmarks: dict[str, np.ndarray],
     factors: dict[str, float],
 ) -> np.ndarray:
-    """New vertices with each part widened around its bone. Joints stay put."""
-    factors = {k: float(np.clip(factors.get(k, 1.0), *FACTOR_RANGES[k])) for k in FACTOR_RANGES}
-    if all(abs(v - 1.0) < 1e-3 for v in factors.values()):
+    """New vertices with each part widened around its bone. Joints stay put.
+
+    "bust" is not applied here: it adds vertices (services.bust.shape_bust).
+    """
+    factors = {k: float(np.clip(factors.get(k, NEUTRAL[k]), *FACTOR_RANGES[k])) for k in FACTOR_RANGES}
+    if all(abs(v - NEUTRAL[k]) < 1e-3 for k, v in factors.items() if k != "bust"):
         return vertices.copy()
     codes = vertex_parts(vertices, landmarks)
     move = np.zeros_like(vertices)
@@ -340,18 +318,4 @@ def sculpt(
         move[part] = shift
     move = _smooth(move, edges, 8)
 
-    if abs(factors["bust"] - 1.0) > 1e-3:
-        amount = (factors["bust"] - 1.0) * 0.11  # metres
-        base = hip + up * 0.68 * length
-        front = np.flatnonzero((codes == 1) & ((vertices - base) @ forward > 0.0))
-        relative = vertices[front] - base
-        across, rise = relative @ lateral, relative @ up
-        bump = np.zeros(len(front))
-        for centre_across in (-0.085, 0.085):
-            # Softer above than below the centre, like a real profile.
-            vertical = np.where(rise > 0, rise / 0.075, rise / 0.055)
-            bump = np.maximum(bump, np.exp(-(((across - centre_across) / 0.065) ** 2 + vertical ** 2)))
-        push = np.zeros_like(move)
-        push[front] = np.outer(bump * amount, forward) - np.outer(0.25 * bump * max(amount, 0.0), up)
-        move += _smooth(push, edges, 3)
     return vertices + move

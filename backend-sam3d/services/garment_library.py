@@ -14,13 +14,22 @@ from pathlib import Path, PureWindowsPath
 import numpy as np
 import trimesh
 
-from services.blender_simulator import sew_shirt_on_body, simulate_static_garment
+from services.blender_simulator import (
+    _densify_scene,
+    sew_lower_on_body,
+    sew_shirt_on_body,
+    simulate_static_garment,
+)
 from services.garment_pipeline import (
     UPPER_GARMENT_TYPES,
     GarmentBuildResult,
     load_garment_mesh,
+    read_garment_scene,
 )
-from services.patterns.segmenter import SegmentationError
+from services.photo_texture import PhotoError, photo_garment
+from services.patterns.lower_segmenter import segment_lower
+from services.patterns.segmenter import SegmentationError, segment
+from services.patterns.service import PIECE_COLORS
 from services.patterns.sewing import SewingError
 
 logger = logging.getLogger(__name__)
@@ -131,6 +140,18 @@ def _artifact_path(body_id: str, item_id: str) -> Path:
     return _body_directory(body_id) / f"{item_id}.glb"
 
 
+def _source_path(body_id: str, item_id: str) -> Path | None:
+    """The mesh the item was made from, kept to cut photos with its pieces."""
+    found = sorted(_body_directory(body_id).glob(f"{item_id}.source.*"))
+    return found[0] if found else None
+
+
+def _keep_source(body_id: str, item_id: str, filename: str, contents: bytes) -> None:
+    suffix = Path(PureWindowsPath(filename).name).suffix.lower()
+    if suffix in (".obj", ".glb") and _source_path(body_id, item_id) is None:
+        (_body_directory(body_id) / f"{item_id}.source{suffix}").write_bytes(contents)
+
+
 def list_garments(body_id: str) -> list[dict[str, str]]:
     with _store_lock:
         items = _read_items(body_id)
@@ -139,6 +160,11 @@ def list_garments(body_id: str) -> list[dict[str, str]]:
                 raise GarmentLibraryError(
                     "Falta un archivo GLB registrado en la biblioteca local."
                 )
+        for item in items:
+            # Photos can be put on it: it is a garment whose pieces are known.
+            item["texturable"] = (
+                item["garment_type"] != "shoes" and _source_path(body_id, item["id"]) is not None
+            )
         return sorted(
             items,
             key=lambda item: item.get("created_at", ""),
@@ -269,8 +295,8 @@ def process_or_reuse_garment(
     variant = mesh_contents if fit == "regular" else mesh_contents + b"|fit=" + fit.encode()
     if edits:
         variant += b"|edits=" + json.dumps(edits, sort_keys=True).encode()
-    if garment_type in UPPER_GARMENT_TYPES:
-        variant += b"|sewn-v1"  # shirts saved by the older method are redone
+    if garment_type != "shoes":
+        variant += b"|sewn-v4"  # garments saved by the older method are redone
     source_id = source_fingerprint(variant)
     lock_key = f"{body_id}:{garment_type}:{source_id}"
 
@@ -278,6 +304,7 @@ def process_or_reuse_garment(
         cached = find_cached_garment(body_id, source_id, garment_type)
         if cached is not None:
             item, file_path = cached
+            _keep_source(body_id, item["id"], filename, mesh_contents)
             return GarmentLibraryResult(
                 item=item,
                 file_path=file_path,
@@ -287,11 +314,16 @@ def process_or_reuse_garment(
 
         sewn = None
         sewing_failure = ""
-        if garment_type in UPPER_GARMENT_TYPES and body_landmarks:
+        if garment_type != "shoes" and body_landmarks:
             try:
-                sewn = sew_shirt_on_body(
-                    mesh_contents, filename, body_mesh, body_landmarks, fit, edits
-                )
+                if garment_type in UPPER_GARMENT_TYPES:
+                    sewn = sew_shirt_on_body(
+                        mesh_contents, filename, body_mesh, body_landmarks, fit, edits
+                    )
+                else:
+                    sewn = sew_lower_on_body(
+                        mesh_contents, filename, body_mesh, body_landmarks, garment_type, fit, edits
+                    )
             except (SegmentationError, SewingError) as error:
                 sewing_failure = str(error)
                 logger.warning("No se pudo coser por piezas (%s); se usa el ajuste directo.", error)
@@ -339,6 +371,7 @@ def process_or_reuse_garment(
             ensure_ascii=True,
             separators=(",", ":"),
         )
+        source_name = filename
         if edits:
             # Told apart from the unmodified garment in the wardrobe.
             stem, dot, suffix = filename.rpartition(".")
@@ -351,9 +384,50 @@ def process_or_reuse_garment(
             glb,
             pipeline_info,
         )
+        _keep_source(body_id, item["id"], source_name, mesh_contents)
         return GarmentLibraryResult(
             item=item,
             file_path=file_path,
             pipeline_info=pipeline_info,
             cached=False,
         )
+
+
+def texture_garment(
+    body_id: str,
+    item_id: str,
+    front: bytes,
+    back: bytes,
+) -> tuple[dict[str, str], list]:
+    """A copy of a saved garment wearing its photos; also the two cut previews."""
+    found = get_garment(body_id, item_id)
+    source = _source_path(body_id, item_id)
+    if found is None or source is None or found[0]["garment_type"] == "shoes":
+        raise PhotoError("Esa prenda no admite fotos. Vuelve a subir su malla y simúlala.")
+    item, file_path = found
+    upper = item["garment_type"] in UPPER_GARMENT_TYPES
+    fitted = read_garment_scene(file_path.read_bytes(), file_path.name)[0]
+
+    def sources():  # the mesh as uploaded, or refined as sewing / direct fit do
+        for edge in (0.03, None, 0.014):
+            scene = read_garment_scene(source.read_bytes(), source.name)[0]
+            if edge:
+                _densify_scene(scene, edge)
+            yield scene
+
+    glb, previews = photo_garment(
+        sources(), fitted, segment if upper else segment_lower, front, back, PIECE_COLORS
+    )
+
+    photo_id = source_fingerprint(
+        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v1"
+    )
+    with _processing_lock(f"{body_id}:{item['garment_type']}:{photo_id}"):
+        cached = find_cached_garment(body_id, photo_id, item["garment_type"])
+        if cached is not None:
+            return cached[0], previews
+        stem = Path(item["source_filename"]).stem
+        saved, _ = save_garment(
+            body_id, photo_id, f"{stem}_foto.glb", item["garment_type"], glb, item["pipeline_info"]
+        )
+    return saved, previews

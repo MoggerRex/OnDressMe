@@ -11,7 +11,9 @@ import MannequinScene from './features/mannequin/MannequinScene';
 import ClosetDrawer from './features/closet/ClosetDrawer';
 import PatternPanel from './features/patterns/PatternPanel';
 import BodyShapePanel from './features/body/BodyShapePanel';
+import PhotoPanel from './features/photos/PhotoPanel';
 import {
+  addGarmentPhotos,
   adjustAvatar,
   generateAvatar,
   generateGarment,
@@ -231,6 +233,24 @@ export default function App() {
     });
   }
 
+  async function handleAddPhotos(baseId, front, back) {
+    const { item, previews } = await addGarmentPhotos(avatarId, baseId, front, back);
+    const blob = await getGarmentModel(avatarId, item.id);
+    cacheGarmentBlob(garmentBlobCache.current, item.id, blob);
+    const updatedItems = await listWardrobe(avatarId);
+    setWardrobeItems(updatedItems);
+    setPiecesBlob(null);
+    setGarmentModels((current) => {
+      // The photo version replaces whatever of that type was being worn.
+      const replaced = new Set(
+        updatedItems.filter((other) => other.garment_type === item.garment_type).map((other) => other.id),
+      );
+      const kept = Object.entries(current).filter(([id]) => !replaced.has(id));
+      return { ...Object.fromEntries(kept), [item.id]: blob };
+    });
+    return previews;
+  }
+
   function handleDropGarment(itemId) {
     const item = wardrobeItems.find((wardrobeItem) => wardrobeItem.id === itemId);
     if (item) handleWearGarment(item);
@@ -245,7 +265,7 @@ export default function App() {
         <span className="text-xs text-slate-400">Prueba virtual 3D</span>
       </header>
 
-      <main className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 p-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <main className="mx-auto grid w-full max-w-[1800px] grid-cols-1 items-start gap-6 p-5 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_340px]">
         <section className="space-y-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
             <div className="mb-4 flex items-center gap-3">
@@ -384,30 +404,6 @@ export default function App() {
             </p>
           </div>
 
-          {garmentMeshFile && ['tshirt', 'tank', 'longsleeve'].includes(garmentType) && (
-            <PatternPanel
-              key={`${garmentMeshFile.name}-${garmentMeshFile.lastModified}-${garmentType}-${garmentFit}-${avatarId}`}
-              file={garmentMeshFile}
-              avatarId={avatarId}
-              garmentType={garmentType}
-              fit={garmentFit}
-              busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
-              onShowPieces={setPiecesBlob}
-              onRebuild={handleGenerateGarment}
-            />
-          )}
-
-          {avatarId && (
-            <ClosetDrawer
-              avatarId={avatarId}
-              items={wardrobeItems}
-              wornIds={Object.keys(garmentModels)}
-              loading={wardrobeLoading}
-              busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
-              onToggleWear={handleToggleWear}
-            />
-          )}
-
           {error && (
             <div role="alert" className="mt-5 flex gap-2 rounded-xl border border-red-900 bg-red-950/60 p-4 text-sm text-red-200">
               <AlertCircle className="mt-0.5 shrink-0" size={17} />
@@ -464,7 +460,43 @@ export default function App() {
             onDropGarment={handleDropGarment}
             onGarmentLoaded={handleGarmentLoaded}
           />
+          {avatarId && (
+            <ClosetDrawer
+              avatarId={avatarId}
+              items={wardrobeItems}
+              wornIds={Object.keys(garmentModels)}
+              loading={wardrobeLoading}
+              busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
+              onToggleWear={handleToggleWear}
+            />
+          )}
         </section>
+
+        <aside aria-label="Piezas y fotos" className="space-y-4 lg:col-start-2 xl:col-start-auto">
+          {garmentMeshFile && garmentType !== 'shoes' ? (
+            <PatternPanel
+              key={`${garmentMeshFile.name}-${garmentMeshFile.lastModified}-${garmentType}-${garmentFit}-${avatarId}`}
+              file={garmentMeshFile}
+              avatarId={avatarId}
+              garmentType={garmentType}
+              fit={garmentFit}
+              busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
+              onShowPieces={setPiecesBlob}
+              onRebuild={handleGenerateGarment}
+            />
+          ) : (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+              <h2 className="mb-2 text-lg font-semibold">3. Piezas y patrones</h2>
+              <p className="text-xs text-slate-400">Sube la malla de una prenda para separarla en piezas.</p>
+            </div>
+          )}
+          <PhotoPanel
+            key={avatarId}
+            items={wardrobeItems}
+            busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
+            onApply={handleAddPhotos}
+          />
+        </aside>
       </main>
     </div>
   );

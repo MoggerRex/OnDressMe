@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import logging
@@ -33,12 +34,14 @@ from services.body_shape import (
     sculpt,
 )
 from services.body_skeleton import BODY_LANDMARK_NAMES
+from services.bust import shape_bust
 from services.garment_pipeline import (
     GarmentPipelineError,
     MAX_GARMENT_MESH_BYTES,
     SUPPORTED_GARMENT_TYPES,
 )
 from services.patterns.editor import parse_edits
+from services.patterns.segmenter import SegmentationError
 from services.patterns.service import inspect_shirt
 from services.garment_library import (
     GarmentLibraryError,
@@ -46,7 +49,9 @@ from services.garment_library import (
     get_garment,
     list_garments,
     process_or_reuse_garment,
+    texture_garment,
 )
+from services.photo_texture import PhotoError
 
 app = FastAPI(title="OnDressMe 3D Generation Server")
 logger = logging.getLogger(__name__)
@@ -236,6 +241,10 @@ def _avatar_response(base, factors, source: str) -> FileResponse:
     """Sculpt a predicted body, register it as a new avatar and return its GLB."""
     base_vertices, faces, base_landmarks, skin_color = base
     vertices = sculpt(base_vertices, np.asarray(faces), base_landmarks, factors)
+    # The bust has its own logic and refines the chest, so faces change too.
+    vertices, faces = shape_bust(
+        vertices, np.asarray(faces), base_landmarks, factors.get("bust", 0.0) / 100.0
+    )
     floor = np.array([0.0, vertices[:, 1].min(), 0.0])
     vertices = vertices - floor
     landmarks = {name: point - floor for name, point in base_landmarks.items()}
@@ -470,6 +479,39 @@ async def get_wardrobe(avatar_id: str):
     except GarmentLibraryError as error:
         logger.exception("No se pudo consultar la biblioteca local de prendas.")
         raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+_MAX_PHOTO_BYTES = 20 * 1024 * 1024
+
+
+@app.post("/wardrobe/{avatar_id}/{item_id}/photos")
+async def add_garment_photos(
+    avatar_id: str,
+    item_id: str,
+    front: UploadFile = File(...),
+    back: UploadFile = File(...),
+):
+    """Cut the front and back photos like the garment's pieces and texture it."""
+    body_mesh, body_landmarks = _cached_avatar(avatar_id)
+    if body_mesh is None or body_landmarks is None:
+        raise HTTPException(status_code=404, detail="Genera el maniquí de nuevo.")
+    photos = [await upload.read(_MAX_PHOTO_BYTES + 1) for upload in (front, back)]
+    if any(len(photo) > _MAX_PHOTO_BYTES for photo in photos):
+        raise HTTPException(status_code=413, detail="Cada foto debe pesar menos de 20 MB.")
+    try:
+        body_id = await run_in_threadpool(body_fingerprint, body_mesh, body_landmarks)
+        item, previews = await run_in_threadpool(texture_garment, body_id, item_id, *photos)
+    except (PhotoError, SegmentationError, GarmentPipelineError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception as error:
+        logger.exception("No se pudieron aplicar las fotos a la prenda.")
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    encoded = []
+    for preview in previews:
+        buffer = io.BytesIO()
+        Image.fromarray(preview).save(buffer, "JPEG", quality=85)
+        encoded.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
+    return {"item": item, "previews": encoded}
 
 
 @app.get("/wardrobe/{avatar_id}/{item_id}/model")

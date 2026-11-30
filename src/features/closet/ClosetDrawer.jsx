@@ -37,7 +37,7 @@ export default function ClosetDrawer({
           Aún no hay prendas para este maniquí. Ajusta una malla nueva y se guardará aquí.
         </p>
       ) : (
-        <ul className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
+        <ul className="grid max-h-[420px] grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3 overflow-y-auto pr-1">
           {items.map((item) => (
             <li key={item.id}>
               <ClosetItem

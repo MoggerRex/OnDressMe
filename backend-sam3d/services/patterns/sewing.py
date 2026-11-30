@@ -20,7 +20,12 @@ import numpy as np
 import trimesh
 from scipy.spatial import cKDTree
 
-from services.body_skeleton import PART_ARM, label_body_vertices, without_arms
+from services.body_skeleton import (
+    PART_ARM,
+    _attached_to_elbows,
+    label_body_vertices,
+    without_arms,
+)
 from services.body_volume import BodyVolume
 from services.patterns.analyzer import GarmentMesh, boundary_edges
 from services.patterns.editor import apply_edits
@@ -30,10 +35,13 @@ from services.sleeve_fit import _ArmChain, _rotate_between
 
 SCRIPT = Path(__file__).resolve().parents[2] / "simulation" / "scripts" / "sew_garment.py"
 PIECE_SPREAD = 0.012  # metres each piece starts away from its neighbours
-ARM_OPEN_ANGLE = 0.45  # radians the arms are lifted while sewing
+# Radians the arms are lifted while sewing, in the order they are tried. How
+# well the armpit closes depends on it and on the body; 0.25 wins most often.
+ARM_OPEN_ANGLES = (0.25, 0.45, 0.85)
 SIMULATION_LIMIT = 9000  # piece vertices above which a light copy is simulated
 SIMULATION_TARGET = 5000
 MAX_SEAM_GAP = 0.05  # metres; 5 % of the stitches may stay wider than this
+GOOD_SEAM_GAP = 0.035  # below this no other arm angle is tried
 STITCH_REACH = 0.012  # share of the garment height: slits narrower than this are sewn
 
 
@@ -197,7 +205,10 @@ def body_arm_weights(body_mesh: trimesh.Trimesh, landmarks) -> np.ndarray:
     labels = label_body_vertices(vertices, landmarks, height)
     if labels is None:
         return np.zeros(len(vertices))
-    weights = (labels == PART_ARM).astype(float)
+    # Only what the mesh joins to the elbow: hip skin next to a resting hand is
+    # labelled as arm too, and lifting it would tear the body in two sheets.
+    arm = _attached_to_elbows(vertices, np.asarray(body_mesh.faces), labels == PART_ARM, landmarks)
+    weights = arm.astype(float)
     edges = np.asarray(body_mesh.edges_unique)
     degree = np.maximum(np.bincount(edges.ravel(), minlength=len(vertices)), 1)
     for _ in range(12):
@@ -209,9 +220,29 @@ def body_arm_weights(body_mesh: trimesh.Trimesh, landmarks) -> np.ndarray:
     for side in ("left", "right"):
         elbow = landmarks[f"{side}-elbow"]
         sign = np.sign(elbow[0] - landmarks["neck"][0]) or 1.0
-        low = (vertices[:, 1] < elbow[1]) & (labels == PART_ARM) & (vertices[:, 0] * sign > 0)
+        low = (vertices[:, 1] < elbow[1]) & arm & (vertices[:, 0] * sign > 0)
         weights[low] = 1.0
     return weights
+
+
+def without_hands(body_mesh: trimesh.Trimesh, landmarks) -> np.ndarray:
+    """Body faces for a shirt to collide with: all but the hands.
+
+    A shirt never rests on them, and as the arms come down they catch the hem
+    and drag it into folds.
+    """
+    vertices, faces = np.asarray(body_mesh.vertices), np.asarray(body_mesh.faces)
+    height = float(np.ptp(vertices[:, 1]))
+    labels = label_body_vertices(vertices, landmarks, height)
+    if labels is None:
+        return faces
+    arm = _attached_to_elbows(vertices, faces, labels == PART_ARM, landmarks)
+    hand = np.zeros(len(vertices), dtype=bool)
+    for side in ("left", "right"):
+        elbow, wrist = landmarks[f"{side}-elbow"], landmarks[f"{side}-wrist"]
+        beyond = (vertices - wrist) @ (wrist - elbow) > 0
+        hand |= beyond & (np.linalg.norm(vertices - wrist, axis=1) < 0.13 * height)
+    return faces[~(hand & arm)[faces].any(axis=1)]
 
 
 def _welded_mean(values: np.ndarray, weld: np.ndarray) -> np.ndarray:
@@ -414,57 +445,66 @@ def sew_on_body(
     if edits:
         rest = apply_edits(rest, mesh.faces, mesh.weld, segmentation, edits)
 
-    faces, source, piece_of, sew = split_pieces(mesh, segmentation)
-    rest_welded = _welded_mean(rest, mesh.weld)
-    rest_pieces = rest_welded[source]
+    cut_faces, full_source, full_piece, cut_sew = split_pieces(mesh, segmentation)
+    full_rest = _welded_mean(rest, mesh.weld)[full_source]
     # Sew with the arms open (no cloth trapped against the ribs), then close them.
     arm_weight = body_arm_weights(body_mesh, landmarks)
-    body_open = open_arms(body_vertices, arm_weight, landmarks, ARM_OPEN_ANGLE)
-    placed = place_pieces(mesh, segmentation, rest, body_vertices, landmarks, ARM_OPEN_ANGLE)
-    start = _welded_mean(placed, mesh.weld)[source]
-    # Seam vertices of a sleeve belong to the sleeve's copy, not to the average.
-    for index in range(len(segmentation.pieces)):
-        rows = np.flatnonzero(piece_of == index)
-        own = np.unique(mesh.faces[segmentation.labels == index])
-        total = np.zeros((int(mesh.weld.max()) + 1, 3))
-        count = np.zeros(len(total))
-        np.add.at(total, mesh.weld[own], placed[own])
-        np.add.at(count, mesh.weld[own], 1.0)
-        start[rows] = total[source[rows]] / count[source[rows]][:, None]
-
-    full_rest, full_source, full_piece = rest_pieces, source, piece_of
-    simplified = len(source) > SIMULATION_LIMIT
-    if simplified:
-        # Dense garments would take hours; simulate a light copy instead.
-        rest_pieces, start, faces, sew, piece_of = simplify_pieces(
-            rest_pieces, start, faces, sew, piece_of, SIMULATION_TARGET
-        )
-
-    volume = BodyVolume(body_open, body_mesh.faces, close_gaps=False)
+    collision_faces = without_hands(body_mesh, landmarks)
+    simplified = len(full_source) > SIMULATION_LIMIT
     shoulder = (landmarks["left-shoulder"][1] + landmarks["right-shoulder"][1]) / 2
     height = float(np.ptp(body_vertices[:, 1]))
-    # The solver can occasionally let the shirt slip off the shoulders; the check
-    # below catches it and a second start (pieces further apart) is tried.
-    for spread in (PIECE_SPREAD, 2 * PIECE_SPREAD):
+
+    best, held_once = None, False
+    for attempt, angle in enumerate(ARM_OPEN_ANGLES):
+        body_open = open_arms(body_vertices, arm_weight, landmarks, angle)
+        placed = place_pieces(mesh, segmentation, rest, body_vertices, landmarks, angle)
+        start = _welded_mean(placed, mesh.weld)[full_source]
+        # Seam vertices of a sleeve belong to the sleeve's copy, not to the average.
+        for index in range(len(segmentation.pieces)):
+            rows = np.flatnonzero(full_piece == index)
+            own = np.unique(mesh.faces[segmentation.labels == index])
+            total = np.zeros((int(mesh.weld.max()) + 1, 3))
+            count = np.zeros(len(total))
+            np.add.at(total, mesh.weld[own], placed[own])
+            np.add.at(count, mesh.weld[own], 1.0)
+            start[rows] = total[full_source[rows]] / count[full_source[rows]][:, None]
+
+        rest_pieces, faces, sew, piece_of = full_rest, cut_faces, cut_sew, full_piece
+        if simplified:
+            # Dense garments would take hours; simulate a light copy instead.
+            rest_pieces, start, faces, sew, piece_of = simplify_pieces(
+                full_rest, start, cut_faces, cut_sew, full_piece, SIMULATION_TARGET
+            )
+
         # Pull the pieces a little apart so none starts crossing its neighbour.
-        apart = start.copy()
+        # The last attempt starts them further apart.
+        spread = PIECE_SPREAD * (2 if attempt == len(ARM_OPEN_ANGLES) - 1 else 1)
         for index, name in enumerate(segmentation.pieces):
             rows = piece_of == index
             if name == "front":
-                apart[rows, 2] += spread
+                start[rows, 2] += spread
             elif name == "back":
-                apart[rows, 2] -= spread
-        apart, _ = volume.push_out(apart, margin=0.006, tolerance=0.0)
+                start[rows, 2] -= spread
+        volume = BodyVolume(body_open, body_mesh.faces, close_gaps=False)
+        start, _ = volume.push_out(start, margin=0.006, tolerance=0.0)
         final, output = _run_blender(
-            blender, timeout_seconds, start=apart, rest=rest_pieces, faces=faces, sew=sew,
-            body_open=body_open, body_vertices=body_vertices, body_faces=np.asarray(body_mesh.faces),
+            blender, timeout_seconds, start=start, rest=rest_pieces, faces=faces, sew=sew,
+            body_open=body_open, body_vertices=body_vertices, body_faces=collision_faces,
         )
+        # The solver can let the shirt slip off the shoulders.
         gap = np.linalg.norm(final[sew[:, 0]] - final[sew[:, 1]], axis=1)
-        if np.percentile(final[:, 1], 99) > shoulder - 0.02 * height and np.median(gap) < 0.02:
+        if np.percentile(final[:, 1], 99) <= shoulder - 0.02 * height or np.median(gap) >= 0.02:
+            continue
+        held_once = True
+        widest = float(np.percentile(gap, 95))
+        if best is None or widest < best[0]:
+            best = (widest, final, output, rest_pieces, faces, sew, piece_of, angle)
+        if widest <= GOOD_SEAM_GAP:
             break
-    else:
+    if not held_once:
         raise SewingError("La prenda no se sostuvo sobre los hombros al coserla.")
-    if np.percentile(gap, 95) > MAX_SEAM_GAP:
+    widest, final, output, rest_pieces, faces, sew, piece_of, angle = best
+    if widest > MAX_SEAM_GAP:
         # Typical of models whose parts are not really joined (loose collars).
         raise SewingError("Quedaron costuras abiertas al coser la prenda.")
 
@@ -473,14 +513,14 @@ def sew_on_body(
         match = re.search(rf"{key}=([\d.]+)", output)
         if match:
             report[key.lower()] = float(match.group(1))
+    report["arm_angle"] = angle
     if simplified:
         final = transfer(full_rest, full_piece, rest_pieces, final, faces, piece_of)
-        source = full_source
     report["simulated_vertices"] = int(len(rest_pieces))
     # Close the seams: both sides of a stitch end at the same point.
     welded = np.zeros((int(mesh.weld.max()) + 1, 3))
-    np.add.at(welded, source, final)
-    welded /= np.maximum(np.bincount(source, minlength=len(welded)), 1)[:, None]
+    np.add.at(welded, full_source, final)
+    welded /= np.maximum(np.bincount(full_source, minlength=len(welded)), 1)[:, None]
     welded = _smooth(welded, mesh.welded_faces)
     # Whatever is still inside the avatar is lifted just above its skin.
     volume = BodyVolume(body_vertices, body_mesh.faces, close_gaps=False)

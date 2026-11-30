@@ -165,6 +165,31 @@ def arm_vertex_mask(
     return labels == PART_ARM
 
 
+def _attached_to_elbows(vertices, faces, mask, landmarks) -> np.ndarray:
+    """Keep only the part of an arm mask joined to the arm itself.
+
+    A hip next to a resting hand is nearer to the finger bones than to its own,
+    so it gets labelled as arm although the mesh does not join it to one.
+    """
+    root = np.arange(len(vertices))
+    edges = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    edges = edges[mask[edges].all(axis=1)]
+    while True:
+        low = np.minimum(root[edges[:, 0]], root[edges[:, 1]])
+        before = root.copy()
+        np.minimum.at(root, edges[:, 0], low)
+        np.minimum.at(root, edges[:, 1], low)
+        root = root[root]
+        if np.array_equal(root, before):
+            break
+    arm = np.flatnonzero(mask)
+    kept = []
+    for side in ("left", "right"):
+        elbow = _landmark_point(landmarks, f"{side}-elbow")
+        kept.append(root[arm[np.argmin(np.linalg.norm(vertices[arm] - elbow, axis=1))]])
+    return mask & np.isin(root, kept)
+
+
 def without_arms(
     vertices: np.ndarray,
     landmarks: dict[str, np.ndarray] | None,
@@ -198,6 +223,7 @@ def body_without_arms(body_mesh, landmarks):
     if mask is None or not mask.any():
         return body_mesh, 0
     faces = np.asarray(body_mesh.faces)
+    mask = _attached_to_elbows(vertices, faces, mask, landmarks)
     keep_faces = ~mask[faces].any(axis=1)
     if keep_faces.sum() < len(faces) // 2:
         return body_mesh, 0

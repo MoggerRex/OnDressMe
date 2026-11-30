@@ -16,13 +16,17 @@ from services.body_volume import BodyVolume, resolve_overlaps
 from services.garment_pipeline import (
     LOWER_GARMENT_TYPES,
     UPPER_GARMENT_TYPES,
+    _body_pants_profile,
     _body_torso_profile,
+    _validate_body_mesh,
     _densify_scene,
     read_garment_scene,
 )
 from services.patterns.analyzer import from_scene
+from services.patterns.lower_segmenter import segment_lower
 from services.patterns.segmenter import segment
 from services.patterns.sewing import sew_on_body
+from services.patterns.sewing_lower import sew_on_body as sew_lower
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +95,65 @@ def _resolve_arm_overlaps(
     return fixed, resolved
 
 
+def sew_lower_on_body(
+    contents: bytes,
+    filename: str,
+    body_mesh: trimesh.Trimesh,
+    body_landmarks: dict[str, np.ndarray],
+    garment_type: str = "pants",
+    fit: str = "regular",
+    edits: dict | None = None,
+) -> tuple[bytes, dict, int]:
+    """Cut pants or shorts into their pieces and sew them on the avatar."""
+    scene = read_garment_scene(contents, filename)[0]
+    _densify_scene(scene, 0.03)  # only very coarse meshes
+    mesh = from_scene(scene)
+    segmentation = segment_lower(mesh)
+    profile = _body_pants_profile(
+        _validate_body_mesh(body_mesh),
+        body_landmarks,
+        hem="knee" if garment_type == "shorts" else "ankle",
+    )
+    waist_y = float(profile.body_min_y + profile.body_height * profile.waist_fraction)
+    hem_y = float(profile.body_min_y + profile.body_height * profile.low_fraction)
+    scale_y = float((waist_y - hem_y) / np.ptp(mesh.vertices[:, 1]))
+    try:
+        final, report = sew_lower(
+            _find_blender(), mesh, segmentation, body_mesh, body_landmarks,
+            scale_y, waist_y, hem_y, fit, edits,
+        )
+    except RuntimeError as error:
+        raise GarmentSimulationError(str(error)) from error
+    glb = _write_back(scene, final)
+    return glb, _sewn_metrics(segmentation, report, fit, edits), int(
+        report.get("penetration_triangle_pairs", 0)
+    )
+
+
+def _write_back(scene: trimesh.Scene, final: np.ndarray) -> bytes:
+    """Put the new positions into the uploaded geometry and export it."""
+    offset = 0
+    for node in scene.graph.nodes_geometry:
+        matrix, name = scene.graph[node]
+        geometry = scene.geometry[name]
+        count = len(geometry.vertices)
+        geometry.vertices = trimesh.transform_points(final[offset : offset + count], np.linalg.inv(matrix))
+        offset += count
+    return bytes(scene.export(file_type="glb"))
+
+
+def _sewn_metrics(segmentation, report: dict, fit: str, edits: dict | None) -> dict:
+    return {
+        "garment_type_method": "sewn_pieces",
+        "fit_pattern_method": segmentation.method,
+        "fit_pattern_pieces": len(segmentation.pieces),
+        "fit_pattern_edits": ",".join(sorted(edits or {})),
+        "fit_ease": fit,
+        "seam_gap_median": report.get("seam_gap_median", 0.0),
+        "seam_gap_p95": report.get("seam_gap_p95", 0.0),
+    }
+
+
 def sew_shirt_on_body(
     contents: bytes,
     filename: str,
@@ -119,23 +182,10 @@ def sew_shirt_on_body(
     except RuntimeError as error:
         raise GarmentSimulationError(str(error)) from error
 
-    offset = 0
-    for node in scene.graph.nodes_geometry:
-        matrix, name = scene.graph[node]
-        geometry = scene.geometry[name]
-        count = len(geometry.vertices)
-        geometry.vertices = trimesh.transform_points(final[offset : offset + count], np.linalg.inv(matrix))
-        offset += count
-    metrics = {
-        "garment_type_method": "sewn_pieces",
-        "fit_pattern_method": segmentation.method,
-        "fit_pattern_pieces": len(segmentation.pieces),
-        "fit_pattern_edits": ",".join(sorted(edits or {})),
-        "fit_ease": fit,
-        "seam_gap_median": report.get("seam_gap_median", 0.0),
-        "seam_gap_p95": report.get("seam_gap_p95", 0.0),
-    }
-    return bytes(scene.export(file_type="glb")), metrics, int(report.get("penetration_triangle_pairs", 0))
+    glb = _write_back(scene, final)
+    return glb, _sewn_metrics(segmentation, report, fit, edits), int(
+        report.get("penetration_triangle_pairs", 0)
+    )
 
 
 def simulate_static_garment(

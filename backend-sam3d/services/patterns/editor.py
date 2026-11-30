@@ -61,7 +61,7 @@ def _piece_displacement(name, ids, edit, points, pieces, openings) -> np.ndarray
     width, length = edit["width"] - 1.0, edit["length"] - 1.0
     p = points[ids]
     move = np.zeros_like(p)
-    torso = np.concatenate([pieces[k] for k in ("front", "back") if k in pieces])
+    torso = np.concatenate([pieces[k] for k in ("front", "back") if k in pieces] or [ids[:0]])  # none in pants
 
     if name in ("front", "back"):
         sleeves = [pieces[k] for k in ("sleeve_left", "sleeve_right") if k in pieces]
@@ -97,12 +97,50 @@ def _piece_displacement(name, ids, edit, points, pieces, openings) -> np.ndarray
         radial = p - start - np.outer(t * size, axis)
         move = width * _smoothstep(t / 0.35)[:, None] * radial
         move += np.outer(length * np.maximum(t, 0.0) * size, axis)
-    else:  # collar and cuffs
+    elif name.startswith("pant"):
+        move = _leg_displacement(width, length, name.rsplit("_", 1)[1], p, points, pieces)
+    else:  # collar, waistband and cuffs
         center = p.mean(0)
         radial = p - center
         move[:, 0] = width * radial[:, 0]
         move[:, 2] = width * radial[:, 2]
         move[:, 1] = length * (p[:, 1] - p[:, 1].min())
+    return move
+
+
+def _leg_displacement(width, length, side, p, points, pieces) -> np.ndarray:
+    """One panel of a leg: width around the leg (and hip), length below the crotch.
+
+    The waist keeps its size so the garment still holds.
+    """
+    legs = {
+        s: np.unique(np.concatenate([v for k, v in pieces.items() if k.startswith("pant") and k.endswith(s)]))
+        for s in ("left", "right")
+        if any(k.startswith("pant") and k.endswith(s) for k in pieces)
+    }
+    every = np.unique(np.concatenate(list(legs.values())))
+    low, high = points[every, 1].min(), points[every, 1].max()
+    crotch = high - 0.35 * (high - low)
+    if len(legs) == 2:
+        shared = np.intersect1d(legs["left"], legs["right"])
+        if len(shared):
+            crotch = float(points[shared, 1].min())
+    size = max(high - low, 1e-9)
+    # Centre of this leg (below the crotch) or of the whole garment (above), per height.
+    levels = np.linspace(low, high, 20)
+    centres = []
+    for level in levels:
+        ids = legs[side] if level < crotch else every
+        slab = points[ids][np.abs(points[ids, 1] - level) < size / 20]
+        centres.append((slab.min(0) + slab.max(0)) / 2 if len(slab) else points[ids].mean(0))
+    centres = np.array(centres)
+
+    move = np.zeros_like(p)
+    waist = 1.0 - _smoothstep((p[:, 1] - (high - 0.22 * size)) / (0.18 * size))
+    for axis in (0, 2):
+        middle = np.interp(p[:, 1], levels, centres[:, axis])
+        move[:, axis] = width * waist * (p[:, axis] - middle)
+    move[:, 1] = -length * np.maximum(crotch - p[:, 1], 0.0)
     return move
 
 

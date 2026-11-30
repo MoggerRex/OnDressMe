@@ -7,15 +7,19 @@ import numpy as np
 import trimesh
 
 from services.garment_pipeline import (
+    LOWER_GARMENT_TYPES,
     UPPER_GARMENT_TYPES,
     GarmentPipelineError,
+    _body_pants_profile,
     load_garment_mesh,
     read_garment_scene,
 )
 from services.patterns.analyzer import analyze, from_scene
-from services.patterns.fitting import measure
+from services.patterns.fitting import measure, measure_lower
 from services.patterns.flatten import build_patterns, find_seams
+from services.patterns.lower_segmenter import segment_lower
 from services.patterns.segmenter import PIECE_NAMES, SegmentationError, segment
+from services.patterns.sewing_lower import EASE, LowerBody
 
 PIECE_COLORS = {
     "front": "#e5484d",
@@ -27,6 +31,11 @@ PIECE_COLORS = {
     "collar": "#b46ae0",
     "cuff_left": "#2ec4c9",
     "cuff_right": "#e87bb0",
+    "pant_front_left": "#46b96b",
+    "pant_front_right": "#f0b429",
+    "pant_back_left": "#3e9be0",
+    "pant_back_right": "#e5484d",
+    "waistband": "#b46ae0",
 }
 PREVIEW_HEIGHT = 1.1  # where the viewer looks
 
@@ -39,9 +48,9 @@ def pieces_glb(mesh, segmentation, scale: float) -> bytes:
         used, faces = np.unique(mesh.faces[segmentation.labels == index], return_inverse=True)
         points = (mesh.vertices[used] - center) * scale
         offset = points.mean(0) * 0.35
-        if name.endswith(("front", "back")):
+        if "front" in name or "back" in name:
             depth = 0.12 if name in ("front", "back") else 0.06
-            offset[2] += depth if name.endswith("front") else -depth
+            offset[2] += depth if "front" in name else -depth
         piece = trimesh.Trimesh(points + offset + [0.0, PREVIEW_HEIGHT, 0.0], faces.reshape(-1, 3), process=False)
         # glTF colour factors are linear; the panel's hex colours are sRGB.
         color = [round(255 * (int(PIECE_COLORS[name][i : i + 2], 16) / 255) ** 2.2) for i in (1, 3, 5)]
@@ -64,17 +73,30 @@ def inspect_shirt(
     fit: str = "regular",
 ) -> dict:
     """Analysis, pieces, 2D patterns, seams and (with an avatar) measurements."""
-    if garment_type not in UPPER_GARMENT_TYPES:
-        raise GarmentPipelineError("Los patrones solo están disponibles para camisas.")
+    lower = garment_type in LOWER_GARMENT_TYPES
+    if garment_type not in UPPER_GARMENT_TYPES and not lower:
+        raise GarmentPipelineError("Los patrones están disponibles para camisas, pantalones y shorts.")
     scene = read_garment_scene(contents, filename)[0]
     mesh = from_scene(scene)
     try:
-        segmentation = segment(mesh)
+        segmentation = segment_lower(mesh) if lower else segment(mesh)
     except SegmentationError as error:
         raise GarmentPipelineError(str(error)) from error
 
     scale, body_report = 1.0, None
-    if body_mesh is not None and body_landmarks:
+    if lower and body_mesh is not None and body_landmarks:
+        profile = _body_pants_profile(
+            np.asarray(body_mesh.vertices),
+            body_landmarks,
+            hem="knee" if garment_type == "shorts" else "ankle",
+        )
+        waist_y = float(profile.body_min_y + profile.body_height * profile.waist_fraction)
+        hem_y = float(profile.body_min_y + profile.body_height * profile.low_fraction)
+        scale = float((waist_y - hem_y) / np.ptp(mesh.vertices[:, 1]))
+        avatar = LowerBody(body_mesh, body_landmarks, waist_y, hem_y)
+        natural = (mesh.vertices - (mesh.vertices.min(0) + mesh.vertices.max(0)) / 2) * scale
+        body_report = measure_lower(natural, mesh.faces, segmentation, avatar, fit, EASE[fit])
+    elif body_mesh is not None and body_landmarks:
         build = load_garment_mesh(
             contents, filename, body_mesh, garment_type, body_landmarks=body_landmarks, fit=fit, edits={}
         )

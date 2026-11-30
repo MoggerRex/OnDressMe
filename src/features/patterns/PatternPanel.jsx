@@ -170,6 +170,8 @@ export default function PatternPanel({
             <p className="text-xs text-slate-400">Genera el maniquí para comparar medidas.</p>
           )}
 
+          {data.body?.note && <p className="text-xs text-slate-400">{data.body.note}</p>}
+
           <div className="flex gap-2">
             {Object.keys(suggestions).length > 0 && (
               <button

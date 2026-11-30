@@ -127,7 +127,7 @@ export async function listWardrobe(avatarId) {
 }
 
 export async function getGarmentModel(avatarId, garmentId) {
-  const endpoint = getGarmentModelUrl(avatarId, garmentId);
+  const endpoint = getGarmentModelUrl(avatarId, garmentId).slice(API_BASE_URL.length);
   try {
     const { blob } = await requestGlb(endpoint, { method: 'GET' });
     return blob;
@@ -144,4 +144,25 @@ export async function getGarmentModel(avatarId, garmentId) {
 
 export function getGarmentModelUrl(avatarId, garmentId) {
   return `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}/model`;
+}
+
+export async function addGarmentPhotos(avatarId, garmentId, front, back) {
+  const formData = new FormData();
+  formData.append('front', front);
+  formData.append('back', back);
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}/photos`,
+      { method: 'POST', body: formData },
+    );
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para aplicar las fotos.');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data = await response.json();
+  return {
+    item: data.item,
+    previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
+  };
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 // Same limits as the backend (services/body_shape.py).
 const CONTROLS = [
   ['chest', 'Pecho y espalda', 0.85, 1.4],
-  ['bust', 'Busto', 0.7, 1.8],
+  ['bust', 'Busto (cm)', 0, 11],
   ['waist', 'Cintura', 0.8, 1.35],
   ['hips', 'Cadera', 0.85, 1.4],
   ['arms', 'Brazos', 0.8, 1.7],
@@ -32,12 +32,14 @@ export default function BodyShapePanel({ shape, busy, onApply }) {
             type="range"
             min={min}
             max={max}
-            step="0.01"
+            step={key === 'bust' ? 0.5 : 0.01}
             value={values[key]}
             onChange={(event) => setValues((current) => ({ ...current, [key]: Number(event.target.value) }))}
             className="min-w-0 flex-1"
           />
-          <span className="w-10 text-right">{Math.round(values[key] * 100)} %</span>
+          <span className="w-12 text-right">
+            {key === 'bust' ? `${values[key].toFixed(1)}` : `${Math.round(values[key] * 100)} %`}
+          </span>
         </label>
       ))}
       <button

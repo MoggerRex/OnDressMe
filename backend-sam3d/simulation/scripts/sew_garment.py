@@ -81,7 +81,16 @@ def main():
     settings.shear_damping = 8.0
     settings.rest_shape_key = rest_key
     settings.use_sewing_springs = True
-    settings.sewing_force_max = 10.0
+    # Shirts (nothing pinned) pull harder: with thick arms the cloth gets pinched
+    # in the armpit when they close, and weaker stitches stayed open there.
+    settings.sewing_force_max = 10.0 if "pins" in data and len(data["pins"]) else 25.0
+
+    if "pins" in data and len(data["pins"]):
+        # Pants hang from their waist: that edge stays where it was placed.
+        group = garment.vertex_groups.new(name="Held")
+        group.add([int(i) for i in data["pins"]], 1.0, "REPLACE")
+        settings.vertex_group_mass = group.name
+        settings.pin_stiffness = 1.0
 
     collision = cloth.collision_settings
     collision.use_collision = True

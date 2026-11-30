@@ -11,9 +11,10 @@
 | Visor | `src/features/mannequin/MannequinScene.jsx` (`three`, `@react-three/fiber`) |
 | Bibliotecas de geometría | `numpy`, `scipy`, `trimesh`; no se añadió ninguna |
 
-Las camisas (`tshirt`, `tank`, `longsleeve`) se montan ahora cosiendo sus piezas
-(sección 4). El ajuste directo anterior queda como respaldo y sigue siendo el
-único método para pantalones, shorts y zapatos. El archivo subido nunca se altera.
+Las camisas (`tshirt`, `tank`, `longsleeve`) se montan cosiendo sus piezas
+(sección 4), y los pantalones y shorts también (sección 5b). El ajuste directo
+anterior queda como respaldo y es el único método para zapatos. El archivo subido
+nunca se altera.
 
 ## 2. Hallazgo sobre las prendas de prueba
 
@@ -65,6 +66,30 @@ aun así falla, o quedan costuras abiertas, se usa el ajuste directo y se avisa.
 - Distorsión media de los patrones: 0.1–0.4 %.
 - Costuras: antes de cerrarlas, el 95 % de las puntadas queda a menos de 2 cm.
 
+## 5b. Pantalones y shorts
+
+Misma cadena que las camisas, en `lower_segmenter.py` y `sewing_lower.py`:
+
+- **Piezas:** delantero y trasero de cada pierna, y pretina. Se toman de las UV;
+  sin UV se corta por la costura central, la media profundidad y una banda en la
+  cintura.
+- **Talla:** cintura, cadera y piernas se ajustan al avatar más la holgura; la
+  forma de la pierna (campana) se conserva.
+- **Física:** piernas algo abiertas al coser, borde de la cintura sujeto (así no se
+  caen), colisión sin brazos ni manos (solo se quita lo que la malla une al codo: la
+  cadera junto a una mano en reposo sigue contando como cuerpo).
+- **Detalles del modelo:** botones y presillas sueltos no se simulan, siguen a la
+  tela; las costuras abiertas por décimas de milímetro y la solapa de la bragueta se cosen.
+- **Respaldo:** si las costuras no cierran (modelos con volantes o capas) se usa el
+  ajuste directo y se avisa.
+
+| Prenda (avatar de `hombre_guapo`) | Resultado | Tiempo |
+|---|---|---|
+| `Short1.obj` (ajustado, normal, holgado) | cosida | 1–2 min |
+| `Pantalon.glb` (ajustado, normal, holgado) | cosida | 1 min |
+| `Pantalon_2.glb` (sin UV) | cosida | 40 s |
+| `anime_pink_short_shorts.glb` | ajuste directo | 2–3 min |
+
 ## 6. Uso
 
 1. Reiniciar el backend (`server.py`).
@@ -86,4 +111,44 @@ opcional) y el campo `edits` de `POST /generate-garment`, por ejemplo
   más porque primero se intenta coser.
 - Puños, exportar patrones (SVG/DXF), márgenes de costura y editar el contorno
   punto a punto.
-- Pantalones y shorts.
+- Zapatos: siguen el ajuste rígido.
+
+## Fotos como textura (`services/photo_texture.py`)
+
+Primero se sube la malla y se ajusta como siempre. Después, en **4. Subir fotos**,
+se elige ese modelo y se suben la foto de frente y la de espalda. El resultado se
+guarda en el armario como `<nombre>_foto`; el original no cambia.
+
+1. DINOv2 (`dinov2_vits14`, de la caché local de torch hub) y GrabCut separan la
+   prenda del fondo.
+2. Se dibuja el modelo 3D de frente y de espalda.
+3. Los dos contornos se emparejan punto a punto, en orden, por posición, dirección
+   y rasgos de DINOv2. El interior del torso se guía solo por sus paneles, para que
+   unas mangas distintas no deformen el estampado.
+4. Cada pieza del modelo (la misma que se cose) toma su recorte de la foto como
+   textura. El panel muestra los recortes sobre cada foto.
+
+Cómo deben ser las fotos: prenda extendida, vista de frente, entera, sobre un
+fondo liso de otro color.
+
+Límites: solo se probó con fotos sintéticas (error mediano de 0.5 a 5 % del tamaño
+de la prenda; DINOv2 aporta poco ahí, casi todo lo da el contorno). Lo que se ve de
+canto (costados, parte baja de las mangas) se estira. Hace falta una malla con UV si
+la prenda usó el ajuste directo. Los zapatos no admiten fotos.
+
+El mismo endpoint: `POST /wardrobe/{avatar}/{prenda}/photos` (`front`, `back`).
+
+## Costura de camisas con brazos gruesos
+
+Con la complexión medida en la foto (brazos más anchos) la axila quedaba tan
+estrecha que las costuras no cerraban y se usaba el ajuste directo. Ahora:
+
+- los brazos se abren poco (0.25 rad) al coser; si quedan costuras abiertas se
+  reintenta con 0.45 y 0.85 y se conserva el mejor (hasta tres simulaciones);
+- las manos no cuentan en la colisión de la camisa (enganchaban el bajo);
+- la piel de la cadera junto a la mano ya no se levanta con el brazo;
+- los resortes de costura de las camisas tiran más fuerte (25 en vez de 10).
+
+Probado con las cuatro camisas en cuatro cuerpos (16 de 16 cosen). Con los
+brazos levantados por encima de la cabeza (`hombre_mamado.jpg`) la prenda cose
+pero se ve revuelta.
