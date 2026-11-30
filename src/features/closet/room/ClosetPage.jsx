@@ -6,8 +6,9 @@ import WallNavButton from './WallNavButton';
 import ClosetRoom, { itemLevel, itemRow } from './ClosetRoom';
 import { CUTS, WALLS, guessCut } from './cuts';
 import { LEVELS, RAILS, SPACING, START_RAIL, freeSlot, levelOf, placeItems, railRange, rowOf, rowX } from './layout';
-import { deleteFile, loadBody, loadItems, saveFile, saveMeta } from './storage';
+import { deleteFile, loadBody, loadItems, saveBody, saveFile, saveMeta } from './storage';
 import OutfitPanel from './OutfitPanel';
+import { OUTFIT_SLOTS } from './outfitSlots';
 
 // Pistas de teclado (escritorio). En celular se desliza el dedo (ver los gestos en ClosetPage).
 // lugar de cada fila del mueble de accesorios, para el panel de datos
@@ -23,6 +24,7 @@ const HINTS = {
 
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 const SETTINGS_KEY = 'ondressme.closet.settings';
+const OUTFIT_KEY = 'ondressme.closet.outfit';
 
 // Cambia el nombre de una prenda ya guardada.
 function RenamePrompt({ item, onSave, onCancel }) {
@@ -57,9 +59,13 @@ function RenamePrompt({ item, onSave, onCancel }) {
 }
 
 // Pregunta el nombre con el que se guardará la prenda.
-function NamePrompt({ file, onSave, onCancel }) {
+// cuts: si se sube desde un contenedor del outfit, los tipos que acepta (el sugerido sale de ahí).
+function NamePrompt({ file, cuts, onSave, onCancel }) {
   const [name, setName] = useState(file.name.replace(/\.[^.]+$/, ''));
-  const [cut, setCut] = useState(() => guessCut(file.name));
+  const [cut, setCut] = useState(() => {
+    const g = guessCut(file.name);
+    return !cuts || cuts.includes(g) ? g : cuts[0];
+  });
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4">
       <form
@@ -121,8 +127,14 @@ export default function ClosetPage() {
   const [options, setOptions] = useState(false); // pop-up de opciones (engrane del header)
   const [confirmDel, setConfirmDel] = useState(null); // prenda a punto de borrarse (pide confirmación)
   const [renaming, setRenaming] = useState(null); // prenda a la que se le cambia el nombre
-  const [outfit, setOutfit] = useState(false); // panel del outfit (vista lejana) abierto
+  const [outfitOpen, setOutfitOpen] = useState(false); // panel del outfit (vista lejana) abierto
   const [bodyUrl, setBodyUrl] = useState(null); // body de SAM 3D Body, parado en el cuarto en la vista lejana
+  // prenda elegida en cada contenedor del panel del outfit ({ contenedor: id }); se recuerda en este navegador
+  const [outfit, setOutfit] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(OUTFIT_KEY) || '{}'); } catch { return {}; }
+  });
+  useEffect(() => { localStorage.setItem(OUTFIT_KEY, JSON.stringify(outfit)); }, [outfit]);
+  const [outfitTarget, setOutfitTarget] = useState(null); // contenedor al que van las prendas que se están subiendo desde él
   useEffect(() => {
     let live = true, url = null;
     loadBody().then((u) => { url = u; if (live) setBodyUrl(u); else if (u) URL.revokeObjectURL(u); });
@@ -153,12 +165,18 @@ export default function ClosetPage() {
   function savePending(name, cut) {
     const f = pending[0];
     const slot = freeSlot(items, CUTS[cut], itemRow); // se guarda en la pared de su categoría, en su fila
-    // la cámara va a verla de cerca, en su pared y su fila (si se suben varias, se queda en la última)
-    const row = rowOf(CUTS[cut]);
-    scroll.target = rowX(row, slot.n);
-    if (slot.rail !== nav.rail || nav.mode === 'overview') scroll.cur = scroll.target;
-    setNav({ mode: 'rail', zoom: 'near', rail: slot.rail, level: levelOf(row), selected: null, steps: 0 });
     const id = crypto.randomUUID();
+    if (outfitTarget) {
+      // subida desde un contenedor del outfit: se queda en la vista lejana y la prenda va a ese contenedor (si es de su tipo)
+      if (OUTFIT_SLOTS[outfitTarget].cuts.includes(cut)) setOutfit((o) => ({ ...o, [outfitTarget]: id }));
+      if (pending.length === 1) setOutfitTarget(null);
+    } else {
+      // la cámara va a verla de cerca, en su pared y su fila (si se suben varias, se queda en la última)
+      const row = rowOf(CUTS[cut]);
+      scroll.target = rowX(row, slot.n);
+      if (slot.rail !== nav.rail || nav.mode === 'overview') scroll.cur = scroll.target;
+      setNav({ mode: 'rail', zoom: 'near', rail: slot.rail, level: levelOf(row), selected: null, steps: 0 });
+    }
     saveFile(id, f).catch(() => {}); // sin espacio o en modo privado: solo dura esta sesión
     setItems((cur) => [...cur, {
       id, name, cut, ext: f.name.slice(-3).toLowerCase(), size: f.size, url: URL.createObjectURL(f),
@@ -185,6 +203,7 @@ export default function ClosetPage() {
     const gone = items.find((i) => i.id === id);
     if (gone) URL.revokeObjectURL(gone.url);
     deleteFile(id).catch(() => {});
+    setOutfit((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== id)));
     setItems((cur) => cur.filter((i) => i.id !== id));
     setNav((n) => (n.selected === id ? { ...n, mode: 'rail', selected: null } : n));
   }
@@ -446,7 +465,20 @@ export default function ClosetPage() {
         </p>
 
         {/* vista lejana: pestaña del panel del outfit en la orilla derecha */}
-        {nav.mode === 'overview' && <OutfitPanel open={outfit} onToggle={() => setOutfit((o) => !o)} />}
+        {nav.mode === 'overview' && (
+          <OutfitPanel
+            open={outfitOpen}
+            onToggle={() => setOutfitOpen((o) => !o)}
+            items={items}
+            outfit={outfit}
+            onPick={(s, id) => setOutfit((o) => {
+              const next = { ...o };
+              if (id) next[s] = id; else delete next[s];
+              return next;
+            })}
+            onUpload={(s, files) => { setOutfitTarget(s); setPending(files); }}
+          />
+        )}
 
         {/* en detalle: salir y devolver la prenda a su lugar (igual que Esc) */}
         {nav.mode === 'detail' && (
@@ -512,6 +544,27 @@ export default function ClosetPage() {
                 }}
               />
             </label>
+            {/* body de SAM 3D Body: por ahora se sube aquí el .glb que se descarga en el Probador */}
+            <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-violet-500/70 px-4 py-2.5 text-sm font-semibold text-violet-200 hover:bg-violet-600/20">
+              <PersonStanding size={16} /> Generar maniquí
+              <input
+                type="file"
+                accept=".glb"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  saveBody(f).catch(() => {}); // sin espacio o en modo privado: solo dura esta sesión
+                  setBodyUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(f); });
+                  setPanel(false);
+                  setNav((n) => ({ ...n, mode: 'overview', selected: null })); // se ve en la vista lejana
+                }}
+              />
+            </label>
+            <p className="mt-1.5 text-center text-xs text-slate-400">
+              {bodyUrl ? 'Ya tienes un maniquí; subir otro lo reemplaza.' : 'Sube el .glb del maniquí que descargas en el Probador.'}
+            </p>
           </section>
         </div>
       )}
@@ -544,7 +597,13 @@ export default function ClosetPage() {
       )}
 
       {pending[0] && (
-        <NamePrompt key={pending[0].name + pending.length} file={pending[0]} onSave={savePending} onCancel={() => setPending((cur) => cur.slice(1))} />
+        <NamePrompt
+          key={pending[0].name + pending.length}
+          file={pending[0]}
+          cuts={outfitTarget ? OUTFIT_SLOTS[outfitTarget].cuts : null}
+          onSave={savePending}
+          onCancel={() => { if (pending.length === 1) setOutfitTarget(null); setPending((cur) => cur.slice(1)); }}
+        />
       )}
     </div>
   );
