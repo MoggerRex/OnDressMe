@@ -25,6 +25,7 @@ const HINTS = {
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 const SETTINGS_KEY = 'ondressme.closet.settings';
 const OUTFIT_KEY = 'ondressme.closet.outfit';
+const BODY_ON_KEY = 'ondressme.closet.bodyOn';
 
 // Cambia el nombre de una prenda ya guardada.
 function RenamePrompt({ item, onSave, onCancel }) {
@@ -128,6 +129,9 @@ export default function ClosetPage() {
   const [confirmDel, setConfirmDel] = useState(null); // prenda a punto de borrarse (pide confirmación)
   const [renaming, setRenaming] = useState(null); // prenda a la que se le cambia el nombre
   const [outfitOpen, setOutfitOpen] = useState(false); // panel del outfit (vista lejana) abierto
+  // el body se dibuja o no en la vista lejana (apagarlo solo lo oculta); se recuerda en este navegador
+  const [bodyOn, setBodyOn] = useState(() => localStorage.getItem(BODY_ON_KEY) !== '0');
+  useEffect(() => { localStorage.setItem(BODY_ON_KEY, bodyOn ? '1' : '0'); }, [bodyOn]);
   const [bodyUrl, setBodyUrl] = useState(null); // body de SAM 3D Body, parado en el cuarto en la vista lejana
   // prenda elegida en cada contenedor del panel del outfit ({ contenedor: id }); se recuerda en este navegador
   const [outfit, setOutfit] = useState(() => {
@@ -391,7 +395,7 @@ export default function ClosetPage() {
             motion={motion}
             gesture={gesture}
             look={look}
-            bodyUrl={bodyUrl}
+            bodyUrl={bodyOn ? bodyUrl : null}
             onSelect={(id) => setNav((n) => {
               if (n.mode !== 'rail') return n;
               const item = items.find((i) => i.id === id); // en vista media se puede abrir algo del piso o colgado
@@ -477,6 +481,8 @@ export default function ClosetPage() {
           <OutfitPanel
             open={outfitOpen}
             onToggle={() => setOutfitOpen((o) => !o)}
+            bodyOn={bodyOn}
+            onToggleBody={() => setBodyOn((b) => !b)}
             items={items}
             outfit={outfit}
             onPick={(s, id) => setOutfit((o) => {
@@ -566,7 +572,8 @@ export default function ClosetPage() {
                   saveBody(f).catch(() => {}); // sin espacio o en modo privado: solo dura esta sesión
                   setBodyUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(f); });
                   setPanel(false);
-                  setNav((n) => ({ ...n, mode: 'overview', selected: null })); // se ve en la vista lejana
+                  setBodyOn(true);
+                  setNav((n) => ({ ...n, mode: 'overview', rail: START_RAIL, selected: null })); // se ve en la vista lejana de camisas
                 }}
               />
             </label>

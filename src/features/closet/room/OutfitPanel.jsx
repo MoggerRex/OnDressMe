@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowLeftRight, Check, PanelRightClose, PanelRightOpen, Shirt, Upload, X } from 'lucide-react';
-import { Jacket } from './icons';
+import { CirclePersonArmsSpread, Jacket } from './icons';
 import { OUTFIT_SLOTS } from './outfitSlots';
 import { useThumb } from './thumbs';
 
@@ -112,7 +112,8 @@ function Picker({ slot, items, chosen, place, onPick, onUpload, onClose }) {
 // (en la izquierda queda el body). Contenedores de arriba a abajo como el cuerpo: gorra, camisa o chaqueta (uno a la vez),
 // pantalón y calzado; los chicos (accesorios) a los lados, a la altura donde se usan.
 // outfit: { contenedor: id de la prenda }.
-export default function OutfitPanel({ open, onToggle, items, outfit, onPick, onUpload }) {
+// bodyOn: el body del cuarto se dibuja o no (el botón de arriba de la pestaña lo prende y apaga; no lo borra).
+export default function OutfitPanel({ open, onToggle, bodyOn, onToggleBody, items, outfit, onPick, onUpload }) {
   const [torso, setTorso] = useState('shirt'); // contenedor de en medio: camisa o chaqueta
   const [picking, setPicking] = useState(null); // { slot, place } lista abierta
   const panel = useRef();
@@ -142,10 +143,24 @@ export default function OutfitPanel({ open, onToggle, items, outfit, onPick, onU
 
   return (
     <div
-      className="pointer-events-none absolute inset-y-0 right-0 flex items-center"
+      className="pointer-events-none absolute inset-y-0 right-0 flex items-end"
       style={{ width: open ? 'calc(50% + 1.75rem)' : undefined }}
       onPointerDown={(e) => e.stopPropagation()}
     >
+      {/* abajo a la derecha, arriba del navbar: prender/apagar el body y abrir/cerrar el panel */}
+      <div className="flex shrink-0 flex-col gap-1.5 pb-3">
+      <button
+        type="button"
+        aria-pressed={bodyOn}
+        aria-label={bodyOn ? 'Ocultar el maniquí' : 'Mostrar el maniquí'}
+        title={bodyOn ? 'Ocultar el maniquí' : 'Mostrar el maniquí'}
+        onClick={onToggleBody}
+        className={`pointer-events-auto flex h-10 w-7 items-center justify-center rounded-l-lg border border-r-0 shadow-lg backdrop-blur ${
+          bodyOn ? 'border-violet-500/70 bg-violet-600/30 text-violet-100 hover:text-white' : 'border-slate-700 bg-slate-900/90 text-slate-500 hover:text-slate-200'
+        }`}
+      >
+        <CirclePersonArmsSpread size={18} />
+      </button>
       <button
         type="button"
         aria-expanded={open}
@@ -156,6 +171,7 @@ export default function OutfitPanel({ open, onToggle, items, outfit, onPick, onU
       >
         {open ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
       </button>
+      </div>
       {open && (
         <section
           ref={panel}

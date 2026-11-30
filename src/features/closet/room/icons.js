@@ -38,3 +38,12 @@ export const Belt = createLucideIcon('belt', [
   ['rect', { x: '8', y: '6', width: '8', height: '12', rx: '1.5', key: 'buckle' }],
   ['path', { d: 'M11 12h5', key: 'prong' }],
 ]);
+
+// Persona con los brazos abiertos en un círculo (lucide 1.84, licencia ISC; este proyecto tiene la 1.66).
+export const CirclePersonArmsSpread = createLucideIcon('circle-person-arms-spread', [
+  ['path', { d: 'm15 17-3-3', key: 'leg-r' }],
+  ['path', { d: 'M8 10s2 1 4 1 4-1 4-1', key: 'arms' }],
+  ['path', { d: 'm9 17 3-3v-3', key: 'body' }],
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'ring' }],
+  ['circle', { cx: '12', cy: '7', r: '.5', fill: 'currentColor', key: 'head' }],
+]);
