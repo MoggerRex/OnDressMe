@@ -301,7 +301,10 @@ export default function ClosetPage() {
   function touchDown(e) {
     if (e.pointerType !== 'touch') return;
     if (gesture.onItem) { gesture.onItem = false; return; }
-    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, target: scroll.target, axis: null };
+    // vista media: si el dedo empieza en el piso, deslizar a los lados cambia de pared (no recorre la barra)
+    const nv = live.current.nav, box = e.currentTarget.getBoundingClientRect();
+    const floor = nv.mode === 'rail' && nv.zoom === 'mid' && gesture.floorY != null && e.clientY - box.top > gesture.floorY * box.height;
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, target: scroll.target, axis: null, floor };
   }
   function touchMove(e) {
     const g = swipe.current;
@@ -310,13 +313,18 @@ export default function ClosetPage() {
     if (!g.axis && Math.hypot(dx, dy) > 12) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     // en la vista media se ve más barra: cada pixel recorre más
     const nv = live.current.nav;
-    if (g.axis === 'x' && nv.mode === 'rail') scroll.target = clamp(g.target - dx * (nv.zoom === 'mid' ? 0.008 : 0.004), live.current.range);
+    if (g.axis === 'x' && nv.mode === 'rail' && !g.floor) scroll.target = clamp(g.target - dx * (nv.zoom === 'mid' ? 0.008 : 0.004), live.current.range);
   }
   function touchUp(e) {
     const g = swipe.current;
     if (!g || e.pointerId !== g.id) return;
     swipe.current = null;
     const dx = e.clientX - g.x, dy = e.clientY - g.y, mode = live.current.nav.mode;
+    // piso de la vista media: de derecha a izquierda gira a la pared de la derecha, y al revés (como en la vista lejana)
+    if (g.floor && g.axis === 'x' && Math.abs(dx) > 40) {
+      goWall((live.current.nav.rail + (dx < 0 ? 1 : -1) + RAILS.length) % RAILS.length);
+      return;
+    }
     // detalle: de derecha a izquierda gira a la derecha (como empujar la prenda), al revés que cambiar de barra
     if (g.axis === 'x' && mode !== 'rail' && Math.abs(dx) > 40) act.current((dx < 0) === (mode === 'detail') ? 'left' : 'right');
     if (g.axis === 'y' && Math.abs(dy) > 40) act.current(dy > 0 ? 'up' : mode === 'detail' ? 'back' : 'down');

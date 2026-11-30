@@ -1,8 +1,8 @@
-import { Component, Suspense, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { Component, Suspense, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { RAILS, RAIL_Y } from './layout';
+import { RAILS, RAIL_LEN, RAIL_Y, START_RAIL } from './layout';
 
 const DIST = 2.4; // m (mínimo) de la cámara de la vista lejana al body (está parado en el cuarto, frente a la pared que se ve)
 const HEIGHT = 1.7; // m: alto si el modelo no viene a escala humana
@@ -14,7 +14,7 @@ class SkipOnError extends Component {
 }
 
 // El body con los pies en el piso y centrado en su lugar (si viene a otra escala, se deja de alto humano).
-function BodyModel({ url, rail, camDist }) {
+function BodyModel({ url, portrait, camDist }) {
   const { scene } = useGLTF(url);
   const body = useMemo(() => {
     const root = scene.clone(true);
@@ -26,23 +26,22 @@ function BodyModel({ url, rail, camDist }) {
     g.add(root);
     return g;
   }, [scene]);
-  const place = useRef();
-  const camera = useThree((st) => st.camera);
   const size = useThree((st) => st.size);
 
-  // en la mitad izquierda de la pantalla (a medio camino entre el centro y la orilla izquierda); tan lejos como haga
-  // falta para que se vea de pies a cabeza (la cámara está a 1.65 m del piso)
-  useFrame(() => {
-    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const d = Math.min(camDist - 0.5, Math.max(DIST, (RAIL_Y - 0.35 + 0.1) / t));
-    const half = d * t * (size.width / size.height);
-    place.current.position.set(-half / 2, -RAIL_Y, camDist - d);
-  });
+  // Siempre en la pared de camisas (la de entrada), quieto: en la mitad izquierda de la pantalla de su vista lejana (a
+  // medio camino entre el centro y la orilla izquierda), tan lejos como haga falta para verse de pies a cabeza (la
+  // cámara está a 1.65 m del piso), y girado hacia la cámara (de frente, no hacia una esquina).
+  // El ángulo de la cámara es el mismo que usa la vista lejana (ver CameraRig), no el del cuadro: no se mueve al girar.
+  const aspect = size.width / size.height;
+  const fov = portrait ? Math.min(95, THREE.MathUtils.radToDeg(2 * Math.atan((RAIL_LEN / 2 + 0.25) / (camDist * aspect)))) : 60;
+  const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const d = Math.min(camDist - 0.5, Math.max(DIST, (RAIL_Y - 0.35 + 0.1) / t));
+  const x = (-d * t * aspect) / 2;
 
-  const r = RAILS[rail];
+  const r = RAILS[START_RAIL];
   return (
     <group position={[...r.pos]} rotation={[0, r.rotY, 0]}>
-      <group ref={place}>
+      <group position={[x, -RAIL_Y, camDist - d]} rotation={[0, Math.atan2(-x, d), 0]}>
         <primitive object={body} />
       </group>
     </group>
@@ -50,12 +49,12 @@ function BodyModel({ url, rail, camDist }) {
 }
 
 // Body de SAM 3D Body parado en el cuarto; solo en la vista lejana. camDist: m de la barra a la cámara en esa vista.
-export default function RoomBody({ url, rail, visible, camDist }) {
+export default function RoomBody({ url, visible, portrait, camDist }) {
   if (!url || !visible) return null;
   return (
     <SkipOnError>
       <Suspense fallback={null}>
-        <BodyModel url={url} rail={rail} camDist={camDist} />
+        <BodyModel url={url} portrait={portrait} camDist={camDist} />
       </Suspense>
     </SkipOnError>
   );

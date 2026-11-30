@@ -7,7 +7,7 @@ import { CUTS, WALL_SIGNS } from './cuts';
 import WallSign from './WallSign';
 import AccessoryWall from './AccessoryWall';
 import RoomBody from './RoomBody';
-import { CABINET, CABINET_RAIL, MANNEQUIN_Z, NECK, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, levelOf, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
+import { CABINET, CABINET_RAIL, START_RAIL, MANNEQUIN_Z, NECK, PER_RAIL, RAILS, RAIL_LEN, RAIL_Y, ROOM, SPACING, SPOTS, caps, fitRoom, levelOf, placeItems, railToWorld, room, rowAt, rowOf, slotX, worldToRail } from './layout';
 
 // fila de una prenda: 'hang' (colgada) o su lugar en el mueble de accesorios (ver layout.SPOTS)
 export const itemRow = (item) => rowOf(CUTS[item.cut]);
@@ -96,6 +96,17 @@ function CameraRig({ mode, zoom, rail, level, scroll, motion }) {
     camera.position.copy(c.pos);
     const cp = Math.cos(c.pitch);
     camera.lookAt(tmp.set(c.pos.x + Math.sin(c.yaw) * cp, c.pos.y + Math.sin(c.pitch), c.pos.z + Math.cos(c.yaw) * cp));
+  });
+  return null;
+}
+
+// Dónde empieza el piso en la pantalla (la orilla de abajo de la pared que se ve), como fracción del alto del lienzo:
+// ClosetPage lo usa para saber si un deslizamiento empezó en el piso (cambia de pared) o arriba (recorre la barra).
+function FloorLine({ rail, scroll, gesture }) {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    const v = railToWorld(rail, scroll.cur, -RAIL_Y, -0.3).project(camera);
+    gesture.floorY = (1 - v.y) / 2;
   });
   return null;
 }
@@ -257,9 +268,11 @@ export default function ClosetRoom({ items, nav, scroll, motion, gesture, look, 
       <CameraRig mode={nav.mode} zoom={nav.zoom} rail={nav.rail} level={nav.level} scroll={scroll} motion={motion} />
       <DragController drag={drag} setDrag={setDrag} held={held} mode={nav.mode} railNow={nav.rail} scroll={scroll} onMove={onMove} />
       {/* mueble: el accesorio abierto queda a 0.6 m de la cámara y el frente del mueble a ~1.35 m */}
+      <FloorLine rail={nav.rail} scroll={scroll} gesture={gesture} />
       <DetailBackdrop active={nav.mode === 'detail'} dist={low ? 1.0 : BACKDROP_DIST} />
-      {/* el body de SAM 3D Body, parado en el cuarto: solo en la vista lejana */}
-      <RoomBody url={bodyUrl} rail={nav.rail} visible={nav.mode === 'overview'} camDist={view.width < view.height ? OVERVIEW_DIST : CENTER} />
+      {/* el body de SAM 3D Body, parado frente a la pared de camisas: solo en la vista lejana de esa pared (desde las
+          otras quedaría pegado a la cámara, cortado en la orilla) */}
+      <RoomBody url={bodyUrl} visible={nav.mode === 'overview' && nav.rail === START_RAIL} portrait={view.width < view.height} camDist={view.width < view.height ? OVERVIEW_DIST : CENTER} />
       {RAILS.map((r, ri) => (
         // copia de pos: RAILS cambia en su lugar y el mismo arreglo no se volvería a aplicar
         <group key={ri} position={[...r.pos]} rotation={[0, r.rotY, 0]}>
