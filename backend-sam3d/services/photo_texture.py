@@ -24,13 +24,18 @@ from scipy.interpolate import RBFInterpolator
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
-from services.patterns.analyzer import GarmentMesh, from_scene
+from services.patterns.analyzer import GarmentMesh, boundary_edges, boundary_loops, from_scene
 from services.patterns.segmenter import Segmentation
 
 DINO_REPO = Path.home() / ".cache" / "torch" / "hub" / "facebookresearch_dinov2_main"
 DINO_SIZE = 518  # 37 x 37 patches of 14 px
 PHOTO_SIZE = 1024  # largest side kept from a photo (also the atlas resolution)
 CONTOUR_POINTS = 200
+PLAIN_SPREAD = 2.0  # colour variation of the border (Lab) below which the backdrop is flat
+GRADIENT_SPREAD = 3.0  # the same, around a fitted gradient
+PLAIN_TOLERANCE = 4.0  # distance to the backdrop colour that still is backdrop
+COLOURED = 8.0  # hue distance from the backdrop above which a garment has colour of its own
+SHADOW_REACH = 100.0  # a shadow is a neutral grey at most this far from the backdrop
 
 
 class PhotoError(ValueError):
@@ -100,13 +105,49 @@ def garment_mask(photo: np.ndarray) -> np.ndarray:
     lab = cv2.cvtColor(photo, cv2.COLOR_RGB2LAB).astype(np.float32)
     frame = np.concatenate([lab[:margin].reshape(-1, 3), lab[-margin:].reshape(-1, 3),
                             lab[:, :margin].reshape(-1, 3), lab[:, -margin:].reshape(-1, 3)])
-    distance = np.linalg.norm(lab - np.median(frame, axis=0), axis=2)
+    backdrop, smooth = np.broadcast_to(np.median(frame, axis=0), lab.shape), None
     spread = np.quantile(np.linalg.norm(frame - np.median(frame, axis=0), axis=1), 0.95)
+    if spread >= PLAIN_SPREAD:  # perhaps a studio gradient: model it point by point
+        smooth, residual = _smooth_backdrop(lab, likely, margin)
+        if residual < GRADIENT_SPREAD:
+            backdrop, spread = smooth, residual
+    distance = np.linalg.norm(lab - backdrop, axis=2)
     guess[(distance > max(3 * spread, 20)) & (guess != cv2.GC_BGD)] = cv2.GC_PR_FGD
+    # On a studio backdrop (flat, or a smooth gradient), whatever has exactly its
+    # colour and reaches the border is background, whatever the patches said. The
+    # tolerance is tight so white stripes of a garment on white stay.
+    plain = spread < PLAIN_SPREAD or backdrop is smooth
+    if plain:
+        same = distance <= max(2 * spread, PLAIN_TOLERANCE)
+        # Around a coloured garment, what is merely a darker backdrop is its
+        # shadow, on every side. A neutral garment cannot be told from it.
+        chroma = np.linalg.norm(lab[..., 1:] - backdrop[..., 1:], axis=2)
+        garment = likely & (distance > 20)
+        # Only on a gradient: on a flat white backdrop the same test would take the
+        # garment's own white stripes and logos for shadow.
+        if backdrop is smooth and garment.any() and np.median(chroma[garment]) > COLOURED:
+            same |= (chroma < 6) & (lab[..., 0] < backdrop[..., 0]) & (distance < SHADOW_REACH)
+        same = same.astype(np.uint8)
+        # Only wide stretches lead the way in: a thin white trim touching the
+        # backdrop is not a path into the garment.
+        thin = np.ones((max(5, min(height, width) // 80) | 1,) * 2, np.uint8)
+        count, labels = cv2.connectedComponents(cv2.morphologyEx(same, cv2.MORPH_OPEN, thin))
+        outside = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+        wide = np.isin(labels, outside[outside != 0]).astype(np.uint8)
+        guess[(cv2.dilate(wide, thin) > 0) & (same > 0)] = cv2.GC_BGD
     if not (guess == cv2.GC_PR_FGD).any():
         raise PhotoError("No se distingue la prenda del fondo. Usa un fondo liso y de otro color.")
     cv2.grabCut(photo, guess, None, np.zeros((1, 65)), np.zeros((1, 65)), 5, cv2.GC_INIT_WITH_MASK)
     mask = np.isin(guess, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    if plain:
+        # GrabCut drops thin white trims because they share the backdrop's colour.
+        # Bring them back where trims are (collar and shoulders): lower down, a
+        # thin slit of backdrop between sleeve and body must stay empty.
+        closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, thin)
+        rows = np.flatnonzero(mask.any(axis=1))
+        trims = np.arange(height)[:, None] < rows[0] + 0.25 * (rows[-1] - rows[0]) if len(rows) else False
+        mask |= closed & ((guess != cv2.GC_BGD) & trims).astype(np.uint8)
+        mask = _without_shadow(mask, lab, backdrop, distance)
 
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
@@ -116,6 +157,47 @@ def garment_mask(photo: np.ndarray) -> np.ndarray:
     if not 0.05 < mask.mean() < 0.95:
         raise PhotoError("No se distingue la prenda del fondo. Usa un fondo liso y de otro color.")
     return mask
+
+
+def _smooth_backdrop(lab: np.ndarray, likely: np.ndarray, margin: int):
+    """A studio gradient as a smooth surface, and how far the border is from it.
+
+    A fifth-degree surface in x and y per channel (a vignette needs it), fitted to the pixels away from the garment;
+    what does not follow it (shadows, stray parts of the garment) is left out of
+    later rounds. A textured or busy background gives a large residual.
+    """
+    height, width = lab.shape[:2]
+    grow = np.ones((max(3, min(height, width) // 20) | 1,) * 2, np.uint8)
+    away = cv2.dilate(likely.astype(np.uint8), grow) == 0
+    border = np.zeros((height, width), bool)
+    border[:margin] = border[-margin:] = border[:, :margin] = border[:, -margin:] = True
+    y, x = np.mgrid[0:height, 0:width] / np.array([height, width])[:, None, None] - 0.5
+    terms = np.stack([x**i * y**j for i in range(6) for j in range(6 - i)], axis=-1).astype(np.float32)
+    step = max(1, int(np.sqrt(height * width / 40000)))
+    use = (away | border)[::step, ::step]
+    sample, values = terms[::step, ::step][use], lab[::step, ::step][use]
+    keep = np.ones(len(sample), bool)
+    for _ in range(4):
+        weights = np.linalg.lstsq(sample[keep], values[keep], rcond=None)[0]
+        error = np.linalg.norm(sample @ weights - values, axis=1)
+        keep = error <= max(2.5 * np.median(error), 1.5)
+    surface = terms @ weights
+    # Judged on most of the border: the corners of a vignette may stray.
+    return surface, float(np.quantile(np.linalg.norm(lab[border] - surface[border], axis=1), 0.75))
+
+
+def _without_shadow(mask: np.ndarray, lab: np.ndarray, backdrop: np.ndarray, distance: np.ndarray) -> np.ndarray:
+    """Remove the soft grey shadow a garment casts under its hems on a studio backdrop.
+
+    Only below the lowest pixel of each column that is garment for sure (another
+    hue, or far from the backdrop), so light stripes elsewhere are never touched.
+    """
+    grey = (np.linalg.norm(lab[..., 1:] - backdrop[..., 1:], axis=2) < 6) & (distance < SHADOW_REACH)
+    solid = (mask > 0) & ~grey
+    height = mask.shape[0]
+    lowest = np.where(solid.any(axis=0), height - 1 - solid[::-1].argmax(axis=0), height)
+    below = np.arange(height)[:, None] > lowest[None, :]
+    return np.where(below & grey, 0, mask).astype(np.uint8)
 
 
 def _contour(mask: np.ndarray) -> np.ndarray:
@@ -202,7 +284,7 @@ def _ordered_match(cost: np.ndarray) -> np.ndarray:
     return np.array([np.mean(m) for m in match[:rows]])
 
 
-def _torso_anchors(source, matched, torso_mask):
+def _torso_anchors(source, matched, torso_mask, held=None):
     """Interior points of the body panels, placed by the body's own outline.
 
     Without them the sleeves' outline would bend the print whenever the photo's
@@ -216,13 +298,16 @@ def _torso_anchors(source, matched, torso_mask):
     ys, xs = np.mgrid[0 : torso_mask.shape[0] : 70, 0 : torso_mask.shape[1] : 70]
     inner = cv2.erode(torso_mask.astype(np.uint8), np.ones((61, 61), np.uint8))
     anchors = np.stack([xs.ravel(), ys.ravel()], axis=1)[inner[ys.ravel(), xs.ravel()] > 0].astype(float)
+    if held is not None and len(held):  # and drop the grid points crowding them
+        anchors = anchors[np.linalg.norm(anchors[:, None] - held[None], axis=2).min(axis=1) > 40]
+        anchors = np.vstack([anchors, held])
     placed = np.empty_like(anchors)
     for k in (0, 1):  # width and length scale on their own
         placed[:, k] = np.polyval(np.polyfit(source[own, k], matched[own, k], 1), anchors[:, k])
     return anchors, placed
 
 
-def match_outlines(template_image, template_mask, photo, photo_mask, torso_mask=None):
+def match_outlines(template_image, template_mask, photo, photo_mask, torso_mask=None, held=None):
     """Thin-plate warp taking template pixels to photo pixels."""
     source = _contour(template_mask)
     target = _contour(photo_mask)
@@ -246,7 +331,7 @@ def match_outlines(template_image, template_mask, photo, photo_mask, torso_mask=
     scale = float(np.ptp(source, axis=0).max())
     points, targets = source[::2], matched[::2]
     if torso_mask is not None:
-        anchors, placed = _torso_anchors(source, matched, torso_mask)
+        anchors, placed = _torso_anchors(source, matched, torso_mask, held)
         points, targets = np.vstack([points, anchors]), np.vstack([targets, placed])
     warp = RBFInterpolator(points / scale, targets, kernel="thin_plate_spline", smoothing=1e-3)
     return lambda points: warp(np.asarray(points, dtype=float) / scale)
@@ -289,6 +374,18 @@ def torso_silhouette(mesh: GarmentMesh, segmentation: Segmentation, back: bool):
     if not sleeve.any():
         return None
     return render_template(mesh, back, mesh.faces[~sleeve])[1]
+
+
+def neckline(mesh: GarmentMesh) -> np.ndarray:
+    """Welded ids of the deepest part of the front neckline."""
+    points = mesh.welded_vertices
+    loops = [l for l in boundary_loops(boundary_edges(mesh.welded_faces)) if len(l) >= 8]
+    if not loops:
+        return np.zeros(0, dtype=int)
+    loop = max(loops, key=lambda l: points[l, 1].mean())
+    ahead = loop[points[loop, 2] >= np.median(points[loop, 2])]
+    low, high = points[ahead, 1].min(), points[ahead, 1].max()
+    return ahead[points[ahead, 1] < low + 0.5 * (high - low)]
 
 
 def back_faces(mesh: GarmentMesh, segmentation: Segmentation) -> np.ndarray:
@@ -337,6 +434,7 @@ def cut_photos(
     front_photo: np.ndarray,
     back_photo: np.ndarray,
     colors: dict[str, str],
+    hold_neck: bool = False,  # garment without a collar piece (made from photos)
 ):
     """(atlas image, per face-corner UVs, [front preview, back preview])."""
     behind = back_faces(mesh, segmentation)
@@ -349,7 +447,12 @@ def cut_photos(
         mask = garment_mask(photo)
         template_image, template_mask, pixels = render_template(mesh, back)
         torso = torso_silhouette(mesh, segmentation, back)
-        warp = match_outlines(template_image, template_mask, photo, mask, torso)
+        held = None
+        if hold_neck and not back:
+            # Keep the collar of the photo on the edge of the neckline.
+            own = np.array([np.flatnonzero(mesh.weld == i)[0] for i in neckline(mesh)], dtype=int)
+            held = pixels[own]
+        warp = match_outlines(template_image, template_mask, photo, mask, torso, held)
         warped = warp(pixels)
         chosen = behind == back
         h, w = photo.shape[:2]
@@ -391,8 +494,12 @@ def match_faces(source: GarmentMesh, fitted: GarmentMesh) -> np.ndarray | None:
     return np.stack([np.repeat(face[:, None], 3, axis=1), (corner[None] - turn[:, None]) % 3], axis=-1)
 
 
-def textured_glb(fitted: GarmentMesh, atlas: np.ndarray, uv: np.ndarray) -> bytes:
-    """The fitted garment with the photo atlas as its only material."""
+def textured_glb(fitted: GarmentMesh, atlas: np.ndarray, uv: np.ndarray, lining: bool = False) -> bytes:
+    """The fitted garment with the photo atlas as its only material.
+
+    With `lining` the inside is plain cloth instead of the other side's photo
+    showing through the neckline (needs faces wound outwards).
+    """
     corners = np.round(uv.reshape(-1, 2), 6)
     keys = np.column_stack([fitted.welded_faces.ravel(), corners])
     unique, index = np.unique(keys, axis=0, return_inverse=True)
@@ -402,21 +509,36 @@ def textured_glb(fitted: GarmentMesh, atlas: np.ndarray, uv: np.ndarray) -> byte
     material = trimesh.visual.material.PBRMaterial(
         name="foto",
         baseColorTexture=Image.fromarray(atlas),
-        doubleSided=True,
+        doubleSided=not lining,
         metallicFactor=0.0,
         roughnessFactor=0.9,
     )
+    vertices, faces, normals, coords = points[ids], index.reshape(-1, 3), smooth[ids], unique[:, 1:]
+    if lining:
+        # A strip of the cloth's usual colour, slightly darker, added to the atlas.
+        height, width = atlas.shape[:2]
+        at = np.clip((coords * [width - 1, height - 1]).astype(int), 0, [width - 1, height - 1])
+        cloth = np.median(atlas[height - 1 - at[:, 1], at[:, 0]], axis=0) * 0.8
+        strip = np.tile(cloth.astype(np.uint8), (height, 16, 1))
+        material.baseColorTexture = Image.fromarray(np.concatenate([atlas, strip], axis=1))
+        coords = coords * [width / (width + 16), 1.0]
+        count = len(vertices)
+        vertices = np.concatenate([vertices, vertices])
+        faces = np.concatenate([faces, faces[:, ::-1] + count])
+        normals = np.concatenate([normals, -normals])
+        coords = np.concatenate([coords, np.tile([(width + 8) / (width + 16), 0.5], (count, 1))])
     mesh = trimesh.Trimesh(
-        points[ids],
-        index.reshape(-1, 3),
-        vertex_normals=smooth[ids],  # no shading crease along the photo seam
-        visual=trimesh.visual.TextureVisuals(uv=unique[:, 1:], material=material),
+        vertices,
+        faces,
+        vertex_normals=normals,  # no shading crease along the photo seam
+        visual=trimesh.visual.TextureVisuals(uv=coords, material=material),
         process=False,
     )
     return bytes(trimesh.Scene({"prenda": mesh}).export(file_type="glb", include_normals=True))
 
 
-def photo_garment(source_scenes, fitted_scene, segment_garment, front: bytes, back: bytes, colors):
+def photo_garment(source_scenes, fitted_scene, segment_garment, front: bytes, back: bytes, colors,
+                  hold_neck: bool = False):
     """GLB of the fitted garment wearing the photos, plus the two cut previews.
 
     `source_scenes` yields the uploaded mesh at each refinement it may have had.
@@ -431,6 +553,6 @@ def photo_garment(source_scenes, fitted_scene, segment_garment, front: bytes, ba
         raise PhotoError("La prenda guardada no coincide con su malla; vuelve a simularla.")
     segmentation = segment_garment(source)
     atlas, uv, previews = cut_photos(
-        source, segmentation, load_photo(front), load_photo(back), colors
+        source, segmentation, load_photo(front), load_photo(back), colors, hold_neck
     )
-    return textured_glb(fitted, atlas, uv[match[..., 0], match[..., 1]]), previews
+    return textured_glb(fitted, atlas, uv[match[..., 0], match[..., 1]], hold_neck), previews

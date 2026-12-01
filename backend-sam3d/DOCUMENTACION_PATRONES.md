@@ -152,3 +152,11 @@ estrecha que las costuras no cerraban y se usaba el ajuste directo. Ahora:
 Probado con las cuatro camisas en cuatro cuerpos (16 de 16 cosen). Con los
 brazos levantados por encima de la cabeza (`hombre_mamado.jpg`) la prenda cose
 pero se ve revuelta.
+
+## Pantalones anchos sobre piernas juntas
+
+Una pernera ancha invade el lado de la otra pierna. Antes esos puntos se aplastaban
+contra el plano central y, al separar las piernas para coser, giraban con la pierna
+contraria: quedaban láminas de tela atrapadas. Ahora cada sección de pierna se
+comprime dentro de su lado, antes y después de separarlas
+(`sewing_lower._keep_apart`). Vale para los pantalones subidos y los creados desde fotos.

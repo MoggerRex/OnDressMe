@@ -1,6 +1,7 @@
 import io
 import unittest
 
+import cv2
 import numpy as np
 import trimesh
 from PIL import Image
@@ -11,6 +12,7 @@ from services.photo_texture import (
     DINO_REPO,
     PhotoError,
     cut_photos,
+    garment_mask,
     load_photo,
     match_faces,
     render_template,
@@ -93,6 +95,52 @@ class CutPhotoTests(unittest.TestCase):
         loaded = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
         self.assertEqual(len(loaded.faces), len(mesh.faces))
         self.assertTrue(np.allclose(loaded.bounds, [mesh.vertices.min(0), mesh.vertices.max(0)], atol=1e-5))
+
+    def test_the_lining_is_plain_cloth_facing_inwards(self):
+        mesh, _ = tube()
+        atlas = np.zeros((64, 64, 3), np.uint8)
+        atlas[:] = (100, 150, 50)
+        uv = np.full((len(mesh.faces), 3, 2), 0.5)
+        glb = textured_glb(mesh, atlas, uv, lining=True)
+        loaded = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh", process=False)
+        count = len(mesh.faces)
+        self.assertEqual(len(loaded.faces), 2 * count)
+        self.assertTrue(np.allclose(loaded.face_normals[count:], -loaded.face_normals[:count], atol=1e-4))
+        texture = np.asarray(loaded.visual.material.baseColorTexture)
+        inside = loaded.visual.uv[loaded.faces[count:]].mean(axis=(0, 1))
+        pixel = texture[int((1 - inside[1]) * 63), int(inside[0] * (texture.shape[1] - 1))]
+        self.assertEqual(pixel[:3].tolist(), [80, 120, 40])
+
+    def test_a_studio_backdrop_leaves_no_halo_between_the_legs_nor_hem_shadow(self):
+        photo = np.full((900, 600, 3), 240, np.uint8)
+        legs = np.array([[200, 100], [400, 100], [430, 800], [330, 800], [300, 350], [270, 800], [170, 800]])
+        cv2.fillPoly(photo, [legs], (35, 55, 90))
+        photo[801:822, 175:265] = 195  # soft shadow under one hem
+        photo[130:136, 210:390] = 255  # a thin white trim near the top
+        mask = garment_mask(photo)
+        truth = cv2.fillPoly(np.zeros((900, 600), np.uint8), [legs], 1).astype(bool)
+        self.assertLess((mask & ~truth).sum(), 0.01 * truth.sum())
+        self.assertGreater((mask & truth).sum(), 0.98 * truth.sum())
+        self.assertFalse(mask[600, 300])  # backdrop between the legs
+        self.assertFalse(mask[815, 220])  # the shadow
+        self.assertTrue(mask[133, 300])  # the trim stays
+
+    def test_a_gradient_backdrop_with_a_soft_shadow_is_removed(self):
+        height, width = 900, 600
+        y, x = np.mgrid[0:height, 0:width].astype(float)
+        grey = 225 - 55 * y / height - 25 * ((x / width - 0.5) ** 2)
+        photo = np.repeat(grey[..., None], 3, axis=2)
+        short = np.array([[170, 320], [430, 320], [450, 620], [330, 640], [300, 480], [270, 640], [150, 620]])
+        shape = cv2.fillPoly(np.zeros((height, width), np.uint8), [short], 1)
+        halo = cv2.GaussianBlur(cv2.dilate(shape, np.ones((31, 31), np.uint8)).astype(float), (51, 51), 15)
+        photo -= (28 * halo * (1 - shape))[..., None]
+        photo[shape > 0] = (120, 85, 70)
+        photo += np.random.default_rng(0).normal(0, 0.8, (height, width, 1))
+        mask = garment_mask(np.clip(photo, 0, 255).astype(np.uint8))
+        truth = shape.astype(bool)
+        self.assertLess((mask & ~truth).sum(), 0.02 * truth.sum())
+        self.assertGreater((mask & truth).sum(), 0.98 * truth.sum())
+        self.assertFalse(mask[600, 300])  # backdrop between the legs
 
     def test_a_photo_without_a_garment_is_refused(self):
         mesh, segmentation = tube()

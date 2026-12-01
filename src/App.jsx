@@ -12,9 +12,11 @@ import ClosetDrawer from './features/closet/ClosetDrawer';
 import PatternPanel from './features/patterns/PatternPanel';
 import BodyShapePanel from './features/body/BodyShapePanel';
 import PhotoPanel from './features/photos/PhotoPanel';
+import CreatePanel from './features/create/CreatePanel';
 import {
   addGarmentPhotos,
   adjustAvatar,
+  createGarmentFromPhotos,
   generateAvatar,
   generateGarment,
   getGarmentModel,
@@ -249,6 +251,29 @@ export default function App() {
       return { ...Object.fromEntries(kept), [item.id]: blob };
     });
     return previews;
+  }
+
+  // Section 5: a garment made only from photos. Kept apart from the upload flow.
+  async function handleCreateFromPhotos(options) {
+    setGarmentBusy(true);
+    try {
+      const result = await createGarmentFromPhotos(avatarId, options);
+      const blob = await getGarmentModel(avatarId, result.item.id);
+      cacheGarmentBlob(garmentBlobCache.current, result.item.id, blob);
+      const updatedItems = await listWardrobe(avatarId);
+      setWardrobeItems(updatedItems);
+      setPiecesBlob(null);
+      setGarmentModels((current) => {
+        const replaced = new Set(
+          updatedItems.filter((other) => other.garment_type === result.item.garment_type).map((other) => other.id),
+        );
+        const kept = Object.entries(current).filter(([id]) => !replaced.has(id));
+        return { ...Object.fromEntries(kept), [result.item.id]: blob };
+      });
+      return result;
+    } finally {
+      setGarmentBusy(false);
+    }
   }
 
   function handleDropGarment(itemId) {
@@ -495,6 +520,12 @@ export default function App() {
             items={wardrobeItems}
             busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
             onApply={handleAddPhotos}
+          />
+          <CreatePanel
+            key={`create-${avatarId}`}
+            avatarId={avatarId}
+            busy={avatarBusy || garmentBusy || Boolean(loadingGarmentId)}
+            onCreate={handleCreateFromPhotos}
           />
         </aside>
       </main>

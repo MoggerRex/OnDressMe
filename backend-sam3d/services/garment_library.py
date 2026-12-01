@@ -296,7 +296,7 @@ def process_or_reuse_garment(
     if edits:
         variant += b"|edits=" + json.dumps(edits, sort_keys=True).encode()
     if garment_type != "shoes":
-        variant += b"|sewn-v4"  # garments saved by the older method are redone
+        variant += b"|sewn-v5"  # garments saved by the older method are redone
     source_id = source_fingerprint(variant)
     lock_key = f"{body_id}:{garment_type}:{source_id}"
 
@@ -415,12 +415,14 @@ def texture_garment(
                 _densify_scene(scene, edge)
             yield scene
 
+    # Made from photos: no collar piece, so pin it to the neckline and line the inside.
+    made_here = upper and item["source_filename"].startswith("creada_")
     glb, previews = photo_garment(
-        sources(), fitted, segment if upper else segment_lower, front, back, PIECE_COLORS
+        sources(), fitted, segment if upper else segment_lower, front, back, PIECE_COLORS, made_here
     )
 
     photo_id = source_fingerprint(
-        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v1"
+        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v5"
     )
     with _processing_lock(f"{body_id}:{item['garment_type']}:{photo_id}"):
         cached = find_cached_garment(body_id, photo_id, item["garment_type"])

@@ -242,20 +242,47 @@ def place_pieces(mesh, segmentation, rest, body: LowerBody) -> np.ndarray:
         start[ids, 0] += weight * (axis_x + (rest[ids, 0] - own_x) - start[ids, 0])
         start[ids, 2] += weight * (axis_z + (rest[ids, 2] - own_z) - start[ids, 2])
 
+    # A wide leg is wider than the gap between the legs. Each must be on its own
+    # side before they are opened (which way a point turns depends on its side),
+    # and again after, or they tangle into one.
+    _keep_apart(start, mesh, segmentation, body)
     start = open_legs(start, _leg_weights(start, body), body, LEG_OPEN_ANGLE)
-    # A flared hem is wider than the gap between the legs: neither leg may start
-    # on the other side, or they tangle into one.
-    weight = _leg_weights(start, body)
+    _keep_apart(start, mesh, segmentation, body)
+    return start
+
+
+def _keep_apart(points: np.ndarray, mesh, segmentation, body: LowerBody) -> None:
+    """Move every point of each leg onto that leg's side of the centre plane."""
+    weight = _leg_weights(points, body)
     for side in ("left", "right"):
         ids = np.setdiff1d(
             _side_vertices(mesh, segmentation, side),
             _side_vertices(mesh, segmentation, "right" if side == "left" else "left"),
         )
         sign = np.sign(body.landmarks[f"{side}-hip"][0] - body.middle_x) or 1.0
-        own = (start[ids, 0] - body.middle_x) * sign
-        keep = 0.028 * weight[ids]
-        start[ids, 0] = body.middle_x + sign * np.maximum(own, keep)
-    return start
+        own = (points[ids, 0] - body.middle_x) * sign
+        points[ids, 0] = body.middle_x + sign * _own_side(own, points[ids, 1], 0.028 * weight[ids])
+
+
+def _own_side(own: np.ndarray, heights: np.ndarray, keep: np.ndarray) -> np.ndarray:
+    """Distance from the centre plane, with every leg section kept beyond `keep`.
+
+    A section that reaches past it is squeezed between `keep` and its outer side.
+    Pushing only the points that crossed would flatten them into a sheet between
+    the legs, which stays trapped there as loose cloth.
+    """
+    levels = np.linspace(heights.min(), heights.max(), 40)
+    band = (levels[1] - levels[0]) * 1.5
+    inner, outer = np.full(len(levels), np.nan), np.full(len(levels), np.nan)
+    for index, level in enumerate(levels):
+        section = own[np.abs(heights - level) < band]
+        if len(section):
+            inner[index], outer[index] = section.min(), section.max()
+    known = np.isfinite(inner)
+    low = np.minimum(np.interp(heights, levels[known], inner[known]), own)
+    high = np.maximum(np.interp(heights, levels[known], outer[known]), own)
+    squeezed = keep + (own - low) * np.maximum(high - keep, 0.0) / np.maximum(high - low, 1e-6)
+    return np.maximum(np.where(low < keep, squeezed, own), keep)
 
 
 def waist_pins(mesh: GarmentMesh, main_faces: np.ndarray) -> np.ndarray:

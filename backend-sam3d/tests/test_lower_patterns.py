@@ -10,7 +10,7 @@ from services.patterns.analyzer import GarmentMesh, from_scene, weld_ids
 from services.patterns.editor import apply_edits, parse_edits
 from services.patterns.lower_segmenter import LEG_PIECES, segment_lower
 from services.patterns.sewing import split_pieces
-from services.patterns.sewing_lower import held_faces, main_faces_of, waist_pins
+from services.patterns.sewing_lower import _own_side, held_faces, main_faces_of, waist_pins
 from services.patterns.validation import validate
 
 SHORT = Path(__file__).resolve().parents[3] / "Ropa_buena" / "Short1.obj"
@@ -53,6 +53,24 @@ class ArmMaskTests(unittest.TestCase):
         )
         self.assertTrue(kept[: len(arm.vertices)].all())
         self.assertFalse(kept[len(arm.vertices):].any())
+
+
+class OwnSideTests(unittest.TestCase):
+    def test_a_wide_leg_is_squeezed_to_its_side_not_flattened_into_a_sheet(self):
+        # A leg tube whose centre is 6 cm from the middle plane and 10 cm in radius.
+        angles, heights = np.meshgrid(np.linspace(0, 2 * np.pi, 40), np.linspace(0, 0.8, 30))
+        own = (0.06 + 0.10 * np.cos(angles)).ravel()
+        moved = _own_side(own, heights.ravel(), np.full(own.size, 0.02))
+        self.assertGreaterEqual(float(moved.min()), 0.02 - 1e-9)
+        self.assertAlmostEqual(float(moved.max()), 0.16, places=6)  # the outer side stays
+        self.assertLess(float((moved < 0.0201).mean()), 0.1)  # no sheet piled on the plane
+        self.assertTrue(np.all(np.diff(np.sort(own)) >= 0))
+        self.assertTrue(np.all(np.diff(moved[np.argsort(own, kind="stable")]) > -1e-9))
+
+    def test_a_narrow_leg_is_left_alone(self):
+        own = np.linspace(0.05, 0.15, 200)
+        heights = np.linspace(0, 0.8, 200)
+        np.testing.assert_allclose(_own_side(own, heights, np.full(200, 0.02)), own)
 
 
 @unittest.skipUnless(SHORT.is_file(), "falta el short de prueba en Ropa_buena")

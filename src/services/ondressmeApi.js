@@ -166,3 +166,29 @@ export async function addGarmentPhotos(avatarId, garmentId, front, back) {
     previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
   };
 }
+
+export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit }) {
+  const formData = new FormData();
+  formData.append('front', front);
+  formData.append('back', back);
+  formData.append('garment_type', garmentType);
+  formData.append('size', size);
+  formData.append('fit', fit);
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/create-from-photos`,
+      { method: 'POST', body: formData },
+    );
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para crear la prenda.');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data = await response.json();
+  const failure = JSON.parse(data.pipeline_info || '{}').metrics?.sewing_failure;
+  return {
+    ...data,
+    notice: failure ? `No se pudo coser por piezas (${failure}) Se usó el ajuste directo.` : '',
+    previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
+  };
+}

@@ -52,6 +52,7 @@ from services.garment_library import (
     texture_garment,
 )
 from services.photo_texture import PhotoError
+from services.garment_from_photos import create_garment
 
 app = FastAPI(title="OnDressMe 3D Generation Server")
 logger = logging.getLogger(__name__)
@@ -512,6 +513,46 @@ async def add_garment_photos(
         Image.fromarray(preview).save(buffer, "JPEG", quality=85)
         encoded.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
     return {"item": item, "previews": encoded}
+
+
+def _jpeg_base64(image) -> str:
+    buffer = io.BytesIO()
+    Image.fromarray(image).save(buffer, "JPEG", quality=85)
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@app.post("/wardrobe/{avatar_id}/create-from-photos")
+async def create_from_photos(
+    avatar_id: str,
+    front: UploadFile = File(...),
+    back: UploadFile = File(...),
+    garment_type: str = Form(...),
+    size: str = Form(default="M"),
+    fit: str = Form(default="regular"),
+):
+    """A new garment made from its front and back photos (no 3D model needed)."""
+    body_mesh, body_landmarks = _cached_avatar(avatar_id)
+    if body_mesh is None or body_landmarks is None:
+        raise HTTPException(status_code=404, detail="Genera el maniquí de nuevo.")
+    photos = [await upload.read(_MAX_PHOTO_BYTES + 1) for upload in (front, back)]
+    if any(len(photo) > _MAX_PHOTO_BYTES for photo in photos):
+        raise HTTPException(status_code=413, detail="Cada foto debe pesar menos de 20 MB.")
+    try:
+        body_id = await run_in_threadpool(body_fingerprint, body_mesh, body_landmarks)
+        result = await run_in_threadpool(
+            create_garment, body_mesh, body_landmarks, body_id, *photos,
+            garment_type.strip().lower(), size.strip().upper(), fit.strip().lower(),
+        )
+    except (PhotoError, SegmentationError, GarmentPipelineError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except GarmentSimulationError as error:
+        logger.exception("No se pudo simular la prenda creada.")
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except Exception as error:
+        logger.exception("No se pudo crear la prenda desde las fotos.")
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    result["previews"] = [_jpeg_base64(preview) for preview in result["previews"]]
+    return result
 
 
 @app.get("/wardrobe/{avatar_id}/{item_id}/model")
