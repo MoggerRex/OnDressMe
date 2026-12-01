@@ -902,17 +902,10 @@ export default function Main() {
     navigateTo('closet');
   }
 
-  function renderPageHeading(title, description, trailing = null) {
-    const headingId = `${title.toLowerCase().replace(/\s+/g, '-')}-heading`;
-    return (
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">ON DRESS ME · PERSONAL STYLE STUDIO</p>
-          <p className="page-description">{description}</p>
-        </div>
-        {trailing}
-      </div>
-    );
+  // Barra de acciones arriba del contenido (solo My closet la usa). Sin texto de encabezado: el contenido de cada
+  // sección empieza a la misma altura bajo el header.
+  function renderPageHeading(trailing) {
+    return <div className="page-heading">{trailing}</div>;
   }
 
   function renderFilters() {
@@ -951,7 +944,6 @@ export default function Main() {
 
     return (
       <section className="page-content studio-page" aria-labelledby="studio-heading">
-        {renderPageHeading('Studio')}
         <div className="studio-stage" data-lighting={lightingMode}>
           <div className="stage-topline">
             <button type="button" className="stage-help" aria-label="About the fitting room">
@@ -1097,7 +1089,7 @@ export default function Main() {
     return (
       <>
       <section className={`page-content closet-page${searchOpen ? ' is-search-open' : ''}`} aria-labelledby="my-closet-heading">
-        {renderPageHeading('My closet', null, trailing)}
+        {renderPageHeading(trailing)}
 
         {renderFilters()}
         {renderCategoryTabs()}
@@ -1427,7 +1419,6 @@ export default function Main() {
   function renderColors() {
     return (
       <section className="page-content colors-page" aria-labelledby="your-colors-heading">
-        {renderPageHeading('Your colors')}
         <div className="season-card">
           <div className="season-card-copy">
             <span className="season-kicker"><Sparkles size={14} /> YOUR COLOR SEASON</span>
@@ -1451,10 +1442,8 @@ export default function Main() {
         <div className="palette-section">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR SIGNATURE SHADES</p>
               <h2>Colors that love you back</h2>
             </div>
-            <span className="palette-note">Tap a shade to explore</span>
           </div>
           <div className="palette-grid">
             {activePalette.map((color) => (
@@ -1480,7 +1469,6 @@ export default function Main() {
             <span className="recommendation-check"><Check size={13} /></span>
           </div>
           <div className="recommendation-copy">
-            <span className="eyebrow">A NATURAL MATCH</span>
             <h3>{activePaletteColor} is a natural match</h3>
             <p>Explore pieces and combinations that work with your color palette.</p>
             <button className="text-link" type="button" onClick={chooseItemFromColors}>Find in my closet <ArrowRight size={15} /></button>

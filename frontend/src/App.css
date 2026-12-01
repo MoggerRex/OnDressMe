@@ -477,7 +477,7 @@
 .stage-actions {
   position: absolute;
   z-index: 3;
-  bottom: 61px;
+  bottom: 20px; /* misma distancia al borde de abajo que "Save look" al de arriba (.stage-topline) */
   left: 50%;
   display: flex;
   align-items: center;
@@ -2770,7 +2770,7 @@
   }
 
   .stage-actions {
-    bottom: 49px;
+    bottom: 14px;
     width: max-content;
     max-width: calc(100% - 20px);
     gap: 3px;
