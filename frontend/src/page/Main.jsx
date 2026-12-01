@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Download,
   Heart,
   Menu,
   Moon,
@@ -12,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Share2,
   Shirt,
   ShoppingBag,
   Sparkles,
@@ -483,6 +485,8 @@ export default function Main() {
   const mobileNavOffsetRef = useRef(0);
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
+  const studioStageRef = useRef(null);
+  const [shareImage, setShareImage] = useState(null); // captura del maniquí para compartir (data URL)
   const lightingTriggerRef = useRef(null);
   const lightingHoldTimerRef = useRef(null);
 
@@ -904,6 +908,33 @@ export default function Main() {
 
   // Barra de acciones arriba del contenido (solo My closet la usa). Sin texto de encabezado: el contenido de cada
   // sección empieza a la misma altura bajo el header.
+  // Captura del panel del maniquí tal como se ve (ángulo, luz y fondo). El lienzo 3D se lee en el cuadro siguiente,
+  // justo después de que se dibuja (antes de que el navegador lo limpie), sobre el color de fondo del panel.
+  function captureStudioStage() {
+    const stage = studioStageRef.current;
+    const canvas = stage?.querySelector('canvas');
+    if (!canvas) return;
+    requestAnimationFrame(() => {
+      const stageBox = stage.getBoundingClientRect();
+      const canvasBox = canvas.getBoundingClientRect();
+      const scale = canvas.width / canvasBox.width;
+      const shot = document.createElement('canvas');
+      shot.width = Math.round(stageBox.width * scale);
+      shot.height = Math.round(stageBox.height * scale);
+      const context = shot.getContext('2d');
+      context.fillStyle = getComputedStyle(stage).backgroundColor;
+      context.fillRect(0, 0, shot.width, shot.height);
+      context.drawImage(
+        canvas,
+        (canvasBox.left - stageBox.left) * scale,
+        (canvasBox.top - stageBox.top) * scale,
+        canvasBox.width * scale,
+        canvasBox.height * scale,
+      );
+      setShareImage(shot.toDataURL('image/png'));
+    });
+  }
+
   function renderPageHeading(trailing) {
     return <div className="page-heading">{trailing}</div>;
   }
@@ -944,11 +975,10 @@ export default function Main() {
 
     return (
       <section className="page-content studio-page" aria-labelledby="studio-heading">
-        <div className="studio-stage" data-lighting={lightingMode}>
+        <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
-            <button type="button" className="stage-help" aria-label="About the fitting room">
-              <span>Drag to rotate</span>
-
+            <button type="button" className="stage-share-button" aria-label="Share your look" onClick={captureStudioStage}>
+              <Share2 size={16} />
             </button>
             <button className="button button-dark studio-save-button" type="button" onClick={saveCurrentLook}>
               {savedNotice ? <Check size={14} /> : <Heart size={14} />}
@@ -1525,7 +1555,6 @@ export default function Main() {
           <article className="profile-panel body-panel">
             <div className="panel-heading">
               <div>
-                <p className="eyebrow">MADE FOR YOUR SHAPE</p>
                 <h2>Your fit profile</h2>
               </div>
             </div>
@@ -1544,7 +1573,6 @@ export default function Main() {
         <div className="saved-looks-section">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR PERSONAL EDIT</p>
               <h2>Saved outfits <span className="saved-count">{savedLooks.length}</span></h2>
             </div>
             <button className="text-link" type="button" onClick={() => navigateTo('closet')}>My closet <ArrowRight size={15} /></button>
@@ -1682,6 +1710,26 @@ export default function Main() {
         ))}
       </nav>
 
+      {shareImage && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShareImage(null);
+        }}>
+          <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+            <div className="dialog-heading">
+              <h2 id="share-dialog-title">Share your look</h2>
+              <button className="icon-button" type="button" onClick={() => setShareImage(null)} aria-label="Close share preview"><X size={19} /></button>
+            </div>
+            <img className="share-preview" src={shareImage} alt="Preview of your look" />
+            <div className="dialog-actions">
+              <button className="button dialog-button" type="button" onClick={() => setShareImage(null)}>Cancel</button>
+              <a className="button dialog-button" href={shareImage} download="ondressme-look.png" onClick={() => setShareImage(null)}>
+                Download <Download size={15} />
+              </a>
+            </div>
+          </section>
+        </div>
+      )}
+
       {profileEditorOpen && profileDraft && (
         <div className="dialog-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setProfileEditorOpen(false);
@@ -1689,7 +1737,6 @@ export default function Main() {
           <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
             <div className="dialog-heading">
               <div>
-                <p className="eyebrow">YOUR PERSONAL DETAILS</p>
                 <h2 id="profile-dialog-title">Edit your profile</h2>
               </div>
               <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
@@ -1728,8 +1775,8 @@ export default function Main() {
               </label>
               {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
               <div className="dialog-actions">
-                <button className="button button-outline" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
-                <button className="button button-dark" type="submit">Save changes <Check size={15} /></button>
+                <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
               </div>
             </form>
           </section>

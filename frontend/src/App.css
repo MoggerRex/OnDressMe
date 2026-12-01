@@ -817,9 +817,7 @@
   height: clamp(126px, 15vw, 188px);
   place-items: center;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse at 50% 65%, rgb(255 255 255 / 80%), transparent 65%),
-    #f1efe9;
+  background: var(--garment-art-bg);
 }
 
 .garment-illustration {
@@ -1326,7 +1324,7 @@
   place-items: center;
   overflow: hidden;
   border-radius: 5px;
-  background: #edede5;
+  background: var(--garment-art-bg);
 }
 
 .recommendation-art .garment-illustration {
@@ -1711,7 +1709,7 @@
   place-items: center;
   overflow: hidden;
   border-radius: 4px;
-  background: #eeece4;
+  background: var(--garment-art-bg);
 }
 
 .saved-look-person {
@@ -3506,12 +3504,6 @@
   color: var(--muted);
 }
 
-:root[data-theme="dark"] .garment-card-art {
-  background:
-    radial-gradient(ellipse at 50% 65%, rgb(255 255 255 / 9%), transparent 65%),
-    #282828;
-}
-
 :root[data-theme="dark"] .garment-tag {
   background: rgb(30 30 30 / 90%);
   color: #e3e0d6;
@@ -3590,11 +3582,6 @@
   color: #d9d9d9;
 }
 
-:root[data-theme="dark"] .saved-look-art,
-:root[data-theme="dark"] .recommendation-art {
-  background: #2a2a2a;
-}
-
 :root[data-theme="dark"] .saved-look-heart {
   color: #c4c4c4;
 }
@@ -3657,4 +3644,75 @@
   border-color: #3a3a3a;
   background: #111111;
   color: #ffffff;
+}
+
+/* Botón de compartir del maniquí (en lugar de "Drag to rotate"): mismo clic que el menú hamburguesa */
+.stage-share-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 72%);
+  color: #111111;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+
+.stage-share-button:active {
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .stage-share-button {
+  background: rgb(17 17 17 / 72%);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .stage-share-button:active {
+  background: #ffffff;
+  color: #111111;
+}
+
+/* Vista previa de la captura del maniquí */
+.share-dialog {
+  width: min(100%, 440px);
+}
+
+.share-preview {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--garment-art-bg);
+}
+
+/* Botones de los diálogos (Cancel / Save changes / Download): blancos en tema claro y negros al presionarlos;
+   en tema oscuro al revés */
+.dialog-button {
+  border-color: var(--line-strong);
+  background: #ffffff;
+  color: #111111;
+  text-decoration: none;
+}
+
+.dialog-button:active {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .dialog-button {
+  border-color: #3a3a3a;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .dialog-button:active {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #111111;
 }

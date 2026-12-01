@@ -17,6 +17,7 @@
   --olive-dark: #303030;
   --olive-pale: #eeeeee;
   --nav-press: #3a3a3a; /* gris de la sección activa del navbar y de los botones mientras se presionan */
+  --garment-art-bg: #f8f7f3; /* fondo de las prendas en closet, studio, colors y outfits guardados */
   --font-body: "DM Sans", "Avenir Next", Avenir, sans-serif;
   --font-display: "Cantata One", "Iowan Old Style", Georgia, serif;
   --font-heading-label: "Carrois Gothic", "Avenir Next", Avenir, sans-serif;
@@ -37,6 +38,7 @@
   --olive: #b0b0b0;
   --olive-dark: #454545;
   --olive-pale: #343434;
+  --garment-art-bg: #393939;
 }
 
 * {
