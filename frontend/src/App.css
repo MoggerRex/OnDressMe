@@ -3912,15 +3912,86 @@
 }
 
 /* confirmación de borrado */
-.confirm-dialog {
-  width: min(100%, 360px);
+/* Confirmación de borrado: pop-up centrado (también en celular), del ancho de la pregunta, blanco con letras negras
+   en tema claro y al revés en oscuro. Cancelar a la izquierda, Sí, borrar a la derecha. */
+.dialog-backdrop.is-centered {
+  place-items: center;
+  padding: 20px;
+}
+
+.profile-dialog.confirm-dialog {
+  width: fit-content;
+  max-width: calc(100vw - 40px);
+  padding: 22px 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  color: #111111;
+  text-align: center;
 }
 
 .confirm-dialog-title {
-  margin: 0;
+  margin: 0 0 18px;
   font-family: var(--font-display);
   font-size: 20px;
   font-weight: 500;
+  line-height: 1.25;
+}
+
+.confirm-dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.confirm-dialog-actions .button {
+  min-height: 42px;
+  gap: 7px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.confirm-cancel {
+  border-color: rgb(0 0 0 / 25%);
+  background: transparent;
+  color: #111111;
+}
+
+.confirm-delete {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+.confirm-cancel:active,
+.confirm-delete:active {
+  border-color: var(--nav-press);
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .profile-dialog.confirm-dialog {
+  border-color: #2a2a2a;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .confirm-cancel {
+  border-color: rgb(255 255 255 / 35%);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .confirm-delete {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #111111;
+}
+
+:root[data-theme="dark"] .confirm-cancel:active,
+:root[data-theme="dark"] .confirm-delete:active {
+  border-color: #d5d5d5;
+  background: #d5d5d5;
+  color: #111111;
 }
 
 .saved-look-shot {

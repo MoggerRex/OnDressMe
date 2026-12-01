@@ -1810,16 +1810,20 @@ export default function Main() {
       )}
 
       {confirmDeleteLooks && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setConfirmDeleteLooks(false);
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-looks-title">
             <h2 id="delete-looks-title" className="confirm-dialog-title">
               ¿Seguro de borrar {selectedLookIds.length} {selectedLookIds.length === 1 ? 'outfit' : 'outfits'}?
             </h2>
-            <div className="dialog-actions">
-              <button className="button dialog-button" type="button" autoFocus onClick={() => setConfirmDeleteLooks(false)}>Cancelar</button>
-              <button className="button dialog-button" type="button" onClick={deleteSelectedLooks}>Sí, borrar</button>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setConfirmDeleteLooks(false)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
+                <Trash2 size={15} /> Sí, borrar
+              </button>
             </div>
           </section>
         </div>
