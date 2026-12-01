@@ -17,7 +17,9 @@ import {
   Shirt,
   ShoppingBag,
   Sparkles,
+  SquarePen,
   Sun,
+  Trash2,
   Upload,
   UserPlus,
   UserRound,
@@ -410,21 +412,42 @@ function ProfileAvatar({ photo, name }) {
   );
 }
 
-function SavedLookCard({ look, onClick }) {
+// Outfit guardado: picarlo lo viste en Studio. En modo edición (lápiz junto a "Saved outfits") picarlo lo selecciona
+// y su nombre se vuelve un campo editable.
+function SavedLookCard({ look, onClick, editing = false, draftName, onDraftName, selected = false }) {
   return (
-    <button className="saved-look-card" type="button" onClick={onClick}>
+    <div className={`saved-look-card${editing ? ' is-editing' : ''}${selected ? ' is-selected' : ''}`}>
+      <button
+        className="saved-look-open"
+        type="button"
+        onClick={onClick}
+        aria-pressed={editing ? selected : undefined}
+        aria-label={editing ? `Select ${look.title}` : `Wear ${look.title}`}
+      />
       <span className="saved-look-art">
-        <span className="saved-look-person">
-          {look.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
-        </span>
-        <span className="saved-look-heart"><Heart size={15} /></span>
+        {look.image ? <img className="saved-look-shot" src={look.image} alt="" /> : (
+          <>
+            <span className="saved-look-person">
+              {look.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+            </span>
+            <span className="saved-look-heart"><Heart size={15} /></span>
+          </>
+        )}
+        {editing && <span className="saved-look-check" aria-hidden="true">{selected && <Check size={13} strokeWidth={3} />}</span>}
       </span>
       <span className="saved-look-copy">
-        <span className="saved-look-title">{look.title}</span>
+        {editing ? (
+          <input
+            className="saved-look-name-input"
+            aria-label={`Name of ${look.title}`}
+            value={draftName}
+            onChange={(event) => onDraftName(event.target.value)}
+          />
+        ) : <span className="saved-look-title">{look.title}</span>}
         <span className="saved-look-detail">{look.detail}</span>
       </span>
-      <ChevronRight className="saved-look-arrow" size={17} />
-    </button>
+      {!editing && <ChevronRight className="saved-look-arrow" size={17} />}
+    </div>
   );
 }
 
@@ -487,6 +510,11 @@ export default function Main() {
   const lightingControlRef = useRef(null);
   const studioStageRef = useRef(null);
   const [shareImage, setShareImage] = useState(null); // captura del maniquí para compartir (data URL)
+  const [savePrompt, setSavePrompt] = useState(null); // { image, name }: panel de guardar look
+  const [editingLooks, setEditingLooks] = useState(false); // modo edición de Saved outfits (Profile)
+  const [lookDrafts, setLookDrafts] = useState({}); // { id: nombre } mientras se edita
+  const [selectedLookIds, setSelectedLookIds] = useState([]);
+  const [confirmDeleteLooks, setConfirmDeleteLooks] = useState(false);
   const lightingTriggerRef = useRef(null);
   const lightingHoldTimerRef = useRef(null);
 
@@ -614,6 +642,7 @@ export default function Main() {
 
   function navigateTo(section) {
     setActiveSection(section);
+    setEditingLooks(false); // salir de Profile cancela la edición de outfits
     setCommunityMenuOpen(false);
     setClosetNotice('');
     setSavedNotice('');
@@ -661,11 +690,44 @@ export default function Main() {
     navigateTo('studio');
   }
 
-  function saveCurrentLook() {
+  // Guardar look: primero sale el panel con el nombre (Outfit N), la captura del maniquí y las prendas puestas.
+  function openSaveLook() {
+    captureStudioStage((image) => setSavePrompt({ image, name: `Outfit ${savedLooks.length + 1}` }));
+  }
+
+  // Modo edición de Saved outfits (como la galería del iPhone): nombres editables, selección y borrar.
+  function startEditingLooks() {
+    setLookDrafts(Object.fromEntries(savedLooks.map((look) => [look.id, look.title])));
+    setSelectedLookIds([]);
+    setEditingLooks(true);
+  }
+
+  function finishEditingLooks() {
+    setSavedLooks((current) => current.map((look) => {
+      const title = lookDrafts[look.id]?.trim();
+      return title && title !== look.title ? { ...look, title } : look;
+    }));
+    setEditingLooks(false);
+    setSelectedLookIds([]);
+  }
+
+  function toggleLookSelection(id) {
+    setSelectedLookIds((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+  }
+
+  function deleteSelectedLooks() {
+    setSavedLooks((current) => current.filter((look) => !selectedLookIds.includes(look.id)));
+    setSelectedLookIds([]);
+    setConfirmDeleteLooks(false);
+  }
+
+  function saveCurrentLook(title, image) {
+    const pieceCount = Object.values(selectedGarments).filter(Boolean).length;
     const look = {
       id: `saved-${Date.now()}`,
-      title: 'Studio look',
-      detail: 'Just now · Personal edit',
+      title,
+      image,
+      detail: `Just now · ${pieceCount} ${pieceCount === 1 ? 'piece' : 'pieces'}`,
       pieces: { ...selectedIds },
       colors: [
         selectedGarments.shirt?.color,
@@ -910,7 +972,7 @@ export default function Main() {
   // sección empieza a la misma altura bajo el header.
   // Captura del panel del maniquí tal como se ve (ángulo, luz y fondo). El lienzo 3D se lee en el cuadro siguiente,
   // justo después de que se dibuja (antes de que el navegador lo limpie), sobre el color de fondo del panel.
-  function captureStudioStage() {
+  function captureStudioStage(onShot = setShareImage) {
     const stage = studioStageRef.current;
     const canvas = stage?.querySelector('canvas');
     if (!canvas) return;
@@ -931,7 +993,7 @@ export default function Main() {
         canvasBox.width * scale,
         canvasBox.height * scale,
       );
-      setShareImage(shot.toDataURL('image/png'));
+      onShot(shot.toDataURL('image/png'));
     });
   }
 
@@ -977,10 +1039,10 @@ export default function Main() {
       <section className="page-content studio-page" aria-labelledby="studio-heading">
         <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
-            <button type="button" className="stage-share-button" aria-label="Share your look" onClick={captureStudioStage}>
+            <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
               <Share2 size={16} />
             </button>
-            <button className="button button-dark studio-save-button" type="button" onClick={saveCurrentLook}>
+            <button className="button dialog-button studio-save-button" type="button" onClick={openSaveLook}>
               {savedNotice ? <Check size={14} /> : <Heart size={14} />}
               {savedNotice ? 'Saved' : 'Save look'}
             </button>
@@ -1451,7 +1513,6 @@ export default function Main() {
       <section className="page-content colors-page" aria-labelledby="your-colors-heading">
         <div className="season-card">
           <div className="season-card-copy">
-            <span className="season-kicker"><Sparkles size={14} /> YOUR COLOR SEASON</span>
             <h2>{seasonName}</h2>
             <p>{analysisResult ? SEASON_DESCRIPTIONS[analysisResult.season] || analysisResult.description : 'Warm. Rich. Naturally you.'}</p>
             <div className="season-tags">
@@ -1573,12 +1634,29 @@ export default function Main() {
         <div className="saved-looks-section">
           <div className="section-heading">
             <div>
-              <h2>Saved outfits <span className="saved-count">{savedLooks.length}</span></h2>
+              <h2>
+                Saved outfits <span className="saved-count">{savedLooks.length}</span>
+                {!editingLooks && savedLooks.length > 0 && (
+                  <button className="saved-looks-edit" type="button" onClick={startEditingLooks} aria-label="Edit saved outfits">
+                    <SquarePen size={16} />
+                  </button>
+                )}
+              </h2>
             </div>
             <button className="text-link" type="button" onClick={() => navigateTo('closet')}>My closet <ArrowRight size={15} /></button>
           </div>
           <div className="saved-look-grid">
-            {savedLooks.slice(0, 4).map((look) => <SavedLookCard key={look.id} look={look} onClick={() => applySavedLook(look)} />)}
+            {savedLooks.slice(0, 4).map((look) => (
+              <SavedLookCard
+                key={look.id}
+                look={look}
+                editing={editingLooks}
+                selected={selectedLookIds.includes(look.id)}
+                draftName={lookDrafts[look.id] ?? look.title}
+                onDraftName={(name) => setLookDrafts((current) => ({ ...current, [look.id]: name }))}
+                onClick={() => (editingLooks ? toggleLookSelection(look.id) : applySavedLook(look))}
+              />
+            ))}
           </div>
         </div>
 
@@ -1663,7 +1741,7 @@ export default function Main() {
 
       <nav
         ref={mobileNavRef}
-        className={`mobile-nav${isMobileNavVisible ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
+        className={`mobile-nav${isMobileNavVisible && !editingLooks ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
         aria-label="Main navigation"
         aria-hidden={!isMobileNavVisible}
         style={{ '--nav-pos': navDrag ?? Math.max(0, SECTIONS.findIndex(({ id }) => id === activeSection)) }}
@@ -1709,6 +1787,86 @@ export default function Main() {
           </button>
         ))}
       </nav>
+
+      {editingLooks && (
+        // en lugar del navbar: guardar cambios (check), cuántos hay seleccionados y borrar (trash)
+        <div className="look-edit-bar" role="toolbar" aria-label="Edit saved outfits">
+          <button className="look-edit-button" type="button" onClick={finishEditingLooks} aria-label="Save changes">
+            <Check size={22} />
+          </button>
+          <span className="look-edit-count" role="status">
+            {selectedLookIds.length} {selectedLookIds.length === 1 ? 'seleccionado' : 'seleccionados'}
+          </span>
+          <button
+            className="look-edit-button"
+            type="button"
+            onClick={() => setConfirmDeleteLooks(true)}
+            disabled={!selectedLookIds.length}
+            aria-label="Delete selected outfits"
+          >
+            <Trash2 size={21} />
+          </button>
+        </div>
+      )}
+
+      {confirmDeleteLooks && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setConfirmDeleteLooks(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-looks-title">
+            <h2 id="delete-looks-title" className="confirm-dialog-title">
+              ¿Seguro de borrar {selectedLookIds.length} {selectedLookIds.length === 1 ? 'outfit' : 'outfits'}?
+            </h2>
+            <div className="dialog-actions">
+              <button className="button dialog-button" type="button" autoFocus onClick={() => setConfirmDeleteLooks(false)}>Cancelar</button>
+              <button className="button dialog-button" type="button" onClick={deleteSelectedLooks}>Sí, borrar</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {savePrompt && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSavePrompt(null);
+        }}>
+          <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="save-look-title">
+            <div className="dialog-heading">
+              <h2 id="save-look-title">Save look</h2>
+              <button className="icon-button" type="button" onClick={() => setSavePrompt(null)} aria-label="Close save look"><X size={19} /></button>
+            </div>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              saveCurrentLook(savePrompt.name.trim() || `Outfit ${savedLooks.length + 1}`, savePrompt.image);
+              setSavePrompt(null);
+            }}>
+              <label className="form-field">
+                Outfit name
+                <input
+                  type="text"
+                  autoFocus
+                  value={savePrompt.name}
+                  onFocus={(event) => event.target.select()}
+                  onChange={(event) => setSavePrompt((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <img className="share-preview save-look-preview" src={savePrompt.image} alt="Preview of your outfit" />
+              <p className="save-look-label">Pieces</p>
+              <ul className="save-look-pieces">
+                {Object.values(selectedGarments).filter(Boolean).map((item) => (
+                  <li key={item.id}>
+                    <span className="save-look-piece-art"><GarmentArt item={item} /></span>
+                    <span className="save-look-piece-name">{item.name}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={() => setSavePrompt(null)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save look <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {shareImage && (
         <div className="dialog-backdrop" onMouseDown={(event) => {

@@ -1146,7 +1146,7 @@
 }
 
 .season-card h2 {
-  margin: 18px 0 8px;
+  margin: 0 0 8px;
   font-family: var(--font-display);
   font-size: clamp(38px, 5vw, 56px);
   font-weight: 500;
@@ -2907,7 +2907,7 @@
 
   .season-card {
     min-height: 252px;
-    align-items: flex-start;
+    align-items: center; /* textos centrados verticalmente */
     border-radius: 8px;
   }
 
@@ -2917,7 +2917,7 @@
   }
 
   .season-card h2 {
-    margin-top: 20px;
+    margin-top: 0;
     font-size: 39px;
   }
 
@@ -3716,3 +3716,232 @@
   background: #ffffff;
   color: #111111;
 }
+
+/* Panel de guardar look: captura del maniquí y prendas puestas en una fila con scroll horizontal */
+.save-look-preview {
+  max-height: 42vh;
+  margin-top: 14px;
+}
+
+.save-look-label {
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.save-look-pieces {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+}
+
+.save-look-pieces li {
+  display: flex;
+  width: 92px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  scroll-snap-align: start;
+}
+
+.save-look-piece-art {
+  display: grid;
+  height: 92px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--garment-art-bg);
+}
+
+.save-look-piece-art .garment-illustration,
+.save-look-piece-art .garment-photo {
+  width: 82%;
+  max-height: 82%;
+  object-fit: contain;
+}
+
+.save-look-piece-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tarjeta de outfit guardado: toda la tarjeta lo abre (botón de fondo) y el lápiz edita el nombre */
+.saved-look-open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.saved-look-art,
+.saved-look-copy,
+.saved-look-arrow {
+  pointer-events: none;
+}
+
+/* sin el destello azul del navegador al tocar la tarjeta o su nombre */
+.saved-look-card,
+.saved-look-card * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.saved-look-card.is-selected {
+  border-color: var(--ink);
+}
+
+/* círculo de selección en modo edición (como la galería del iPhone) */
+.saved-look-check {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 22%);
+  color: #ffffff;
+}
+
+.saved-look-card.is-selected .saved-look-check {
+  border-color: #111111;
+  background: #111111;
+}
+
+/* lápiz junto al número de Saved outfits */
+.saved-looks-edit {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.saved-looks-edit:active {
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .saved-looks-edit:active {
+  background: #ffffff;
+  color: #111111;
+}
+
+/* barra de edición en lugar del navbar: check a la izquierda, contador al centro y borrar a la derecha */
+.look-edit-bar {
+  position: fixed;
+  z-index: 12;
+  right: 18px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 18px;
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  border: 1px solid rgb(255 255 255 / 9%);
+  border-radius: 999px;
+  background: rgba(23, 23, 23, 0.96);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+  color: #ffffff;
+  backdrop-filter: blur(16px);
+}
+
+@media (min-width: 641px) {
+  .look-edit-bar {
+    right: auto;
+    left: 50%;
+    width: 420px;
+    bottom: 24px;
+    transform: translateX(-50%);
+  }
+}
+
+.look-edit-count {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.look-edit-button {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--nav-press);
+  color: #ffffff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.look-edit-button:active {
+  background: #ffffff;
+  color: #111111;
+}
+
+.look-edit-button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.look-edit-button:disabled:active {
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+/* confirmación de borrado */
+.confirm-dialog {
+  width: min(100%, 360px);
+}
+
+.confirm-dialog-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.saved-look-shot {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.saved-look-name-input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--olive-pale);
+  color: var(--ink);
+  font: 600 15px var(--font-display);
+  outline: none;
+  pointer-events: auto;
+}
+
