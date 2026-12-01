@@ -1121,17 +1121,6 @@ export default function Main() {
           <Plus size={20} />
         </button>
       </div>
-      {searchOpen && (
-        <button
-          className="search-backdrop"
-          type="button"
-          aria-label="Close search backdrop"
-          onClick={() => {
-            setSearchOpen(false);
-            setSearchQuery('');
-          }}
-        />
-      )}
       </>
     );
   }
@@ -1587,7 +1576,17 @@ export default function Main() {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${searchOpen && activeSection === 'closet' ? ' is-searching' : ''}`}
+      onClickCapture={(event) => {
+        // buscando en el closet, el header y el navbar quedan desenfocados: picarlos solo cierra la búsqueda
+        if (!(searchOpen && activeSection === 'closet') || !event.target.closest('.site-header, .mobile-nav')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setSearchOpen(false);
+        setSearchQuery('');
+      }}
+    >
       <header className="site-header">
         <button className="wordmark" type="button" onClick={() => navigateTo('studio')} aria-label="OnDressMe home">
           <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />

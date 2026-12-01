@@ -18,11 +18,15 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Logo (imagotipo): isotipo (gancho) = 1 unidad de ancho, logotipo ("OnDressMe") = 3 unidades, así el gancho es ~25%
+   del conjunto. El gancho visible mide 0.935 de --logo-size de ancho y "OnDressMe" en Syne Bold mide 6.48 veces su tamaño
+   de letra: 3 × 0.935 / 6.48 ≈ 0.433. Basta cambiar --logo-size y el texto se ajusta solo. */
 .wordmark {
+  --logo-size: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: calc(var(--logo-size) * 0.25);
   flex: 0 0 auto;
   padding: 0;
   border: 0;
@@ -32,16 +36,22 @@
 }
 
 .wordmark-image {
-  width: 44px;
-  height: 44px;
+  width: var(--logo-size);
+  height: var(--logo-size);
   flex: 0 0 auto;
   object-fit: contain;
 }
 
 .wordmark-name {
-  font-family: "Major Mono Display", monospace;
-  font-size: 18px;
-  font-weight: 400;
+  font-family: "Syne", var(--font-body);
+  font-size: calc(var(--logo-size) * 0.433);
+  font-weight: 700;
+  line-height: 1;
+  color: #000000; /* negro en tema claro, blanco en oscuro */
+}
+
+:root[data-theme="dark"] .wordmark-name {
+  color: #ffffff;
 }
 
 .desktop-nav {
@@ -998,16 +1008,17 @@
   font: 12px var(--font-body);
 }
 
-.search-backdrop {
-  position: fixed;
-  z-index: 20;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: rgb(24 24 24 / 16%);
-  backdrop-filter: blur(5px);
+/* buscando en el closet: solo el header y el navbar se desenfocan (las prendas se siguen viendo y picando) */
+.app-shell.is-searching .site-header,
+.app-shell.is-searching .mobile-nav {
+  filter: blur(5px);
+  opacity: .6;
+  cursor: default;
+  transition: filter .18s ease, opacity .18s ease;
+}
+
+.app-shell.is-searching .site-header *,
+.app-shell.is-searching .mobile-nav * {
   cursor: default;
 }
 
@@ -2534,6 +2545,7 @@
     width: auto;
     min-height: 60px;
     margin: 0 16px;
+    gap: 12px; /* el logo y el menú ya se separan solos (space-between); 30px sacaba el menú en pantallas angostas */
     border-bottom: 1px solid var(--line);
   }
 
@@ -2542,16 +2554,7 @@
   }
 
   .wordmark {
-    gap: 8px;
-  }
-
-  .wordmark-image {
-    width: 40px;
-    height: 40px;
-  }
-
-  .wordmark-name {
-    font-size: 16px;
+    --logo-size: 40px;
   }
 
   .header-avatar-button {
@@ -3611,6 +3614,47 @@
   background: rgb(25 25 25 / 96%);
 }
 
-:root[data-theme="dark"] .search-backdrop {
-  background: rgb(0 0 0 / 28%);
+:root[data-theme="dark"] .closet-add-button {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #111111;
+}
+
+/* Mismo clic que el menú hamburguesa: al presionar, en tema claro fondo gris oscuro con contenido blanco; en oscuro
+   fondo blanco con contenido negro. Buscar / cerrar búsqueda y "View in 3D" del closet. */
+.closet-toolbar-actions > .button-outline:active,
+.icon-button.search-toggle:active {
+  border-color: var(--nav-press);
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .closet-toolbar-actions > .button-outline:active,
+:root[data-theme="dark"] .icon-button.search-toggle:active {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #111111;
+}
+
+/* Subir prenda: negro en tema claro y blanco en oscuro; al presionarlo se invierte */
+.closet-add-button {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+.closet-add-button:active {
+  border-color: var(--line-strong);
+  background: #ffffff;
+  color: #111111;
+}
+
+:root[data-theme="dark"] .closet-add-button:hover {
+  background: #ffffff;
+}
+
+:root[data-theme="dark"] .closet-add-button:active {
+  border-color: #3a3a3a;
+  background: #111111;
+  color: #ffffff;
 }
