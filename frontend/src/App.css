@@ -93,19 +93,20 @@
   flex: 0 0 auto;
 }
 
-.community-menu-trigger {
+.icon-button.community-menu-trigger {
   width: 42px;
   height: 42px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--ink);
 }
 
-.community-menu-trigger:hover,
-.community-menu-trigger.is-active {
-  border-color: var(--line-strong);
-  background: var(--olive-pale);
-  color: var(--olive-dark);
+/* sin fondo: solo aparece mientras se presiona (ver :active abajo) */
+.icon-button.community-menu-trigger:hover,
+.icon-button.community-menu-trigger.is-active {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
 }
 
 .community-menu {
@@ -327,6 +328,25 @@
 .icon-button:hover {
   border-color: var(--olive);
   color: var(--olive-dark);
+}
+
+/* mientras se mantiene presionado: el gris del navbar (en modo oscuro el menú se pone blanco con el ícono negro) */
+.icon-button:active,
+.icon-button.community-menu-trigger:active {
+  border-color: var(--nav-press);
+  background: var(--nav-press);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .icon-button.community-menu-trigger:active {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #111111;
+}
+
+/* logo: en modo oscuro el gancho se vuelve blanco para verse sobre el fondo negro */
+:root[data-theme="dark"] .wordmark-image {
+  filter: brightness(0) invert(1);
 }
 
 .studio-stage {
@@ -649,8 +669,27 @@
   color: var(--muted);
 }
 
+.filter-select {
+  transition: border-color .18s ease;
+}
+
 .filter-select:focus-within {
   border-color: #999999;
+}
+
+/* al pasar el cursor el borde se marca: se nota que se puede picar (solo con mouse; en touch se quedaría marcado) */
+@media (hover: hover) {
+  .filter-select:hover,
+  .filter-select:hover:focus-within {
+    border-color: var(--ink);
+  }
+}
+
+/* presionado o abierto: el fondo gris va en la píldora misma (llena justo hasta su borde redondeado) y el borde se marca */
+.filter-select:has(> .filter-select-trigger:active),
+.filter-select:has(> .filter-select-trigger[aria-expanded="true"]) {
+  border-color: var(--ink);
+  background: var(--olive-pale);
 }
 
 .filter-select-menu {
@@ -2519,7 +2558,7 @@
     display: none;
   }
 
-  .community-menu-trigger {
+  .icon-button.community-menu-trigger {
     width: 40px;
     height: 40px;
   }
@@ -2632,7 +2671,7 @@
   }
 
   .page-content {
-    padding: 22px 0 calc(97px + env(safe-area-inset-bottom));
+    padding: 22px 0 calc(104px + env(safe-area-inset-bottom));
   }
 
   .page-heading {
@@ -2856,7 +2895,7 @@
 
   .closet-add-row {
     right: 18px;
-    bottom: calc(82px + env(safe-area-inset-bottom));
+    bottom: calc(92px + env(safe-area-inset-bottom));
   }
 
   .closet-add-row .closet-add-button {
@@ -3132,19 +3171,26 @@
     font-size: 9px;
   }
 
+  /* Barra flotante como la de Instagram: píldora negra separada de las orillas, solo íconos, y la sección activa
+     con una píldora gris detrás del ícono (el mismo gris de --nav-press) */
   .mobile-nav {
     position: fixed;
     z-index: 10;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    right: 18px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 18px;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    --nav-gap: 4px;
+    gap: var(--nav-gap);
     min-height: 62px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    border-top: 1px solid rgb(221 218 210 / 85%);
+    padding: 6px;
+    touch-action: none; /* el dedo arrastra la bolita, no la página */
+    border: 1px solid rgb(255 255 255 / 9%);
+    border-radius: 999px;
     background: rgba(23, 23, 23, 0.96);
-    box-shadow: 0 -7px 24px rgb(36 35 29 / 4%);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
     backdrop-filter: blur(16px);
     transform: translate3d(0, var(--mobile-nav-offset, 0px), 0);
     opacity: 1;
@@ -3161,29 +3207,60 @@
   }
 
   .mobile-nav-item {
+    position: relative;
     display: flex;
     min-width: 0;
-    flex-direction: column;
+    height: 48px;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    padding: 3px 2px;
+    padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
-    color: #f5f3e2;
+    color: #f5f5f5;
     font-family: var(--font-body);
-    font-size: 8px;
-    font-weight: 550;
     cursor: pointer;
+    transition: background .18s ease;
+  }
+
+  /* solo íconos: el nombre queda para lectores de pantalla */
+  .mobile-nav-item > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mobile-nav-item {
+    z-index: 1;
   }
 
   .mobile-nav-item.is-active {
-    color: #d0d0d0;
+    color: #ffffff;
+  }
+
+  /* bolita de la sección activa: se desliza entre secciones y sigue al dedo al arrastrarla (--nav-pos, ver Main.jsx) */
+  .mobile-nav-indicator {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: calc((100% - 12px - 3 * var(--nav-gap)) / 4);
+    border-radius: 999px;
+    background: var(--nav-press);
+    transform: translateX(calc(var(--nav-pos, 0) * (100% + var(--nav-gap))));
+    transition: transform .38s cubic-bezier(.3, .9, .3, 1);
+    pointer-events: none;
+  }
+
+  .mobile-nav.is-dragging .mobile-nav-indicator {
+    transition: none;
   }
 
   .mobile-nav-item.is-profile svg {
-    color: #d5d5d5;
+    color: inherit;
   }
 
   .dialog-backdrop {
@@ -3315,16 +3392,12 @@
   }
 
   .mobile-nav {
-    min-height: 68px;
-  }
-
-  .mobile-nav-item {
-    gap: 5px;
+    min-height: 64px;
   }
 
   .mobile-nav-item svg {
-    width: 22px;
-    height: 22px;
+    width: 25px;
+    height: 25px;
   }
 
   .garment-card-detail {
@@ -3337,7 +3410,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobile-nav {
+  .mobile-nav,
+  .mobile-nav-indicator {
     transition: none;
   }
 }
@@ -3535,18 +3609,6 @@
 :root[data-theme="dark"] .mobile-nav {
   border-color: var(--line);
   background: rgb(25 25 25 / 96%);
-}
-
-:root[data-theme="dark"] .mobile-nav-item {
-  color: #a7aa9c;
-}
-
-:root[data-theme="dark"] .mobile-nav-item.is-active {
-  color: #cccccc;
-}
-
-:root[data-theme="dark"] .mobile-nav-item.is-profile svg {
-  color: #d5d5d5;
 }
 
 :root[data-theme="dark"] .search-backdrop {

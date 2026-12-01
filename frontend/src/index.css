@@ -16,6 +16,7 @@
   --olive: #666666;
   --olive-dark: #303030;
   --olive-pale: #eeeeee;
+  --nav-press: #3a3a3a; /* gris de la sección activa del navbar y de los botones mientras se presionan */
   --font-body: "DM Sans", "Avenir Next", Avenir, sans-serif;
   --font-display: "Cantata One", "Iowan Old Style", Georgia, serif;
   --font-heading-label: "Carrois Gothic", "Avenir Next", Avenir, sans-serif;
@@ -66,6 +67,7 @@ select {
 
 button {
   color: inherit;
+  -webkit-tap-highlight-color: transparent; /* sin el recuadro azul del navegador al tocar: cada botón marca su propio clic */
 }
 
 img,

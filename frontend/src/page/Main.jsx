@@ -278,6 +278,18 @@ function GarmentCard({ item, selected, onClick, closetMode = false }) {
   );
 }
 
+// Posición (0 = primera sección, puede ser fraccionaria) de la bolita del navbar bajo el dedo, en el centro de la bolita.
+function navPositionAt(nav, clientX) {
+  const box = nav.getBoundingClientRect();
+  const style = getComputedStyle(nav);
+  const pad = parseFloat(style.paddingLeft) || 0;
+  const gap = parseFloat(style.columnGap) || 0;
+  const count = SECTIONS.length;
+  const itemWidth = (box.width - pad * 2 - gap * (count - 1)) / count;
+  const position = (clientX - box.left - pad - itemWidth / 2) / (itemWidth + gap);
+  return Math.min(count - 1, Math.max(0, position));
+}
+
 function FilterSelect({ label, value, options, onChange }) {
   const [isOpen, setIsOpen] = useState(false);
   const selectRef = useRef(null);
@@ -465,6 +477,9 @@ export default function Main() {
   const closetGridRef = useRef(null);
   const previousScrollYRef = useRef(0);
   const mobileNavRef = useRef(null);
+  // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
+  const [navDrag, setNavDrag] = useState(null);
+  const navGesture = useRef(null);
   const mobileNavOffsetRef = useRef(0);
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
@@ -1633,10 +1648,45 @@ export default function Main() {
 
       <nav
         ref={mobileNavRef}
-        className={`mobile-nav${isMobileNavVisible ? '' : ' is-hidden'}`}
+        className={`mobile-nav${isMobileNavVisible ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
         aria-label="Main navigation"
         aria-hidden={!isMobileNavVisible}
+        style={{ '--nav-pos': navDrag ?? Math.max(0, SECTIONS.findIndex(({ id }) => id === activeSection)) }}
+        onPointerDown={(event) => {
+          navGesture.current = { id: event.pointerId, x: event.clientX, dragging: false };
+        }}
+        onPointerMove={(event) => {
+          const gesture = navGesture.current;
+          if (!gesture || gesture.id !== event.pointerId) return;
+          if (!gesture.dragging && Math.abs(event.clientX - gesture.x) < 6) return;
+          if (!gesture.dragging) {
+            gesture.dragging = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
+          setNavDrag(navPositionAt(event.currentTarget, event.clientX));
+        }}
+        onPointerUp={(event) => {
+          const gesture = navGesture.current;
+          navGesture.current = null;
+          if (!gesture?.dragging) return;
+          // al soltar, la bolita se acomoda en la sección más cercana y se abre esa sección
+          gesture.suppressClick = true;
+          navGesture.current = gesture;
+          setTimeout(() => { if (navGesture.current === gesture) navGesture.current = null; }, 0); // por si no llega el clic
+          setNavDrag(null);
+          navigateTo(SECTIONS[Math.round(navPositionAt(event.currentTarget, event.clientX))].id);
+        }}
+        onPointerCancel={() => { navGesture.current = null; setNavDrag(null); }}
+        onClickCapture={(event) => {
+          // el clic que llega al soltar un arrastre no cuenta como picar una sección
+          if (navGesture.current?.suppressClick) {
+            event.preventDefault();
+            event.stopPropagation();
+            navGesture.current = null;
+          }
+        }}
       >
+        <span className="mobile-nav-indicator" aria-hidden="true" />
         {SECTIONS.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" className={`mobile-nav-item${activeSection === id ? ' is-active' : ''}${id === 'profile' ? ' is-profile' : ''}`} onClick={() => navigateTo(id)} aria-current={activeSection === id ? 'page' : undefined}>
             <Icon size={20} strokeWidth={activeSection === id ? 2.2 : 1.7} />
