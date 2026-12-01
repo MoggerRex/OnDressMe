@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
   Heart,
+  Menu,
   Moon,
   Palette,
   Plus,
   RotateCcw,
   Search,
   Shirt,
+  ShoppingBag,
   Sparkles,
   Sun,
   Upload,
+  UserPlus,
   UserRound,
+  UsersRound,
   X,
 } from 'lucide-react';
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
@@ -27,7 +32,38 @@ const SECTIONS = [
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
+const COMMUNITY_SECTIONS = [
+  { id: 'marketplace', label: 'Marketplace', detail: 'Find and sell pre-loved pieces', icon: ShoppingBag },
+  { id: 'lobby', label: 'Lobby', detail: 'Connect and style together', icon: UsersRound },
+];
+
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const CATEGORY_ART = {
+  Tops: { kind: 'knit', color: '#9b9b72' },
+  Bottoms: { kind: 'trousers', color: '#c4b8a5' },
+  Outerwear: { kind: 'blazer', color: '#765746' },
+  Shoes: { kind: 'loafers', color: '#654632' },
+  Accessories: { kind: 'hat', color: '#4d5140' },
+};
+
+const MARKETPLACE_SEED = [
+  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', condition: 'Very good' },
+  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', condition: 'Like new' },
+  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', condition: 'Very good' },
+  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', condition: 'Good' },
+];
+
+const COMMUNITY_MEMBERS = [
+  { id: 'amara-lee', name: 'Amara Lee', initials: 'AL', role: 'Vintage curator', style: 'Vintage · Warm tones', accent: '#9b7464', online: true },
+  { id: 'naomi-brooks', name: 'Naomi Brooks', initials: 'NB', role: 'Creative director', style: 'Minimal · Tailored', accent: '#75806b', online: true },
+  { id: 'luca-moretti', name: 'Luca Moretti', initials: 'LM', role: 'Personal stylist', style: 'Classic · Relaxed', accent: '#6f7d8b', online: false },
+];
+
+const SHARED_OUTFIT_SEED = [
+  { id: 'plan-gallery-opening', title: 'Gallery opening', lookName: 'City neutrals', date: 'Tonight · 7:00 PM', host: 'Amara Lee', members: ['Amara Lee', 'Naomi Brooks'], colors: ['#765746', '#c4b8a5', '#654632'] },
+  { id: 'plan-weekend-market', title: 'Weekend market', lookName: 'The olive edit', date: 'Saturday · 11:30 AM', host: 'Luca Moretti', members: ['Luca Moretti'], colors: ['#9b9b72', '#727b51', '#654632'] },
+];
 
 const SEED_WARDROBE = [
   { id: 'chocolate-blazer', name: 'Chocolate blazer', detail: 'Outerwear · Relaxed fit', category: 'Outerwear', kind: 'blazer', type: 'shirt', color: '#765746', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic', 'Relaxed'] },
@@ -355,7 +391,7 @@ function ProfileAvatar({ photo, name }) {
           <span className="avatar-shirt" />
         </span>
       )}
-      <span className="avatar-status" />
+      
     </div>
   );
 }
@@ -406,9 +442,25 @@ export default function Main() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [closetNotice, setClosetNotice] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
+  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
+  const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
+  const [marketplaceQuery, setMarketplaceQuery] = useState('');
+  const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
+  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: 'Tops', size: '' });
+  const [marketplacePhoto, setMarketplacePhoto] = useState('');
+  const [marketplaceNotice, setMarketplaceNotice] = useState('');
+  const [connectedMemberIds, setConnectedMemberIds] = useState([]);
+  const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
+  const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
+  const [showPlanForm, setShowPlanForm] = useState(false);
+  const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
+  const [lobbyNotice, setLobbyNotice] = useState('');
   const uploadInputRef = useRef(null);
   const colorInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
+  const marketplacePhotoInputRef = useRef(null);
+  const communityMenuRef = useRef(null);
+  const communityMenuTriggerRef = useRef(null);
   const closetGridRef = useRef(null);
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
@@ -419,6 +471,28 @@ export default function Main() {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
     localStorage.setItem('ondressme-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!communityMenuOpen) return undefined;
+
+    function closeMenuOnOutsideClick(event) {
+      if (!communityMenuRef.current?.contains(event.target)) setCommunityMenuOpen(false);
+    }
+
+    function closeMenuOnEscape(event) {
+      if (event.key === 'Escape') {
+        setCommunityMenuOpen(false);
+        communityMenuTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', closeMenuOnOutsideClick);
+    document.addEventListener('keydown', closeMenuOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenuOnOutsideClick);
+      document.removeEventListener('keydown', closeMenuOnEscape);
+    };
+  }, [communityMenuOpen]);
 
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
@@ -488,6 +562,7 @@ export default function Main() {
 
   function navigateTo(section) {
     setActiveSection(section);
+    setCommunityMenuOpen(false);
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -495,7 +570,14 @@ export default function Main() {
 
   function selectGarment(item) {
     if (!item.type) return;
-    setSelectedIds((current) => ({ ...current, [item.type]: item.id }));
+    setSelectedIds((current) => {
+      if (current[item.type] === item.id) {
+        const next = { ...current };
+        delete next[item.type];
+        return next;
+      }
+      return { ...current, [item.type]: item.id };
+    });
     setSavedNotice('');
   }
 
@@ -534,10 +616,10 @@ export default function Main() {
       detail: 'Just now · Personal edit',
       pieces: { ...selectedIds },
       colors: [
-        selectedGarments.shirt?.color || '#765746',
-        selectedGarments.pants?.color || '#c4b8a5',
-        selectedGarments.shoes?.color || '#654632',
-      ],
+        selectedGarments.shirt?.color,
+        selectedGarments.pants?.color,
+        selectedGarments.shoes?.color,
+      ].filter(Boolean),
     };
     setSavedLooks((current) => [look, ...current]);
     setSavedNotice('Look saved to your profile.');
@@ -614,6 +696,109 @@ export default function Main() {
     setWardrobe((current) => [item, ...current]);
     setActiveCategory('All');
     setClosetNotice('Photo added to your closet. Garment-to-3D conversion is not available yet.');
+  }
+
+  function handleMarketplacePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setMarketplaceNotice('Choose an image file for your listing.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setMarketplaceNotice('Choose an image smaller than 15 MB.');
+      return;
+    }
+
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setMarketplacePhoto(image);
+    setMarketplaceNotice('');
+  }
+
+  function createMarketplaceListing(event) {
+    event.preventDefault();
+    const name = marketplaceDraft.name.trim();
+    const price = Number(marketplaceDraft.price);
+    if (!name || !Number.isFinite(price) || price <= 0) {
+      setMarketplaceNotice('Add an item name and a valid price.');
+      return;
+    }
+
+    const artwork = CATEGORY_ART[marketplaceDraft.category] || CATEGORY_ART.Tops;
+    const listing = {
+      id: `market-${Date.now()}`,
+      ...artwork,
+      name,
+      category: marketplaceDraft.category,
+      price,
+      size: marketplaceDraft.size.trim() || 'One size',
+      seller: profile.name,
+      condition: 'Just listed',
+      image: marketplacePhoto || undefined,
+    };
+    setMarketplaceListings((current) => [listing, ...current]);
+    setMarketplaceDraft({ name: '', price: '', category: 'Tops', size: '' });
+    setMarketplacePhoto('');
+    setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
+  }
+
+  function toggleMarketplaceSaved(listingId) {
+    setSavedMarketplaceIds((current) => (
+      current.includes(listingId)
+        ? current.filter((id) => id !== listingId)
+        : [...current, listingId]
+    ));
+  }
+
+  function toggleMemberConnection(memberId) {
+    setConnectedMemberIds((current) => (
+      current.includes(memberId)
+        ? current.filter((id) => id !== memberId)
+        : [...current, memberId]
+    ));
+  }
+
+  function createSharedOutfit(event) {
+    event.preventDefault();
+    const title = planDraft.title.trim();
+    const look = savedLooks.find((savedLook) => savedLook.id === planDraft.lookId);
+    if (!title || !planDraft.date || !look) {
+      setLobbyNotice('Add a name, choose a saved look, and set a date.');
+      return;
+    }
+
+    const date = new Date(planDraft.date);
+    const dateLabel = new Intl.DateTimeFormat('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+    setSharedOutfits((current) => [{
+      id: `shared-${Date.now()}`,
+      title,
+      lookName: look.title,
+      date: dateLabel,
+      host: profile.name,
+      members: connectedMemberIds
+        .map((memberId) => COMMUNITY_MEMBERS.find((member) => member.id === memberId)?.name)
+        .filter(Boolean),
+      colors: look.colors,
+    }, ...current]);
+    setPlanDraft({ title: '', lookId: savedLooks[0]?.id || '', date: '' });
+    setLobbyNotice('Shared outfit plan created in this preview.');
+    setShowPlanForm(false);
+  }
+
+  function toggleOutfitJoin(outfitId) {
+    setJoinedOutfitIds((current) => (
+      current.includes(outfitId)
+        ? current.filter((id) => id !== outfitId)
+        : [...current, outfitId]
+    ));
   }
 
   async function handleColorAnalysisUpload(event) {
@@ -722,25 +907,28 @@ export default function Main() {
         <div className="studio-stage" data-lighting={lightingMode}>
           <div className="stage-topline">
             <button type="button" className="stage-help" aria-label="About the fitting room">
-              <span>How it works</span>
-              <span className="help-dot">?</span>
+              <span>Drag to rotate</span>
+
             </button>
+            <button className="button button-dark studio-save-button" type="button" onClick={saveCurrentLook}>
+              {savedNotice ? <Check size={14} /> : <Heart size={14} />}
+              {savedNotice ? 'Saved' : 'Save look'}
+            </button>
+            {savedNotice && <span className="sr-only" role="status">{savedNotice}</span>}
           </div>
           <div className="stage-canvas">
             <MannequinScene
               key={mannequinResetKey}
-              shirtColor={top?.color || '#765746'}
-              pantsColor={bottoms?.color || '#c4b8a5'}
-              shoesColor={shoes?.color || '#654632'}
+              shirtColor={top?.color}
+              pantsColor={bottoms?.color}
+              shoesColor={shoes?.color}
               accessoryColor={selectedGarments.accessory?.color}
               hatColor={selectedGarments.hat?.color}
               bodyMetrics={measurements}
               lightingMode={lightingMode}
             />
           </div>
-          <div className="stage-caption">
-            <span>Drag to rotate</span>
-          </div>
+
           <div className="stage-actions">
             <button className="stage-action-button" type="button" onClick={() => closetGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
               <Shirt size={13} /> Outfits
@@ -813,12 +1001,6 @@ export default function Main() {
             ))}
             {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
           </div>
-          <div className="studio-save-row">
-            <span>{savedNotice || 'Mix pieces from your closet to create a look.'}</span>
-            <button className="button button-dark button-small" type="button" onClick={saveCurrentLook}>
-              <Heart size={15} /> Save look
-            </button>
-          </div>
         </div>
       </section>
     );
@@ -826,38 +1008,49 @@ export default function Main() {
 
   function renderCloset() {
     const trailing = (
-      <button
-        className="icon-button search-toggle"
-        type="button"
-        aria-label={searchOpen ? 'Close search' : 'Search closet'}
-        onClick={() => {
-          setSearchOpen((open) => !open);
-          setSearchQuery('');
-        }}
-      >
-        {searchOpen ? <X size={19} /> : <Search size={19} />}
-      </button>
+      <div className="closet-toolbar-actions">
+        <button className="button button-outline button-small" type="button" onClick={() => navigateTo('studio')}>
+          View in 3D <ArrowRight size={14} />
+        </button>
+        <div className="search-control">
+          {searchOpen && (
+            <label className="search-field">
+              <Search size={17} />
+              <input
+                autoFocus
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder="Search closet"
+              />
+            </label>
+          )}
+          <button
+            className="icon-button search-toggle"
+            type="button"
+            aria-label={searchOpen ? 'Close search' : 'Search closet'}
+            onClick={() => {
+              setSearchOpen((open) => !open);
+              setSearchQuery('');
+            }}
+          >
+            {searchOpen ? <X size={19} /> : <Search size={19} />}
+          </button>
+        </div>
+      </div>
     );
 
     return (
-      <section className="page-content closet-page" aria-labelledby="my-closet-heading">
-        {renderPageHeading('My closet', trailing)}
-        {searchOpen && (
-          <label className="search-field">
-            <Search size={17} />
-            <input autoFocus type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search your closet" />
-          </label>
-        )}
-		   <button className="button button-outline" type="button" onClick={() => navigateTo('studio')}>
-            View in 3D <ArrowRight size={15} />
-          </button>
-        <div className="closet-overview">
-          <div>
-            <p className="eyebrow">YOUR COLLECTION</p>
-            <h2>{wardrobe.length} pieces <span>·</span> {savedLooks.length} saved looks</h2>
-          </div>
-          <span className="closet-round-icon"><Shirt size={19} /></span>
-        </div>
+      <>
+      <section className={`page-content closet-page${searchOpen ? ' is-search-open' : ''}`} aria-labelledby="my-closet-heading">
+        {renderPageHeading('My closet', null, trailing)}
+
         {renderFilters()}
         {renderCategoryTabs()}
         <div className="closet-garment-grid">
@@ -872,24 +1065,324 @@ export default function Main() {
           ))}
           {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match your search.</p>}
         </div>
-
-        <div className="closet-actions">
-          <div className="closet-action-copy">
-            <span className="action-icon"><Sparkles size={17} /></span>
-            <span><strong>Photo to 3D</strong><small>Bring a new piece into your closet</small></span>
-          </div>
-          <button className="button button-outline" type="button" onClick={() => uploadInputRef.current?.click()}>
-            <Upload size={15} /> Choose photo
-          </button>
-          <input ref={uploadInputRef} className="sr-only" type="file" accept="image/*" onChange={handlePhotoUpload} />
-        </div>
-        <div className="closet-add-row">
-          <button className="button button-dark" type="button" onClick={() => uploadInputRef.current?.click()}>
-            <Plus size={16} /> Add item
-          </button>
-       
-        </div>
+        <input ref={uploadInputRef} className="sr-only" type="file" accept="image/*" onChange={handlePhotoUpload} />
         {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
+      </section>
+      <div className="closet-add-row">
+        <button className="button button-dark closet-add-button" type="button" aria-label="Add item" onClick={() => uploadInputRef.current?.click()}>
+          <Plus size={20} />
+        </button>
+      </div>
+      {searchOpen && (
+        <button
+          className="search-backdrop"
+          type="button"
+          aria-label="Close search backdrop"
+          onClick={() => {
+            setSearchOpen(false);
+            setSearchQuery('');
+          }}
+        />
+      )}
+      </>
+    );
+  }
+
+  function renderMarketplace() {
+    const query = marketplaceQuery.trim().toLowerCase();
+    const visibleListings = marketplaceListings.filter((listing) => (
+      `${listing.name} ${listing.category} ${listing.seller}`.toLowerCase().includes(query)
+    ));
+
+    return (
+      <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
+        <div className="community-page-heading">
+          <div>
+            <p className="eyebrow">COMMUNITY MARKETPLACE</p>
+            <h1 id="marketplace-heading">Marketplace</h1>
+            <p className="page-description">Find a piece to love, or pass one along to someone new.</p>
+          </div>
+          <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
+        </div>
+
+        <form className="marketplace-sell-card" onSubmit={createMarketplaceListing}>
+          <div className="marketplace-sell-heading">
+            <div>
+              <p className="eyebrow">YOUR NEXT LISTING</p>
+              <h2>Give a good piece a new home</h2>
+            </div>
+            <span className="preview-badge">Local preview</span>
+          </div>
+          <div className="marketplace-sell-fields">
+            <label className="form-field">
+              Item name
+              <input
+                type="text"
+                required
+                maxLength={70}
+                value={marketplaceDraft.name}
+                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, name: event.target.value }))}
+                placeholder="e.g. Linen blazer"
+              />
+            </label>
+            <label className="form-field">
+              Price (USD)
+              <input
+                type="number"
+                required
+                min="1"
+                step="1"
+                value={marketplaceDraft.price}
+                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, price: event.target.value }))}
+                placeholder="45"
+              />
+            </label>
+            <label className="form-field">
+              Category
+              <select
+                value={marketplaceDraft.category}
+                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, category: event.target.value }))}
+              >
+                {MARKETPLACE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+              </select>
+            </label>
+            <label className="form-field">
+              Size
+              <input
+                type="text"
+                maxLength={12}
+                value={marketplaceDraft.size}
+                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, size: event.target.value }))}
+                placeholder="Optional"
+              />
+            </label>
+          </div>
+          <div className="marketplace-sell-actions">
+            <input
+              ref={marketplacePhotoInputRef}
+              className="sr-only"
+              type="file"
+              accept="image/*"
+              aria-label="Choose a listing photo"
+              onChange={handleMarketplacePhotoUpload}
+            />
+            <button className="button button-outline marketplace-photo-button" type="button" onClick={() => marketplacePhotoInputRef.current?.click()}>
+              <Upload size={15} /> {marketplacePhoto ? 'Photo selected' : 'Add a photo'}
+            </button>
+            {marketplacePhoto && <img className="marketplace-photo-preview" src={marketplacePhoto} alt="Listing preview" />}
+            <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
+          </div>
+          {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
+        </form>
+
+        <div className="marketplace-listings-heading">
+          <div>
+            <p className="eyebrow">COMMUNITY PICKS</p>
+            <h2>Pieces looking for a new home</h2>
+          </div>
+          <label className="marketplace-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search marketplace listings"
+              placeholder="Search pieces"
+              value={marketplaceQuery}
+              onChange={(event) => setMarketplaceQuery(event.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="marketplace-grid">
+          {visibleListings.map((listing) => {
+            const isSaved = savedMarketplaceIds.includes(listing.id);
+            return (
+              <article className="marketplace-card" key={listing.id}>
+                <div className="marketplace-item-art">
+                  {listing.image
+                    ? <img src={listing.image} alt={listing.name} />
+                    : <GarmentArt item={listing} />}
+                  <span className="marketplace-condition">{listing.condition}</span>
+                  <button
+                    className={`marketplace-save-button${isSaved ? ' is-saved' : ''}`}
+                    type="button"
+                    aria-label={`${isSaved ? 'Remove' : 'Save'} ${listing.name}`}
+                    aria-pressed={isSaved}
+                    onClick={() => toggleMarketplaceSaved(listing.id)}
+                  >
+                    <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
+                  </button>
+                </div>
+                <div className="marketplace-card-copy">
+                  <div className="marketplace-card-title">
+                    <h3>{listing.name}</h3>
+                    <strong>${Number(listing.price).toFixed(0)}</strong>
+                  </div>
+                  <p>{listing.category} <span>·</span> Size {listing.size}</p>
+                  <div className="marketplace-seller">
+                    <span>Listed by {listing.seller}</span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {visibleListings.length === 0 && <p className="empty-state">No listings match your search.</p>}
+        </div>
+        <p className="community-demo-note">Preview only: listings and photos stay in this browser session.</p>
+      </section>
+    );
+  }
+
+  function renderLobby() {
+    return (
+      <section className="page-content lobby-page" aria-labelledby="lobby-heading">
+        <div className="community-page-heading">
+          <div>
+            <p className="eyebrow">COMMUNITY LOBBY</p>
+            <h1 id="lobby-heading">Lobby</h1>
+          </div>
+          <span className="community-stat"><UsersRound size={17} /> {connectedMemberIds.length} connections</span>
+        </div>
+
+        <div className="lobby-intro">
+          <div>
+            <p className="eyebrow">STYLE IS BETTER TOGETHER</p>
+            <h2>Find your people. Plan your next look.</h2>
+            <p>Connect with the community and organize outfits for whatever is next.</p>
+          </div>
+          <span className="lobby-intro-icon"><UsersRound size={27} /></span>
+        </div>
+
+        <div className="lobby-layout">
+          <section className="lobby-panel" aria-labelledby="community-members-heading">
+            <div className="lobby-panel-heading">
+              <div>
+                <p className="eyebrow">MEET THE COMMUNITY</p>
+                <h2 id="community-members-heading">People to connect with</h2>
+              </div>
+              <span>{COMMUNITY_MEMBERS.length} members</span>
+            </div>
+            <div className="community-member-list">
+              {COMMUNITY_MEMBERS.map((member) => {
+                const isConnected = connectedMemberIds.includes(member.id);
+                return (
+                  <article className="community-member-card" key={member.id}>
+                    <div className="community-member-avatar" style={{ '--member-accent': member.accent }} aria-hidden="true">
+                      {member.initials}
+                      {member.online && <span />}
+                    </div>
+                    <div className="community-member-copy">
+                      <strong>{member.name}</strong>
+                      <span>{member.role}</span>
+                      <small>{member.style}</small>
+                    </div>
+                    <button
+                      className={`button community-connect-button${isConnected ? ' is-connected' : ''}`}
+                      type="button"
+                      aria-pressed={isConnected}
+                      onClick={() => toggleMemberConnection(member.id)}
+                    >
+                      {isConnected ? <Check size={14} /> : <UserPlus size={14} />}
+                      {isConnected ? 'Connected' : 'Connect'}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
+            <div className="lobby-panel-heading">
+              <div>
+                <p className="eyebrow">MAKE A PLAN</p>
+                <h2 id="shared-outfits-heading">Shared outfits</h2>
+              </div>
+              <button
+                className="button button-outline button-small shared-plan-toggle-button"
+                type="button"
+                aria-expanded={showPlanForm}
+                onClick={() => {
+                  setShowPlanForm((open) => !open);
+                  setLobbyNotice('');
+                }}
+              >
+                <span className={`shared-plan-toggle-icon${showPlanForm ? ' is-open' : ''}`} aria-hidden="true">
+                  <Plus className="shared-plan-toggle-plus" size={14} />
+                  <X className="shared-plan-toggle-x" size={14} />
+                </span>
+                <span className="shared-plan-toggle-label">
+                  {showPlanForm ? 'Cancel' : 'Plan an outfit'}
+                </span>
+              </button>
+            </div>
+            {showPlanForm && (
+              <form className="shared-plan-form" onSubmit={createSharedOutfit}>
+                <label className="form-field">
+                  Plan name
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={planDraft.title}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, title: event.target.value }))}
+                    placeholder="e.g. Dinner downtown"
+                  />
+                </label>
+                <label className="form-field">
+                  Start with a saved look
+                  <select
+                    required
+                    value={planDraft.lookId}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, lookId: event.target.value }))}
+                  >
+                    {savedLooks.map((look) => <option key={look.id} value={look.id}>{look.title}</option>)}
+                  </select>
+                </label>
+                <label className="form-field">
+                  Date and time
+                  <input
+                    type="datetime-local"
+                    required
+                    value={planDraft.date}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, date: event.target.value }))}
+                  />
+                </label>
+                <button className="button button-dark button-small" type="submit"><CalendarDays size={14} /> Create shared plan</button>
+              </form>
+            )}
+            {lobbyNotice && <p className="inline-notice" role="status">{lobbyNotice}</p>}
+            <div className="shared-plan-list">
+              {sharedOutfits.map((outfit) => {
+                const hasJoined = joinedOutfitIds.includes(outfit.id);
+                return (
+                  <article className="shared-plan-card" key={outfit.id}>
+                    <div className="shared-plan-art" aria-hidden="true">
+                      {outfit.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+                    </div>
+                    <div className="shared-plan-copy">
+                      <div className="shared-plan-title">
+                        <div>
+                          <h3>{outfit.title}</h3>
+                          <span>{outfit.lookName}</span>
+                        </div>
+                        <button
+                          className={`shared-plan-join${hasJoined ? ' is-joined' : ''}`}
+                          type="button"
+                          aria-pressed={hasJoined}
+                          onClick={() => toggleOutfitJoin(outfit.id)}
+                        >
+                          {hasJoined ? 'Joined' : 'Join'}
+                        </button>
+                      </div>
+                      <p><CalendarDays size={13} /> {outfit.date}</p>
+                      <small>Hosted by {outfit.host} · {outfit.members.length + 1} people</small>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+        <p className="community-demo-note">Preview only: connections and shared plans stay in this browser session.</p>
       </section>
     );
   }
@@ -897,7 +1390,7 @@ export default function Main() {
   function renderColors() {
     return (
       <section className="page-content colors-page" aria-labelledby="your-colors-heading">
-        {renderPageHeading('Your colors', 'A palette that brings your natural coloring to life.')}
+        {renderPageHeading('Your colors')}
         <div className="season-card">
           <div className="season-card-copy">
             <span className="season-kicker"><Sparkles size={14} /> YOUR COLOR SEASON</span>
@@ -948,7 +1441,6 @@ export default function Main() {
               <p className="eyebrow">LESS HARMONIOUS</p>
               <h2>Shades to wear mindfully</h2>
             </div>
-            <span className="avoid-mark">○</span>
           </div>
           <div className="avoid-swatches">
             {activeAvoidColors.map((color) => (
@@ -998,10 +1490,20 @@ export default function Main() {
     return (
       <section className="page-content profile-page" aria-labelledby="your-profile-heading">
         <div className="profile-hero-card">
+          <button
+            className="profile-theme-button"
+            type="button"
+            onClick={() => setIsDarkMode((current) => !current)}
+            aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={isDarkMode}
+            title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
           <div className="profile-identity">
             <ProfileAvatar photo={profilePhoto} name={profile.name} />
             <div className="profile-identity-copy">
-              <span className="profile-membership">YOUR PERSONAL STYLE PROFILE</span>
+             
               <h2>{profile.name}</h2>
               <p>Finding your fit, one look at a time.</p>
             </div>
@@ -1016,9 +1518,6 @@ export default function Main() {
                 <p className="eyebrow">MADE FOR YOUR SHAPE</p>
                 <h2>Your fit profile</h2>
               </div>
-              <button className="panel-icon-button" type="button" aria-label="Edit measurements" onClick={openProfileEditor}>
-                <ChevronRight size={18} />
-              </button>
             </div>
             <div className="measurement-list">
               <div><span>Height</span><strong>{measurements.height} <small>cm</small></strong></div>
@@ -1026,29 +1525,10 @@ export default function Main() {
               <div><span>Waist</span><strong>{measurements.waist} <small>cm</small></strong></div>
               <div><span>Hips</span><strong>{measurements.hips} <small>cm</small></strong></div>
             </div>
-            <div className="fit-note"><span className="fit-note-icon"><Check size={14} /></span><span>Your {profile.fit.toLowerCase()} fit is saved for outfit suggestions.</span></div>
-            <button className="text-link" type="button" onClick={openProfileEditor}>Recalculate measurements <ArrowRight size={15} /></button>
+            <button className="text-link" type="button" onClick={openProfileEditor}>Edit measurements <ArrowRight size={15} /></button>
           </article>
 
-          <article className="profile-panel dna-panel">
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">YOUR STYLE DNA</p>
-                <h2>The details that feel like you</h2>
-              </div>
-              <button className="panel-icon-button" type="button" aria-label="Edit style preferences" onClick={openProfileEditor}>
-                <ChevronRight size={18} />
-              </button>
-            </div>
-            <div className="style-tags">
-              <span>{profile.style}</span>
-              <span>{profile.fit} fit</span>
-              <span>Warm neutrals</span>
-              <span>Timeless layers</span>
-            </div>
-            <p className="dna-description">A considered wardrobe built around texture, natural tones and pieces that last.</p>
-            <button className="text-link" type="button" onClick={openProfileEditor}>Refine your style <ArrowRight size={15} /></button>
-          </article>
+          
         </div>
 
         <div className="saved-looks-section">
@@ -1087,16 +1567,38 @@ export default function Main() {
             </button>
           ))}
         </nav>
-        <button
-          className="theme-toggle"
-          type="button"
-          onClick={() => setIsDarkMode((current) => !current)}
-          aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-          aria-pressed={isDarkMode}
-          title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-        >
-          {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
+        <div className="community-menu-wrap" ref={communityMenuRef}>
+          <button
+            ref={communityMenuTriggerRef}
+            className={`icon-button community-menu-trigger${['marketplace', 'lobby'].includes(activeSection) ? ' is-active' : ''}`}
+            type="button"
+            aria-label={communityMenuOpen ? 'Close community menu' : 'Open community menu'}
+            aria-haspopup="menu"
+            aria-expanded={communityMenuOpen}
+            onClick={() => setCommunityMenuOpen((open) => !open)}
+          >
+            {communityMenuOpen ? <X size={19} /> : <Menu size={20} />}
+          </button>
+          {communityMenuOpen && (
+            <div className="community-menu" role="menu" aria-label="Community menu">
+              <p className="community-menu-label">COMMUNITY</p>
+              {COMMUNITY_SECTIONS.map(({ id, label, detail, icon: Icon }) => (
+                <button
+                  key={id}
+                  className="community-menu-item"
+                  type="button"
+                  role="menuitem"
+                  aria-current={activeSection === id ? 'page' : undefined}
+                  onClick={() => navigateTo(id)}
+                >
+                  <span className="community-menu-icon"><Icon size={17} /></span>
+                  <span className="community-menu-copy"><strong>{label}</strong><small>{detail}</small></span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
           <ProfileAvatar photo={profilePhoto} name={profile.name} />
         </button>
@@ -1105,6 +1607,8 @@ export default function Main() {
       <main className="app-main">
         {activeSection === 'studio' && renderStudio()}
         {activeSection === 'closet' && renderCloset()}
+        {activeSection === 'marketplace' && renderMarketplace()}
+        {activeSection === 'lobby' && renderLobby()}
         {activeSection === 'colors' && renderColors()}
         {activeSection === 'profile' && renderProfile()}
       </main>

@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
 
 function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColor, bodyMetrics }) {
+  const skinColor = '#d39a76';
   const bmi = bodyMetrics.weight / ((bodyMetrics.height / 100) ** 2);
   const heightScale = bodyMetrics.height / 173;
   const widthScale = Math.min(1.25, Math.max(0.78,
@@ -31,15 +32,15 @@ function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColo
       </mesh>
       <mesh castShadow position={[0, 1.47, 0]} scale={[1, 1, 0.78]}>
         <capsuleGeometry args={[0.34, 0.56, 8, 20]} />
-        <meshStandardMaterial color={shirtColor} roughness={0.82} />
+        <meshStandardMaterial color={shirtColor || skinColor} roughness={0.82} />
       </mesh>
       <mesh castShadow position={[-0.42, 1.43, 0]} rotation={[0, 0, -0.12]}>
         <capsuleGeometry args={[0.105, 0.66, 8, 16]} />
-        <meshStandardMaterial color={shirtColor} roughness={0.82} />
+        <meshStandardMaterial color={shirtColor || skinColor} roughness={0.82} />
       </mesh>
       <mesh castShadow position={[0.42, 1.43, 0]} rotation={[0, 0, 0.12]}>
         <capsuleGeometry args={[0.105, 0.66, 8, 16]} />
-        <meshStandardMaterial color={shirtColor} roughness={0.82} />
+        <meshStandardMaterial color={shirtColor || skinColor} roughness={0.82} />
       </mesh>
       <mesh castShadow position={[-0.43, 0.99, 0.005]}>
         <sphereGeometry args={[0.105, 20, 16]} />
@@ -51,18 +52,20 @@ function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColo
       </mesh>
       <mesh castShadow position={[0, 0.86, 0]}>
         <cylinderGeometry args={[0.29, 0.25, 0.34, 24]} />
-        <meshStandardMaterial color={pantsColor} roughness={0.86} />
+        <meshStandardMaterial color={pantsColor || skinColor} roughness={0.86} />
       </mesh>
       {[-0.15, 0.15].map((x) => (
         <group key={x}>
           <mesh castShadow position={[x, 0.43, 0]}>
             <cylinderGeometry args={[0.145, 0.12, 0.72, 20]} />
-            <meshStandardMaterial color={pantsColor} roughness={0.86} />
+            <meshStandardMaterial color={pantsColor || skinColor} roughness={0.86} />
           </mesh>
-          <mesh castShadow position={[x, 0.075, 0.07]}>
-            <boxGeometry args={[0.27, 0.14, 0.43]} />
-            <meshStandardMaterial color={shoesColor} roughness={0.7} />
-          </mesh>
+          {shoesColor && (
+            <mesh castShadow position={[x, 0.075, 0.07]}>
+              <boxGeometry args={[0.27, 0.14, 0.43]} />
+              <meshStandardMaterial color={shoesColor} roughness={0.7} />
+            </mesh>
+          )}
         </group>
       ))}
       {accessoryColor && (

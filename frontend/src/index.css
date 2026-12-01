@@ -11,11 +11,11 @@
   --surface: #fffefa;
   --line: #e8e6df;
   --line-strong: #d8d6cc;
-  --ink: #33342e;
+  --ink: #333333;
   --muted: #89887f;
-  --olive: #737b56;
-  --olive-dark: #4c5539;
-  --olive-pale: #eff0e8;
+  --olive: #666666;
+  --olive-dark: #303030;
+  --olive-pale: #eeeeee;
   --font-body: "DM Sans", "Avenir Next", Avenir, sans-serif;
   --font-display: "Cantata One", "Iowan Old Style", Georgia, serif;
   --font-heading-label: "Carrois Gothic", "Avenir Next", Avenir, sans-serif;
@@ -27,15 +27,15 @@
   color-scheme: dark;
   color: var(--ink);
   background: var(--canvas);
-  --canvas: #171a17;
-  --surface: #232822;
-  --line: #393f37;
-  --line-strong: #51584c;
-  --ink: #f0ede4;
-  --muted: #b1b2a7;
-  --olive: #a4ad7e;
-  --olive-dark: #66734f;
-  --olive-pale: #30382b;
+  --canvas: #171717;
+  --surface: #232323;
+  --line: #393939;
+  --line-strong: #515151;
+  --ink: #f0f0f0;
+  --muted: #b1b1b1;
+  --olive: #b0b0b0;
+  --olive-dark: #454545;
+  --olive-pale: #343434;
 }
 
 * {
@@ -77,11 +77,11 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #7e8760;
+  outline: 2px solid #777777;
   outline-offset: 3px;
 }
 
 ::selection {
-  background: #dce0cf;
-  color: #31372a;
+  background: #dedede;
+  color: #303030;
 }
