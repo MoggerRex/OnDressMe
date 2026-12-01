@@ -3146,6 +3146,18 @@
     background: rgba(23, 23, 23, 0.96);
     box-shadow: 0 -7px 24px rgb(36 35 29 / 4%);
     backdrop-filter: blur(16px);
+    transform: translate3d(0, var(--mobile-nav-offset, 0px), 0);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity .16s ease, visibility 0s linear 0s;
+    will-change: transform;
+  }
+
+  .mobile-nav.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .16s ease, visibility 0s linear .16s;
   }
 
   .mobile-nav-item {
@@ -3194,6 +3206,140 @@
     min-height: 42px;
     padding: 0 13px;
   }
+
+  .page-description,
+  .community-page-heading .page-description,
+  .lobby-intro p:last-child,
+  .recommendation-copy p,
+  .profile-identity-copy p,
+  .dna-description {
+    font-size: 12px;
+  }
+
+  .community-stat,
+  .community-menu-label,
+  .community-menu-copy small,
+  .marketplace-card-copy > p,
+  .marketplace-seller,
+  .community-demo-note,
+  .lobby-panel-heading > span,
+  .community-member-copy > span,
+  .community-member-copy small,
+  .preview-badge,
+  .form-section-label span,
+  .eyebrow,
+  .closet-toolbar-actions > .button,
+  .stage-help,
+  .garment-card-detail,
+  .palette-note,
+  .avoid-swatch,
+  .recommendation-copy .text-link,
+  .measurement-list > div,
+  .style-tags span,
+  .saved-look-detail,
+  .color-profile-link small {
+    font-size: 11px;
+  }
+
+  .stage-live,
+  .studio-save-button,
+  .stage-caption,
+  .stage-actions > .stage-action-button,
+  .stage-actions > .lighting-control > .stage-action-button,
+  .stage-actions button,
+  .filter-select-trigger,
+  .category-tab,
+  .garment-tag,
+  .season-tags span,
+  .palette-swatch,
+  .profile-identity-copy .profile-membership,
+  .form-field,
+  .marketplace-condition,
+  .community-connect-button,
+  .mobile-nav-item {
+    font-size: 10px;
+  }
+
+  .community-menu-copy strong,
+  .community-member-copy strong,
+  .profile-hero-card .button,
+  .form-field {
+    font-size: 11px;
+  }
+
+  .marketplace-card-title h3 {
+    font-size: 14px;
+  }
+
+  .marketplace-card-title strong,
+  .measurement-list strong,
+  .dna-description,
+  .color-profile-link strong {
+    font-size: 13px;
+  }
+
+  .recommendation-copy .eyebrow {
+    font-size: 10px;
+  }
+
+  .profile-identity-copy p,
+  .community-menu-copy small {
+    font-size: 11px;
+  }
+
+  .color-profile-link strong {
+    font-size: 15px;
+  }
+
+  .marketplace-search input,
+  .search-field input,
+  .form-field input,
+  .form-field select {
+    font-size: 14px;
+  }
+
+  .closet-toolbar-actions > .button,
+  .studio-save-button,
+  .stage-actions > .stage-action-button,
+  .stage-actions > .lighting-control > .stage-action-button,
+  .stage-actions button,
+  .filter-select-trigger,
+  .category-tab,
+  .profile-hero-card .button,
+  .dialog-actions .button {
+    min-height: 40px;
+  }
+
+  .filter-select {
+    height: 38px;
+  }
+
+  .mobile-nav {
+    min-height: 68px;
+  }
+
+  .mobile-nav-item {
+    gap: 5px;
+  }
+
+  .mobile-nav-item svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .garment-card-detail {
+    line-height: 1.35;
+  }
+
+  .garment-tag {
+    padding: 5px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav {
+    transition: none;
+  }
 }
 
 @media (max-width: 370px) {
@@ -3210,7 +3356,7 @@
   .stage-actions > .stage-action-button,
   .stage-actions > .lighting-control > .stage-action-button {
     padding: 0 7px;
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .stage-actions button svg {
@@ -3222,8 +3368,13 @@
     padding-right: 12px;
   }
 
+  .category-tab {
+    min-height: 40px;
+    font-size: 10px;
+  }
+
   .garment-card-name {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 

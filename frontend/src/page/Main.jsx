@@ -416,6 +416,7 @@ function SavedLookCard({ look, onClick }) {
 
 export default function Main() {
   const [activeSection, setActiveSection] = useState('studio');
+  const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ondressme-theme') === 'dark');
   const [wardrobe, setWardrobe] = useState(SEED_WARDROBE);
   const [selectedIds, setSelectedIds] = useState(SAVED_LOOKS[0].pieces);
@@ -462,6 +463,9 @@ export default function Main() {
   const communityMenuRef = useRef(null);
   const communityMenuTriggerRef = useRef(null);
   const closetGridRef = useRef(null);
+  const previousScrollYRef = useRef(0);
+  const mobileNavRef = useRef(null);
+  const mobileNavOffsetRef = useRef(0);
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
   const lightingTriggerRef = useRef(null);
@@ -471,6 +475,35 @@ export default function Main() {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
     localStorage.setItem('ondressme-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
+
+  useEffect(() => {
+    previousScrollYRef.current = window.scrollY;
+
+    function updateMobileNavVisibility() {
+      const currentScrollY = window.scrollY;
+      const mobileNav = mobileNavRef.current;
+      if (!mobileNav) return;
+
+      const maxOffset = mobileNav.offsetHeight;
+      const scrollDelta = currentScrollY - previousScrollYRef.current;
+      const nextOffset = window.innerWidth > 640 || currentScrollY <= 16
+        ? 0
+        : Math.max(0, Math.min(maxOffset, mobileNavOffsetRef.current + scrollDelta));
+
+      mobileNavOffsetRef.current = nextOffset;
+      mobileNav.style.setProperty('--mobile-nav-offset', `${nextOffset}px`);
+      setIsMobileNavVisible(nextOffset < maxOffset);
+      previousScrollYRef.current = currentScrollY;
+    }
+
+    window.addEventListener('scroll', updateMobileNavVisibility, { passive: true });
+    window.addEventListener('resize', updateMobileNavVisibility);
+    updateMobileNavVisibility();
+    return () => {
+      window.removeEventListener('scroll', updateMobileNavVisibility);
+      window.removeEventListener('resize', updateMobileNavVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (!communityMenuOpen) return undefined;
@@ -1435,22 +1468,7 @@ export default function Main() {
           </div>
         </div>
 
-        <div className="avoid-section">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">LESS HARMONIOUS</p>
-              <h2>Shades to wear mindfully</h2>
-            </div>
-          </div>
-          <div className="avoid-swatches">
-            {activeAvoidColors.map((color) => (
-              <div className="avoid-swatch" key={color.name}>
-                <span style={{ backgroundColor: color.hex }} />
-                <small>{color.name}</small>
-              </div>
-            ))}
-          </div>
-        </div>
+        
 
         <div className="color-recommendation">
           <div className="recommendation-art">
@@ -1613,7 +1631,12 @@ export default function Main() {
         {activeSection === 'profile' && renderProfile()}
       </main>
 
-      <nav className="mobile-nav" aria-label="Main navigation">
+      <nav
+        ref={mobileNavRef}
+        className={`mobile-nav${isMobileNavVisible ? '' : ' is-hidden'}`}
+        aria-label="Main navigation"
+        aria-hidden={!isMobileNavVisible}
+      >
         {SECTIONS.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" className={`mobile-nav-item${activeSection === id ? ' is-active' : ''}${id === 'profile' ? ' is-profile' : ''}`} onClick={() => navigateTo(id)} aria-current={activeSection === id ? 'page' : undefined}>
             <Icon size={20} strokeWidth={activeSection === id ? 2.2 : 1.7} />
