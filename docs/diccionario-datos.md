@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 1 (2026-12-02). Todavía **no hay DDL**: este documento se revisa y acuerda antes de crear tablas.
+> **Versión:** borrador 2 (2026-12-02). Todavía **no hay DDL**: este documento se revisa y acuerda antes de crear tablas.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.0 + Alembic · **Frontend revisado:** `origin/frontend` `98c0da0`.
 >
 > **Marcas:** ✅ acordado · 🔶 propuesta, falta confirmar · ❓ pregunta abierta (sección 10).
@@ -46,7 +46,7 @@ cuenta ─┬─ 1:1 usuario ─┬─ 1:1 avatar
 | correo | VARCHAR(254) | sí | Único, en minúsculas |
 | contrasena_hash | VARCHAR(255) | sí | Hash Argon2id; nunca la contraseña |
 | correo_verificado_en | DATETIME(6) | no | NULL = sin verificar |
-| telefono | VARCHAR(16) | no | Formato `+525512345678`. ❓ P1 |
+| telefono | VARCHAR(16) | no | Opcional ✅. Formato `+525512345678`. Solo se exige para publicar mostrando el teléfono |
 | tema | VARCHAR(10) | sí | `claro` \| `oscuro` |
 
 ### `usuario` [uuid] — datos de la persona ✅
@@ -56,7 +56,6 @@ cuenta ─┬─ 1:1 usuario ─┬─ 1:1 avatar
 | nombre_usuario | VARCHAR(30) | sí | Único |
 | nombre | VARCHAR(80) | sí | |
 | fecha_nacimiento | DATE | sí | El backend exige 18 años (un `CHECK` de MySQL no puede usar la fecha actual) |
-| genero | VARCHAR(20) | sí | `hombre` \| `mujer` \| `otro` \| `prefiere_no_decir`. No afecta al avatar. ❓ P2 |
 | altura_cm | DECIMAL(4,1) | sí | Única fuente de la altura (perfil, avatar y lobby) |
 | ruta_foto | VARCHAR(255) | no | Foto de perfil |
 | ruta_banner | VARCHAR(255) | no | 🔶 El frontend ya lo muestra en cuentas personales. ❓ P3 |
@@ -111,7 +110,7 @@ Resumen del texto vigente de la [LFPDPPP](https://www.diputados.gob.mx/LeyesBibl
 | 2-VI | Son sensibles los datos de la esfera más íntima o de riesgo grave. La lista no es limitativa y **no menciona los biométricos** | Por prudencia, tratamos rostro, cuerpo y avatar como sensibles |
 | 7 | El consentimiento se puede revocar en cualquier momento | `consentimiento.revocado_en` |
 | 8 | Los datos sensibles requieren consentimiento **expreso y por escrito** (firma o mecanismo de autenticación) | Casilla separada y sin premarcar antes de cada tipo de foto, con sesión iniciada |
-| 10 y 12 | Solo datos necesarios; suprimirlos cuando dejen de serlo | Borrar fotos tras procesarlas; justificar `genero` (P2) |
+| 10 y 12 | Solo datos necesarios; suprimirlos cuando dejen de serlo | Borrar fotos tras procesarlas; no se recoge el género |
 | 14 a 16 | Aviso de privacidad con identidad y domicilio del responsable, datos, finalidades y derechos ARCO | Enlace en el registro; hay que redactarlo |
 | 19 | Avisar de inmediato a los titulares de vulneraciones significativas | Definir un procedimiento |
 
@@ -137,7 +136,7 @@ Resumen del texto vigente de la [LFPDPPP](https://www.diputados.gob.mx/LeyesBibl
 | factor_piernas | DECIMAL(3,2) | sí | 0.80–1.50 |
 | busto_cm | DECIMAL(4,2) | sí | 0–11 **cm**, neutro 0. Ya no es un factor |
 
-Son los controles que existen hoy en `body_shape.py`. Masculinización y feminización aún no existen en el código. ❓ P4
+Son los controles que existen hoy en `body_shape.py`. Por ahora se quedan así ✅. Si SAM 3D Body no reconoce el pecho de la persona, se corrige a mano con `busto_cm`, sin guardar sexo ni género. No se guardan peso, hombros, grasa ni músculo.
 La foto de cuerpo se borra tras procesarla. ✅
 
 ### `estacion_color` (catálogo) ✅
@@ -195,7 +194,8 @@ La foto de rostro se borra tras el análisis. ✅
 | color_secundario_hex | CHAR(7) | no | NULL si es de un solo color |
 | es_favorita | BOOLEAN | sí | Por defecto, falso |
 | estado_modelo | VARCHAR(12) | sí | `procesando` \| `listo` \| `fallido` \| `sin_soporte` |
-| ruta_miniatura | VARCHAR(255) | no | 🔶 Imagen para la cuadrícula del clóset. ❓ P6 |
+| ruta_recorte_frente | VARCHAR(255) | no | Recorte privado sin fondo; también es la miniatura del clóset |
+| ruta_recorte_espalda | VARCHAR(255) | no | Recorte privado sin fondo |
 | ruta_malla | VARCHAR(255) | no | Malla fuente, independiente del cuerpo |
 | ruta_modelo | VARCHAR(255) | no | GLB ajustado y texturizado para el avatar actual |
 | huella_cuerpo | CHAR(64) | no | Cuerpo para el que se ajustó. Si difiere de `avatar.huella_cuerpo`, hay que reajustarla |
@@ -203,7 +203,7 @@ La foto de rostro se borra tras el análisis. ✅
 
 - Principal y secundario son dos datos distintos con cantidad fija, así que dos columnas no rompen la primera forma normal.
 - El tono de color (cálido, frío, neutro) del filtro se calcula a partir del hex y no se guarda. 🔶
-- Las fotos de frente y espalda son obligatorias al crear la prenda y no se conservan. **Esto choca con el pipeline actual.** ❓ P6
+- Las fotos de frente y espalda son obligatorias al crear la prenda. Las originales se borran y se conservan los **recortes sin fondo** ✅, para volver a texturizar si cambia el cuerpo. El pipeline aún no los guarda, y falta probar que acepte recortes como entrada `[POR VERIFICAR]`.
 
 ### `prenda_temporada` y `prenda_estilo` ✅
 Puentes N:M: (`prenda_id`, `temporada_id`) y (`prenda_id`, `estilo_id`). Opcionales para el usuario.
@@ -216,8 +216,9 @@ Puentes N:M: (`prenda_id`, `temporada_id`) y (`prenda_id`, `estilo_id`). Opciona
 | usuario_id | FK `usuario` | sí | |
 | nombre | VARCHAR(80) | sí | |
 | ocasion_id | FK `ocasion` | no | |
+| ruta_imagen | VARCHAR(255) | no | Captura del maniquí vestido ✅ |
 
-El frontend ya captura una imagen del maniquí al guardar; por ahora no se guarda. ❓ P7
+La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, así que es privada y se borra con la cuenta. Si se elimina una prenda del outfit, la captura queda desactualizada: el backend la borra y el frontend genera otra. 🔶
 
 ### `outfit_prenda` ✅
 | Columna | Tipo | Oblig. | Descripción |
@@ -296,32 +297,29 @@ No se guardan mensajes. ✅ Quién está en línea es efímero y va en Redis, ig
 
 | Pantalla | Hoy | Acordado / en la BD |
 |---|---|---|
-| Registro | Nombre, correo, teléfono obligatorio, contraseña, tipo de cuenta | Faltan `nombre_usuario`, nacimiento, género, altura y aviso/consentimiento |
+| Registro | Nombre, correo, teléfono obligatorio, contraseña, tipo de cuenta | Faltan `nombre_usuario`, nacimiento, altura y aviso/consentimiento; el teléfono pasa a opcional |
 | Registro | Sin verificación de correo ni recuperación de contraseña | `token_cuenta` |
 | Editar perfil | "Preferred fit" y "Style" | Se quitan; no se guardan |
 | Perfil de tienda | Nombre, correo, teléfono, banner | Faltan foto y descripción |
 | Agregar prenda | 1 foto, categoría, ajuste | 2 fotos, `tipo_prenda`, talla opcional |
 | Ajuste de prenda | Relaxed / Classic / Tailored | ajustado / regular / holgado (lo que entiende el pipeline) |
 | Detalle de prenda | — | Falta editar marca, colores, temporadas, estilos y favorita |
-| Outfits | Una pieza por ranura (`pieces: {shirt, pants…}`) | Varias piezas por tipo, más ocasión |
+| Outfits | Una pieza por ranura (`pieces: {shirt, pants…}`); la captura no se sube | Varias piezas por tipo, ocasión e imagen guardada |
 | Publicar | Formulario libre; condición fija "Just listed" | Persona: desde su clóset. Falta condición y elegir contacto |
 | Contacto | Solo WhatsApp | Teléfono, correo o ambos |
 | Favoritos | Solo publicaciones | También prendas y tiendas |
 | Lobby | "Connect" inmediato | Solicitar, aceptar o rechazar |
 | Lobby | "role" y "style" de cada miembro | No se guardan 🔶 (P9) |
-| Medidas | Nueve medidas en memoria; el editor solo muestra altura | Altura y los seis controles del avatar (P4) |
+| Medidas | Nueve medidas en memoria; el editor solo muestra altura | Altura y los seis controles del avatar |
 
 ## 10. Preguntas abiertas
 
+Resueltas el 2026-12-02: P1 (teléfono opcional), P2 (sin género), P4 (controles actuales), P6 (se guardan recortes), P7 (se guarda la imagen del outfit).
+
 | # | Pregunta | Propuesta |
 |---|---|---|
-| P1 | ¿El teléfono es obligatorio al registrarse? El frontend lo exige; tu lista no lo incluye | Opcional; exigirlo solo para publicar con teléfono |
-| P2 | ¿Para qué se usa `genero`? La ley pide recoger solo datos necesarios | Quitarlo, o declarar su finalidad en el aviso |
 | P3 | ¿Las cuentas personales tienen banner? | Sí, ya está en la interfaz |
-| P4 | ¿Cómo se representan masculinización/feminización? ¿Se guardan peso, hombros, grasa y músculo? | Añadir columnas cuando existan en el código; no guardar medidas que el avatar no usa |
 | P5 | ¿Paleta por estación, o calculada por persona? | Por estación ahora; la otra exige ampliar el analizador |
-| P6 | Reajustar una prenda a un cuerpo nuevo requiere volver a texturizarla, y `texture_garment` pide las fotos. ¿Las conservamos? | Guardar recortes privados de frente y espalda, sin fondo; el frontal sirve de miniatura |
-| P7 | ¿Guardamos la captura del outfit? | Sí: el frontend ya la genera y evita cargar 3D en las listas |
 | P8 | ¿Se puede bloquear a otro usuario? | Sí, tabla `bloqueo` antes de abrir el lobby |
 | P9 | ¿Se conserva el "role" del lobby? | No |
 | P10 | ¿Los amigos ven tu avatar 3D en el lobby? | Solo con consentimiento aparte, apagado por defecto |
