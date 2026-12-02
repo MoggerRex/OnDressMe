@@ -156,7 +156,7 @@ Continúa `NoMas_3D_Object` y conserva sus endpoints. Detalle en `backend-sam3d/
 | Archivos por prenda | Malla fuente + GLB ajustado + copia `_foto` texturizada (atlas limitado a 1024 px) |
 
 **Consecuencias para el resto del sistema:**
-- Las fotos se reciben, se usan y no se guardan. Pero si cambia el cuerpo hay que coser y **texturizar de nuevo**, y `texture_garment` vuelve a pedirlas. Es la pregunta P6 del diccionario.
+- Las fotos se reciben, se usan y no se guardan. Pero si cambia el cuerpo hay que coser y **texturizar de nuevo**, y `texture_garment` vuelve a pedirlas. Decisión: guardar recortes privados sin fondo; falta implementarlo en el pipeline.
 - Sigue siendo síncrono, sin límite de tiempo en Blender y con los avatares en memoria.
 - **Peso:** `[POR VERIFICAR]` con prendas reales. Los GLB de muestra que hay en `backend` son de la versión anterior y llegan a 6.5 MB.
 
@@ -431,7 +431,7 @@ El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos
 | 4 | Tienda y marketplace | Tablas separadas; la tienda es una cuenta aparte |
 | 5 | Borrado | Lógico (`eliminado_en`). El outfit oculta la prenda y desaparece si se queda sin ninguna |
 | 6 | IDs | `BIGINT` interno + `uuid BINARY(16)` público |
-| 7 | Fotos | Cuerpo y rostro se borran tras procesarlas. Fotos de prendas: pendiente (P6) |
+| 7 | Fotos | Cuerpo y rostro se borran tras procesarlas. De las prendas solo se conservan recortes privados sin fondo. Se guarda la imagen del outfit |
 | 8 | Herramientas | SQLAlchemy 2.0 + Alembic |
 
 **Alojamiento.** MySQL guarda solo datos y rutas. Con 30 usuarios ocupará previsiblemente decenas de MB; lo que pesa son los archivos 3D, que van aparte.
