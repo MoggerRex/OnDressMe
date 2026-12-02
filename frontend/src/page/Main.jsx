@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CalendarDays,
   Check,
@@ -7,6 +8,7 @@ import {
   ChevronRight,
   Download,
   Heart,
+  MessageCircle,
   Menu,
   Moon,
   Palette,
@@ -27,22 +29,24 @@ import {
   X,
 } from 'lucide-react';
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
+import AuthScreen from '../features/auth/AuthScreen.jsx';
+import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
 import { analyzeColorimetry } from '../services/api.js';
 
 const SECTIONS = [
   { id: 'studio', label: 'Studio', icon: Sparkles },
   { id: 'closet', label: 'My closet', icon: Shirt },
-  { id: 'colors', label: 'Your colors', icon: Palette },
+  { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
 const COMMUNITY_SECTIONS = [
-  { id: 'marketplace', label: 'Marketplace', detail: 'Find and sell pre-loved pieces', icon: ShoppingBag },
   { id: 'lobby', label: 'Lobby', detail: 'Connect and style together', icon: UsersRound },
 ];
 
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const CATEGORY_ART = {
   Tops: { kind: 'knit', color: '#9b9b72' },
   Bottoms: { kind: 'trousers', color: '#c4b8a5' },
@@ -52,10 +56,10 @@ const CATEGORY_ART = {
 };
 
 const MARKETPLACE_SEED = [
-  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', condition: 'Very good' },
-  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', condition: 'Like new' },
-  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', condition: 'Very good' },
-  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', condition: 'Good' },
+  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', sellerPhone: '+12025550101', description: 'A classic wool blazer in very good condition, with a structured shape and timeless details.', condition: 'Very good' },
+  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', sellerPhone: '+12025550102', description: 'Lightweight linen trousers with a relaxed wide-leg cut, perfect for warmer days.', condition: 'Like new' },
+  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', sellerPhone: '+12025550103', description: 'A soft merino layer in a versatile blue tone. Gently worn and ready for a new wardrobe.', condition: 'Very good' },
+  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
 ];
 
 const COMMUNITY_MEMBERS = [
@@ -194,6 +198,12 @@ function getDisplaySeason(season) {
   return SEASON_LABELS[season] || season || 'Deep Autumn';
 }
 
+function getWhatsAppLink(phone, itemName) {
+  const phoneDigits = phone.replace(/\D/g, '');
+  const message = `Hi, I'm interested in ${itemName}. Is it still available?`;
+  return `https://wa.me/${phoneDigits}?text=${encodeURIComponent(message)}`;
+}
+
 function GarmentArt({ item }) {
   if (item.image) {
     return <img className="garment-photo" src={item.image} alt="" />;
@@ -283,12 +293,12 @@ function GarmentCard({ item, selected, onClick, closetMode = false }) {
 }
 
 // Posición (0 = primera sección, puede ser fraccionaria) de la bolita del navbar bajo el dedo, en el centro de la bolita.
-function navPositionAt(nav, clientX) {
+function navPositionAt(nav, clientX, sectionCount = SECTIONS.length) {
   const box = nav.getBoundingClientRect();
   const style = getComputedStyle(nav);
   const pad = parseFloat(style.paddingLeft) || 0;
   const gap = parseFloat(style.columnGap) || 0;
-  const count = SECTIONS.length;
+  const count = sectionCount;
   const itemWidth = (box.width - pad * 2 - gap * (count - 1)) / count;
   const position = (clientX - box.left - pad - itemWidth / 2) / (itemWidth + gap);
   return Math.min(count - 1, Math.max(0, position));
@@ -452,7 +462,10 @@ function SavedLookCard({ look, onClick, editing = false, draftName, onDraftName,
 }
 
 export default function Main() {
-  const [activeSection, setActiveSection] = useState('studio');
+  const [authUser, setAuthUser] = useState(getCurrentSession);
+  const [activeSection, setActiveSection] = useState(() => (
+    authUser?.role === 'store' ? 'marketplace' : 'studio'
+  ));
   const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ondressme-theme') === 'dark');
   const [wardrobe, setWardrobe] = useState(SEED_WARDROBE);
@@ -468,10 +481,17 @@ export default function Main() {
   const [lightingPickerOpen, setLightingPickerOpen] = useState(false);
   const [mannequinResetKey, setMannequinResetKey] = useState(0);
   const [selectedPaletteColor, setSelectedPaletteColor] = useState('Moss');
-  const [profile, setProfile] = useState({ name: 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
+  const [profile, setProfile] = useState({ name: authUser?.name || 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
   const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
   const [profilePhoto, setProfilePhoto] = useState(null);
+  const [profileBanner, setProfileBanner] = useState(null);
+  const [profileBannerError, setProfileBannerError] = useState('');
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [storeProfileEditorOpen, setStoreProfileEditorOpen] = useState(false);
+  const [storeProfileDraft, setStoreProfileDraft] = useState(null);
+  const [storeProfileError, setStoreProfileError] = useState('');
+  const [colorimetryOpen, setColorimetryOpen] = useState(false);
+  const [profileScreenDirection, setProfileScreenDirection] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
   const [profileError, setProfileError] = useState('');
   const [analysisResult, setAnalysisResult] = useState(null);
@@ -479,12 +499,17 @@ export default function Main() {
   const [analysisError, setAnalysisError] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [closetNotice, setClosetNotice] = useState('');
+  const [closetAddOpen, setClosetAddOpen] = useState(false);
+  const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
+  const [closetAddError, setClosetAddError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
-  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: 'Tops', size: '' });
+  const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
+  const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
+  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', description: '' });
   const [marketplacePhoto, setMarketplacePhoto] = useState('');
   const [marketplaceNotice, setMarketplaceNotice] = useState('');
   const [connectedMemberIds, setConnectedMemberIds] = useState([]);
@@ -496,6 +521,7 @@ export default function Main() {
   const uploadInputRef = useRef(null);
   const colorInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
+  const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
   const communityMenuRef = useRef(null);
   const communityMenuTriggerRef = useRef(null);
@@ -522,6 +548,12 @@ export default function Main() {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
     localStorage.setItem('ondressme-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
+
+  useEffect(() => {
+    if (colorimetryOpen && activeSection === 'profile') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeSection, colorimetryOpen]);
 
   useEffect(() => {
     previousScrollYRef.current = window.scrollY;
@@ -639,14 +671,63 @@ export default function Main() {
     : analysisResult?.contrast === 'Suave / Bajo'
       ? 'Soft contrast'
       : analysisResult?.contrast || 'Deep contrast';
+  const visibleSections = authUser?.role === 'store'
+    ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
+    : SECTIONS;
 
   function navigateTo(section) {
     setActiveSection(section);
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
     setCommunityMenuOpen(false);
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleAuthentication(account) {
+    setAuthUser(account);
+    setProfile((current) => ({ ...current, name: account.name }));
+    setProfileBanner(null);
+    setProfileBannerError('');
+    setActiveSection(account.role === 'store' ? 'marketplace' : 'studio');
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
+  }
+
+  function handleSignOut() {
+    signOutDemoAccount();
+    setAuthUser(null);
+    setProfileBanner(null);
+    setProfileBannerError('');
+    setActiveSection('studio');
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
+    setCommunityMenuOpen(false);
+  }
+
+  function openStoreProfileEditor() {
+    setStoreProfileDraft({ name: authUser.name, email: authUser.email, phone: authUser.phone || '' });
+    setStoreProfileError('');
+    setStoreProfileEditorOpen(true);
+  }
+
+  function saveStoreProfile(event) {
+    event.preventDefault();
+    try {
+      const account = updateAccountProfile(storeProfileDraft);
+      setAuthUser(account);
+      setProfile((current) => ({ ...current, name: account.name }));
+      setMarketplaceListings((current) => current.map((listing) => (
+        listing.sellerId === account.id
+          ? { ...listing, seller: account.name, sellerPhone: account.phone }
+          : listing
+      )));
+      setStoreProfileEditorOpen(false);
+    } catch (error) {
+      setStoreProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
+    }
   }
 
   function selectGarment(item) {
@@ -742,13 +823,11 @@ export default function Main() {
   function openProfileEditor() {
     setProfileDraft({
       name: profile.name,
+      phone: authUser.phone || '',
       fit: profile.fit,
       style: profile.style,
       height: measurements.height,
       weight: measurements.weight,
-      chest: measurements.chest,
-      waist: measurements.waist,
-      hips: measurements.hips,
     });
     setProfileError('');
     setProfileEditorOpen(true);
@@ -761,9 +840,6 @@ export default function Main() {
       ...measurements,
       height: Number(profileDraft.height),
       weight: Number(profileDraft.weight),
-      chest: Number(profileDraft.chest),
-      waist: Number(profileDraft.waist),
-      hips: Number(profileDraft.hips),
     };
     if (!name) {
       setProfileError('Please enter your name.');
@@ -773,9 +849,24 @@ export default function Main() {
       setProfileError('Enter a valid value for each measurement.');
       return;
     }
-    setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
-    setMeasurements(nextMeasurements);
-    setProfileEditorOpen(false);
+    try {
+      const account = updateAccountProfile({
+        name,
+        email: authUser.email,
+        phone: profileDraft.phone,
+      });
+      setAuthUser(account);
+      setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
+      setMeasurements(nextMeasurements);
+      setMarketplaceListings((current) => current.map((listing) => (
+        listing.sellerId === account.id
+          ? { ...listing, seller: account.name, sellerPhone: account.phone }
+          : listing
+      )));
+      setProfileEditorOpen(false);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
+    }
   }
 
   function handlePhotoUpload(event) {
@@ -783,23 +874,52 @@ export default function Main() {
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setClosetNotice('Choose an image file to add an item.');
+      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetAddError('Choose an image file to add an item.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      setClosetNotice('Choose an image smaller than 15 MB.');
+      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetAddError('Choose an image smaller than 15 MB.');
       return;
     }
+    setClosetDraft((current) => ({ ...current, file }));
+    setClosetAddError('');
+  }
+
+  function addClosetItem(event) {
+    event.preventDefault();
+    const { file, category, fit } = closetDraft;
+    if (!file) {
+      setClosetAddError('Choose a photo for this item.');
+      return;
+    }
+    if (!CATEGORIES.includes(category) || category === 'All') {
+      setClosetAddError('Choose a category.');
+      return;
+    }
+    if (!fit) {
+      setClosetAddError('Choose the fit.');
+      return;
+    }
+
     resetWardrobeFilters();
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
+    const itemType = {
+      Tops: 'shirt',
+      Bottoms: 'pants',
+      Outerwear: 'shirt',
+      Shoes: 'shoes',
+      Accessories: 'accessory',
+    }[category];
     const item = {
       id: `upload-${Date.now()}`,
       name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
-      detail: 'Tops · New to your closet',
-      category: 'Tops',
+      detail: `${category} · ${fit} fit`,
+      category,
       kind: 'photo',
-      type: 'shirt',
+      type: itemType,
       color: '#8e8d77',
       colorTone: 'Neutral',
       seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
@@ -810,6 +930,15 @@ export default function Main() {
     setWardrobe((current) => [item, ...current]);
     setActiveCategory('All');
     setClosetNotice('Photo added to your closet. Garment-to-3D conversion is not available yet.');
+    setClosetDraft({ file: null, category: '', fit: '' });
+    setClosetAddError('');
+    setClosetAddOpen(false);
+  }
+
+  function closeClosetAdd() {
+    setClosetAddOpen(false);
+    setClosetDraft({ file: null, category: '', fit: '' });
+    setClosetAddError('');
   }
 
   function handleMarketplacePhotoUpload(event) {
@@ -835,25 +964,54 @@ export default function Main() {
     event.preventDefault();
     const name = marketplaceDraft.name.trim();
     const price = Number(marketplaceDraft.price);
-    if (!name || !Number.isFinite(price) || price <= 0) {
-      setMarketplaceNotice('Add an item name and a valid price.');
+    const size = marketplaceDraft.size.trim();
+    if (!name) {
+      setMarketplaceNotice('Add an item name.');
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      setMarketplaceNotice('Add a valid price.');
+      return;
+    }
+    if (!MARKETPLACE_CATEGORIES.includes(marketplaceDraft.category)) {
+      setMarketplaceNotice('Choose a category.');
+      return;
+    }
+    if (!size) {
+      setMarketplaceNotice('Add a size.');
+      return;
+    }
+    if (!authUser.phone) {
+      setMarketplaceNotice('Add a valid phone number to your profile before publishing.');
+      return;
+    }
+    const description = marketplaceDraft.description.trim();
+    if (!description) {
+      setMarketplaceNotice('Add a description for your listing.');
+      return;
+    }
+    if (!marketplacePhoto) {
+      setMarketplaceNotice('Add a photo for your listing.');
       return;
     }
 
-    const artwork = CATEGORY_ART[marketplaceDraft.category] || CATEGORY_ART.Tops;
+    const artwork = CATEGORY_ART[marketplaceDraft.category];
     const listing = {
       id: `market-${Date.now()}`,
       ...artwork,
       name,
       category: marketplaceDraft.category,
       price,
-      size: marketplaceDraft.size.trim() || 'One size',
-      seller: profile.name,
+      size,
+      sellerId: authUser.id,
+      seller: authUser.name,
+      sellerPhone: authUser.phone,
+      description,
       condition: 'Just listed',
-      image: marketplacePhoto || undefined,
+      image: marketplacePhoto,
     };
     setMarketplaceListings((current) => [listing, ...current]);
-    setMarketplaceDraft({ name: '', price: '', category: 'Tops', size: '' });
+    setMarketplaceDraft({ name: '', price: '', category: '', size: '', description: '' });
     setMarketplacePhoto('');
     setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
   }
@@ -952,6 +1110,25 @@ export default function Main() {
     setProfilePhoto(image);
   }
 
+  function handleProfileBannerUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setProfileBannerError('Choose an image file for your profile banner.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setProfileBannerError('Choose a banner image smaller than 15 MB.');
+      return;
+    }
+
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setProfileBanner(image);
+    setProfileBannerError('');
+  }
+
   function tryRecommendedLook() {
     resetWardrobeFilters();
     setSelectedIds((current) => ({
@@ -1023,7 +1200,7 @@ export default function Main() {
             aria-selected={activeCategory === category}
             onClick={() => setActiveCategory(category)}
           >
-            {category}
+            <span>{category}</span>
           </button>
         ))}
       </div>
@@ -1197,14 +1374,82 @@ export default function Main() {
           ))}
           {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match your search.</p>}
         </div>
-        <input ref={uploadInputRef} className="sr-only" type="file" accept="image/*" onChange={handlePhotoUpload} />
         {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
       </section>
       <div className="closet-add-row">
-        <button className="button button-dark closet-add-button" type="button" aria-label="Add item" onClick={() => uploadInputRef.current?.click()}>
+        <button
+          className="button button-dark closet-add-button"
+          type="button"
+          aria-label="Add item"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setClosetDraft({ file: null, category: '', fit: '' });
+            setClosetAddError('');
+            setClosetAddOpen(true);
+          }}
+        >
           <Plus size={20} />
         </button>
       </div>
+      {closetAddOpen && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeClosetAdd();
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
+            <div className="dialog-heading">
+              <h2 id="add-closet-item-title">Add a piece to your closet</h2>
+              <button className="icon-button" type="button" onClick={closeClosetAdd} aria-label="Close add item form">
+                <X size={19} />
+              </button>
+            </div>
+            <form onSubmit={addClosetItem}>
+              <div className="dialog-photo-row">
+                <input
+                  ref={uploadInputRef}
+                  className="sr-only"
+                  type="file"
+                  accept="image/*"
+                  aria-label="Choose an item photo"
+                  onChange={handlePhotoUpload}
+                />
+                <button className="button button-outline" type="button" onClick={() => uploadInputRef.current?.click()}>
+                  <Upload size={15} /> {closetDraft.file ? 'Photo selected' : 'Choose a photo'}
+                </button>
+                {closetDraft.file && <span>{closetDraft.file.name}</span>}
+              </div>
+              <label className="form-field">Category
+                <select
+                  required
+                  value={closetDraft.category}
+                  onChange={(event) => setClosetDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  <option value="">Choose a category</option>
+                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">Fit
+                <select
+                  required
+                  value={closetDraft.fit}
+                  onChange={(event) => setClosetDraft((current) => ({ ...current, fit: event.target.value }))}
+                >
+                  <option value="">Choose a fit</option>
+                  <option>Relaxed</option>
+                  <option>Classic</option>
+                  <option>Tailored</option>
+                </select>
+              </label>
+              {closetAddError && <p className="inline-notice error-notice" role="alert">{closetAddError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={closeClosetAdd}>Cancel</button>
+                <button className="button dialog-button" type="submit">Add to closet <Plus size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       </>
     );
   }
@@ -1216,91 +1461,18 @@ export default function Main() {
     ));
 
     return (
+      <>
       <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
         <div className="community-page-heading">
           <div>
             <p className="eyebrow">COMMUNITY MARKETPLACE</p>
             <h1 id="marketplace-heading">Marketplace</h1>
-            <p className="page-description">Find a piece to love, or pass one along to someone new.</p>
           </div>
           <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
         </div>
 
-        <form className="marketplace-sell-card" onSubmit={createMarketplaceListing}>
-          <div className="marketplace-sell-heading">
-            <div>
-              <p className="eyebrow">YOUR NEXT LISTING</p>
-              <h2>Give a good piece a new home</h2>
-            </div>
-            <span className="preview-badge">Local preview</span>
-          </div>
-          <div className="marketplace-sell-fields">
-            <label className="form-field">
-              Item name
-              <input
-                type="text"
-                required
-                maxLength={70}
-                value={marketplaceDraft.name}
-                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, name: event.target.value }))}
-                placeholder="e.g. Linen blazer"
-              />
-            </label>
-            <label className="form-field">
-              Price (USD)
-              <input
-                type="number"
-                required
-                min="1"
-                step="1"
-                value={marketplaceDraft.price}
-                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, price: event.target.value }))}
-                placeholder="45"
-              />
-            </label>
-            <label className="form-field">
-              Category
-              <select
-                value={marketplaceDraft.category}
-                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, category: event.target.value }))}
-              >
-                {MARKETPLACE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
-              </select>
-            </label>
-            <label className="form-field">
-              Size
-              <input
-                type="text"
-                maxLength={12}
-                value={marketplaceDraft.size}
-                onChange={(event) => setMarketplaceDraft((current) => ({ ...current, size: event.target.value }))}
-                placeholder="Optional"
-              />
-            </label>
-          </div>
-          <div className="marketplace-sell-actions">
-            <input
-              ref={marketplacePhotoInputRef}
-              className="sr-only"
-              type="file"
-              accept="image/*"
-              aria-label="Choose a listing photo"
-              onChange={handleMarketplacePhotoUpload}
-            />
-            <button className="button button-outline marketplace-photo-button" type="button" onClick={() => marketplacePhotoInputRef.current?.click()}>
-              <Upload size={15} /> {marketplacePhoto ? 'Photo selected' : 'Add a photo'}
-            </button>
-            {marketplacePhoto && <img className="marketplace-photo-preview" src={marketplacePhoto} alt="Listing preview" />}
-            <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
-          </div>
-          {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
-        </form>
-
         <div className="marketplace-listings-heading">
-          <div>
-            <p className="eyebrow">COMMUNITY PICKS</p>
-            <h2>Pieces looking for a new home</h2>
-          </div>
+         
           <label className="marketplace-search">
             <Search size={16} aria-hidden="true" />
             <input
@@ -1318,31 +1490,38 @@ export default function Main() {
             const isSaved = savedMarketplaceIds.includes(listing.id);
             return (
               <article className="marketplace-card" key={listing.id}>
-                <div className="marketplace-item-art">
-                  {listing.image
-                    ? <img src={listing.image} alt={listing.name} />
-                    : <GarmentArt item={listing} />}
-                  <span className="marketplace-condition">{listing.condition}</span>
-                  <button
-                    className={`marketplace-save-button${isSaved ? ' is-saved' : ''}`}
-                    type="button"
-                    aria-label={`${isSaved ? 'Remove' : 'Save'} ${listing.name}`}
-                    aria-pressed={isSaved}
-                    onClick={() => toggleMarketplaceSaved(listing.id)}
-                  >
-                    <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-                <div className="marketplace-card-copy">
-                  <div className="marketplace-card-title">
-                    <h3>{listing.name}</h3>
-                    <strong>${Number(listing.price).toFixed(0)}</strong>
+                <button
+                  className="marketplace-card-open"
+                  type="button"
+                  aria-label={`View details for ${listing.name}`}
+                  onClick={() => setSelectedMarketplaceListing(listing)}
+                >
+                  <div className="marketplace-item-art">
+                    {listing.image
+                      ? <img src={listing.image} alt="" />
+                      : <GarmentArt item={listing} />}
+                    <span className="marketplace-condition">{listing.condition}</span>
                   </div>
-                  <p>{listing.category} <span>·</span> Size {listing.size}</p>
-                  <div className="marketplace-seller">
-                    <span>Listed by {listing.seller}</span>
+                  <div className="marketplace-card-copy">
+                    <div className="marketplace-card-title">
+                      <h3>{listing.name}</h3>
+                      <strong>${Number(listing.price).toFixed(0)}</strong>
+                    </div>
+                    <p>Category: {listing.category} <span>·</span> Size: {listing.size}</p>
+                    <div className="marketplace-seller">
+                      <span>Listed by {listing.seller}</span>
+                    </div>
                   </div>
-                </div>
+                </button>
+                <button
+                  className={`marketplace-save-button${isSaved ? ' is-saved' : ''}`}
+                  type="button"
+                  aria-label={`${isSaved ? 'Remove' : 'Save'} ${listing.name}`}
+                  aria-pressed={isSaved}
+                  onClick={() => toggleMarketplaceSaved(listing.id)}
+                >
+                  <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
+                </button>
               </article>
             );
           })}
@@ -1350,6 +1529,120 @@ export default function Main() {
         </div>
         <p className="community-demo-note">Preview only: listings and photos stay in this browser session.</p>
       </section>
+      {marketplaceSellFormOpen && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMarketplaceSellFormOpen(false);
+        }}>
+          <form
+            id="marketplace-sell-form"
+            className="marketplace-sell-card marketplace-sell-dialog profile-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="marketplace-sell-title"
+            onSubmit={createMarketplaceListing}
+          >
+            <div className="marketplace-sell-heading dialog-heading">
+              <div>
+                <p className="eyebrow">{authUser.role === 'store' ? 'YOUR NEXT STORE LISTING' : 'YOUR NEXT LISTING'}</p>
+                <h2 id="marketplace-sell-title">{authUser.role === 'store' ? 'Add a piece from your collection' : 'Give a good piece a new home'}</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)} aria-label="Close listing dialog">
+                <X size={19} />
+              </button>
+            </div>
+            <div className="marketplace-sell-fields">
+              <label className="form-field">
+                Item name
+                <input
+                  type="text"
+                  required
+                  maxLength={70}
+                  value={marketplaceDraft.name}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, name: event.target.value }))}
+                  placeholder="e.g. Linen blazer"
+                />
+              </label>
+              <label className="form-field">
+                Price (USD)
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="1"
+                  value={marketplaceDraft.price}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, price: event.target.value }))}
+                  placeholder="45"
+                />
+              </label>
+              <label className="form-field">
+                Category
+                <select
+                  required
+                  value={marketplaceDraft.category}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  <option value="">Choose a category</option>
+                  {MARKETPLACE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+              <label className="form-field">
+                Size
+                <select
+                  required
+                  value={marketplaceDraft.size}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, size: event.target.value }))}
+                >
+                  <option value="">Choose a size</option>
+                  {MARKETPLACE_SIZES.map((size) => <option key={size}>{size}</option>)}
+                </select>
+              </label>
+              <label className="form-field marketplace-description-field">
+                Description
+                <textarea
+                  required
+                  maxLength={1000}
+                  value={marketplaceDraft.description}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, description: event.target.value }))}
+                  placeholder="Share details about the piece, its condition, and what makes it special."
+                />
+              </label>
+            </div>
+            <div className="marketplace-sell-actions">
+              <input
+                ref={marketplacePhotoInputRef}
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                aria-label="Choose a listing photo"
+                onChange={handleMarketplacePhotoUpload}
+              />
+              <button className="button button-outline marketplace-photo-button" type="button" onClick={() => marketplacePhotoInputRef.current?.click()}>
+                <Upload size={15} /> {marketplacePhoto ? 'Photo selected' : 'Add a photo (required)'}
+              </button>
+              {marketplacePhoto && <img className="marketplace-photo-preview" src={marketplacePhoto} alt="Listing preview" />}
+            </div>
+            <div className="dialog-actions">
+              <button className="button dialog-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)}>Cancel</button>
+              <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
+            </div>
+            {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
+          </form>
+        </div>
+      )}
+      <div className="closet-add-row">
+        <button
+          className="button button-dark closet-add-button"
+          type="button"
+          aria-label={marketplaceSellFormOpen ? 'Close listing form' : 'Publish a listing'}
+          aria-expanded={marketplaceSellFormOpen}
+          aria-haspopup="dialog"
+          aria-controls={marketplaceSellFormOpen ? 'marketplace-sell-form' : undefined}
+          onClick={() => setMarketplaceSellFormOpen((open) => !open)}
+        >
+          {marketplaceSellFormOpen ? <X size={20} /> : <Plus size={20} />}
+        </button>
+      </div>
+      </>
     );
   }
 
@@ -1508,9 +1801,28 @@ export default function Main() {
     );
   }
 
-  function renderColors() {
+  function renderColorimetry() {
     return (
-      <section className="page-content colors-page" aria-labelledby="your-colors-heading">
+      <section
+        className={`page-content colors-page${profileScreenDirection === 'forward' ? ' profile-slide-forward' : ''}`}
+        aria-labelledby="colorimetry-heading"
+      >
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">YOUR PROFILE</p>
+            <h1 id="colorimetry-heading">Colorimetry</h1>
+          </div>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              setProfileScreenDirection('backward');
+              setColorimetryOpen(false);
+            }}
+          >
+            <ArrowLeft size={15} /> Back to profile
+          </button>
+        </div>
         <div className="season-card">
           <div className="season-card-copy">
             <h2>{seasonName}</h2>
@@ -1587,10 +1899,85 @@ export default function Main() {
     );
   }
 
+  function renderProfileBanner() {
+    return (
+      <>
+        <div className={`profile-banner${profileBanner ? ' has-image' : ''}`}>
+          {profileBanner && <img className="profile-banner-image" src={profileBanner} alt="" />}
+          <p className="profile-banner-empty">Add a cover image to personalize your profile.</p>
+          <div className="profile-banner-actions">
+            <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
+              <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
+            </button>
+            {profileBanner && (
+              <button
+                className="button button-light profile-banner-remove"
+                type="button"
+                aria-label="Remove banner"
+                title="Remove banner"
+                onClick={() => {
+                  setProfileBanner(null);
+                  setProfileBannerError('');
+                }}
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
+          <input
+            ref={profileBannerInputRef}
+            className="sr-only"
+            type="file"
+            accept="image/*"
+            aria-label="Upload profile banner"
+            onChange={handleProfileBannerUpload}
+          />
+        </div>
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+      </>
+    );
+  }
+
+  function renderStoreProfile() {
+    return (
+      <section className="page-content profile-page" aria-labelledby="store-profile-heading">
+        {renderProfileBanner()}
+        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
+          <div className="profile-identity">
+            <ProfileAvatar photo={null} name={authUser.name} />
+            <div className="profile-identity-copy">
+              <span className="profile-membership">STORE ACCOUNT</span>
+              <h2 id="store-profile-heading">{authUser.name}</h2>
+              <p>{authUser.email}</p>
+              <p>{authUser.phone || 'Add a phone number to enable WhatsApp contact.'}</p>
+            </div>
+          </div>
+          <div className="profile-hero-actions">
+            <button className="button button-light" type="button" onClick={openStoreProfileEditor}>Edit profile <ChevronRight size={15} /></button>
+            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
+          </div>
+        </div>
+        <div className="profile-content-grid">
+          <article className="profile-panel">
+            <div className="panel-heading"><h2>Store profile</h2></div>
+            <p>Your store account can publish and manage clothing listings in Marketplace.</p>
+            <button className="text-link" type="button" onClick={() => navigateTo('marketplace')}>
+              Go to Marketplace <ArrowRight size={15} />
+            </button>
+          </article>
+        </div>
+      </section>
+    );
+  }
+
   function renderProfile() {
     return (
-      <section className="page-content profile-page" aria-labelledby="your-profile-heading">
-        <div className="profile-hero-card">
+      <section
+        className={`page-content profile-page${profileScreenDirection === 'backward' ? ' profile-slide-backward' : ''}`}
+        aria-labelledby="your-profile-heading"
+      >
+        {renderProfileBanner()}
+        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
           <button
             className="profile-theme-button"
             type="button"
@@ -1609,7 +1996,10 @@ export default function Main() {
               <p>Finding your fit, one look at a time.</p>
             </div>
           </div>
-          <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
+          <div className="profile-hero-actions">
+            <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
+            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
+          </div>
         </div>
 
         <div className="profile-content-grid">
@@ -1621,9 +2011,7 @@ export default function Main() {
             </div>
             <div className="measurement-list">
               <div><span>Height</span><strong>{measurements.height} <small>cm</small></strong></div>
-              <div><span>Chest</span><strong>{measurements.chest} <small>cm</small></strong></div>
-              <div><span>Waist</span><strong>{measurements.waist} <small>cm</small></strong></div>
-              <div><span>Hips</span><strong>{measurements.hips} <small>cm</small></strong></div>
+             
             </div>
             <button className="text-link" type="button" onClick={openProfileEditor}>Edit measurements <ArrowRight size={15} /></button>
           </article>
@@ -1660,13 +2048,24 @@ export default function Main() {
           </div>
         </div>
 
-        <button className="color-profile-link" type="button" onClick={() => navigateTo('colors')}>
+        <button
+          className="color-profile-link"
+          type="button"
+          onClick={() => {
+            setProfileScreenDirection('forward');
+            setColorimetryOpen(true);
+          }}
+        >
           <span className="color-link-icon"><Palette size={19} /></span>
           <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
           <ChevronRight size={18} />
         </button>
       </section>
     );
+  }
+
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={handleAuthentication} />;
   }
 
   return (
@@ -1682,21 +2081,21 @@ export default function Main() {
       }}
     >
       <header className="site-header">
-        <button className="wordmark" type="button" onClick={() => navigateTo('studio')} aria-label="OnDressMe home">
+        <button className="wordmark" type="button" onClick={() => navigateTo(authUser.role === 'store' ? 'marketplace' : 'studio')} aria-label="OnDressMe home">
           <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />
           <span className="wordmark-name">OnDressMe</span>
         </button>
         <nav className="desktop-nav" aria-label="Main navigation">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
+          {visibleSections.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)}>
               <Icon size={16} /> {label}
             </button>
           ))}
         </nav>
-        <div className="community-menu-wrap" ref={communityMenuRef}>
+        {authUser.role !== 'store' && <div className="community-menu-wrap" ref={communityMenuRef}>
           <button
             ref={communityMenuTriggerRef}
-            className={`icon-button community-menu-trigger${['marketplace', 'lobby'].includes(activeSection) ? ' is-active' : ''}`}
+            className={`icon-button community-menu-trigger${activeSection === 'lobby' ? ' is-active' : ''}`}
             type="button"
             aria-label={communityMenuOpen ? 'Close community menu' : 'Open community menu'}
             aria-haspopup="menu"
@@ -1724,7 +2123,7 @@ export default function Main() {
               ))}
             </div>
           )}
-        </div>
+        </div>}
         <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
           <ProfileAvatar photo={profilePhoto} name={profile.name} />
         </button>
@@ -1735,8 +2134,9 @@ export default function Main() {
         {activeSection === 'closet' && renderCloset()}
         {activeSection === 'marketplace' && renderMarketplace()}
         {activeSection === 'lobby' && renderLobby()}
-        {activeSection === 'colors' && renderColors()}
-        {activeSection === 'profile' && renderProfile()}
+        {activeSection === 'profile' && (authUser.role === 'store'
+          ? renderStoreProfile()
+          : colorimetryOpen ? renderColorimetry() : renderProfile())}
       </main>
 
       <nav
@@ -1744,7 +2144,10 @@ export default function Main() {
         className={`mobile-nav${isMobileNavVisible && !editingLooks ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
         aria-label="Main navigation"
         aria-hidden={!isMobileNavVisible}
-        style={{ '--nav-pos': navDrag ?? Math.max(0, SECTIONS.findIndex(({ id }) => id === activeSection)) }}
+        style={{
+          '--nav-pos': navDrag ?? Math.max(0, visibleSections.findIndex(({ id }) => id === activeSection)),
+          '--nav-count': visibleSections.length,
+        }}
         onPointerDown={(event) => {
           navGesture.current = { id: event.pointerId, x: event.clientX, dragging: false };
         }}
@@ -1756,7 +2159,7 @@ export default function Main() {
             gesture.dragging = true;
             event.currentTarget.setPointerCapture(event.pointerId);
           }
-          setNavDrag(navPositionAt(event.currentTarget, event.clientX));
+          setNavDrag(navPositionAt(event.currentTarget, event.clientX, visibleSections.length));
         }}
         onPointerUp={(event) => {
           const gesture = navGesture.current;
@@ -1767,7 +2170,7 @@ export default function Main() {
           navGesture.current = gesture;
           setTimeout(() => { if (navGesture.current === gesture) navGesture.current = null; }, 0); // por si no llega el clic
           setNavDrag(null);
-          navigateTo(SECTIONS[Math.round(navPositionAt(event.currentTarget, event.clientX))].id);
+          navigateTo(visibleSections[Math.round(navPositionAt(event.currentTarget, event.clientX, visibleSections.length))].id);
         }}
         onPointerCancel={() => { navGesture.current = null; setNavDrag(null); }}
         onClickCapture={(event) => {
@@ -1780,7 +2183,7 @@ export default function Main() {
         }}
       >
         <span className="mobile-nav-indicator" aria-hidden="true" />
-        {SECTIONS.map(({ id, label, icon: Icon }) => (
+        {visibleSections.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" className={`mobile-nav-item${activeSection === id ? ' is-active' : ''}${id === 'profile' ? ' is-profile' : ''}`} onClick={() => navigateTo(id)} aria-current={activeSection === id ? 'page' : undefined}>
             <Icon size={20} strokeWidth={activeSection === id ? 2.2 : 1.7} />
             <span>{label}</span>
@@ -1824,6 +2227,58 @@ export default function Main() {
               <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
                 <Trash2 size={15} /> Sí, borrar
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {selectedMarketplaceListing && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSelectedMarketplaceListing(null);
+        }}>
+          <section className="profile-dialog listing-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-detail-title">
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">MARKETPLACE LISTING</p>
+                <h2 id="listing-detail-title">{selectedMarketplaceListing.name}</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setSelectedMarketplaceListing(null)} aria-label="Close listing details"><X size={19} /></button>
+            </div>
+            <div className="listing-detail-layout">
+              <div className="listing-detail-image">
+                {selectedMarketplaceListing.image
+                  ? <img src={selectedMarketplaceListing.image} alt={selectedMarketplaceListing.name} />
+                  : <GarmentArt item={selectedMarketplaceListing} />}
+              </div>
+              <div className="listing-detail-copy">
+                <strong className="listing-detail-price">${Number(selectedMarketplaceListing.price).toFixed(2)}</strong>
+                <h3>Description</h3>
+                <p className="listing-detail-description">{selectedMarketplaceListing.description || 'No description provided.'}</p>
+                <dl className="listing-detail-facts">
+                  <div><dt>Category</dt><dd>{selectedMarketplaceListing.category}</dd></div>
+                  <div><dt>Size</dt><dd>{selectedMarketplaceListing.size}</dd></div>
+                  <div><dt>Condition</dt><dd>{selectedMarketplaceListing.condition}</dd></div>
+                </dl>
+                <div className="listing-seller-contact">
+                  <p className="eyebrow">SELLER / STORE</p>
+                  <strong>{selectedMarketplaceListing.seller}</strong>
+                  {selectedMarketplaceListing.sellerPhone
+                    ? (
+                      <>
+                        <a
+                          className="button button-dark"
+                          href={getWhatsAppLink(selectedMarketplaceListing.sellerPhone, selectedMarketplaceListing.name)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle size={15} /> Contact on WhatsApp
+                        </a>
+                        <span>{selectedMarketplaceListing.sellerPhone}</span>
+                      </>
+                    )
+                    : <p className="listing-contact-unavailable">WhatsApp contact isn't available for this preview listing.</p>}
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -1912,13 +2367,20 @@ export default function Main() {
               <label className="form-field">Name
                 <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
               </label>
+              <label className="form-field">Phone number for WhatsApp
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  value={profileDraft.phone}
+                  onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
+                  placeholder="+52 55 1234 5678"
+                  required
+                />
+              </label>
               <div className="form-section-label">Fit profile <span>Measurements in cm</span></div>
               <div className="measurement-fields">
                 {[
                   ['height', 'Height'],
-                  ['chest', 'Chest'],
-                  ['waist', 'Waist'],
-                  ['hips', 'Hips'],
                 ].map(([key, label]) => (
                   <label className="form-field" key={key}>{label}
                     <input type="number" min="1" step="1" value={profileDraft[key]} onChange={(event) => setProfileDraft({ ...profileDraft, [key]: event.target.value })} required />
@@ -1938,6 +2400,54 @@ export default function Main() {
               {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
               <div className="dialog-actions">
                 <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {storeProfileEditorOpen && storeProfileDraft && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setStoreProfileEditorOpen(false);
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="store-profile-dialog-title">
+            <div className="dialog-heading">
+              <h2 id="store-profile-dialog-title">Edit store profile</h2>
+              <button className="icon-button" type="button" onClick={() => setStoreProfileEditorOpen(false)} aria-label="Close store profile editor"><X size={19} /></button>
+            </div>
+            <form onSubmit={saveStoreProfile}>
+              <label className="form-field">Store name
+                <input
+                  type="text"
+                  autoComplete="organization"
+                  maxLength={80}
+                  value={storeProfileDraft.name}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, name: event.target.value })}
+                  required
+                />
+              </label>
+              <label className="form-field">Phone number for WhatsApp
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  value={storeProfileDraft.phone}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, phone: event.target.value })}
+                  placeholder="+52 55 1234 5678"
+                  required
+                />
+              </label>
+              <label className="form-field">Email
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={storeProfileDraft.email}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, email: event.target.value })}
+                  required
+                />
+              </label>
+              {storeProfileError && <p className="inline-notice error-notice" role="alert">{storeProfileError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={() => setStoreProfileEditorOpen(false)}>Cancel</button>
                 <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
               </div>
             </form>
