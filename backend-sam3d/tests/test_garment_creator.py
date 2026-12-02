@@ -75,6 +75,8 @@ class LegShapeTests(unittest.TestCase):
             "recto": [0.62] * 8 + [0.63, 0.64, 0.64],
             "abombado": [0.68, 0.76, 0.82, 0.86, 0.87, 0.85, 0.81, 0.76, 0.71, 0.67, 0.64],
             "acampanado": [0.88, 0.80, 0.70, 0.62, 0.57, 0.55, 0.56, 0.58, 0.61, 0.63, 0.64],
+            # Wide, with only a soft curve: between straight and barrel.
+            "holgado": [0.68, 0.69, 0.70, 0.71, 0.72, 0.72, 0.72, 0.71, 0.70, 0.68, 0.66],
         }
         for style, outer in cuts.items():
             with self.subTest(style=style):

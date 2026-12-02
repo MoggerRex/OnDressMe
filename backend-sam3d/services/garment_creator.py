@@ -239,6 +239,10 @@ def leg_profile(mask: np.ndarray) -> dict | None:
     }
 
 
+WIDE_THIGH = 0.62  # width of one leg, in waist widths, from which a cut is roomy
+SOFT_CURVE = 0.022  # outward bow (waist widths) that sets "holgado" apart from "recto"
+
+
 def leg_style(profile: dict) -> str:
     """A word for the cut, from the widths of one leg."""
     outer = np.array(profile["outer"])
@@ -252,6 +256,9 @@ def leg_style(profile: dict) -> str:
         return "acampanado"
     if thigh < 0.5:  # of the waist width
         return "ajustado"
+    # Between straight and barrel: a wide leg that only curves a little.
+    if thigh >= WIDE_THIGH and curve >= SOFT_CURVE and hem > 0.8 * thigh:
+        return "holgado"
     return "recto" if hem > 0.8 * thigh else "entallado"
 
 
@@ -451,7 +458,8 @@ def _from_profile(kind: str, profile: dict, waist: int) -> dict:
     return {
         "waist": waist, "hip": int(round(max(seat) * 2)), "rise": rise, "length": length,
         "thigh": width(8), "knee": width(5), "calf": width(2), "hem": width(0),
-        "style": leg_style(profile),
+        # Shorts are too short a leg to tell a soft curve from the hem's slant.
+        "style": "recto" if kind == "shorts" and leg_style(profile) == "holgado" else leg_style(profile),
         "profile": {"inner": inner, "outer": outer, "seat": seat},
     }
 

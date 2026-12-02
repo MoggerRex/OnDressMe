@@ -127,7 +127,7 @@ def _refined(glb: bytes) -> bytes:
 def _shaped_pants(body_mesh, body_landmarks, body_id, measures, kind, filename, fit):
     """Sew the pants, then give the legs the width and curve seen in the photo."""
     source = _refined(garment_glb(kind, measures))
-    source_id = source_fingerprint(source + json.dumps([fit, "shape-v9"]).encode())
+    source_id = source_fingerprint(source + json.dumps([fit, "shape-v11"]).encode())
     cached = _cached(body_id, source_id, kind)
     if cached is not None:
         return cached
@@ -144,7 +144,7 @@ def _shaped_pants(body_mesh, body_landmarks, body_id, measures, kind, filename, 
         return None
     # Straight and fitted cuts are best as the sewing leaves them: restoring
     # their width only adds ripples.
-    if measures["style"] in ("abombado", "acampanado"):
+    if measures["style"] in ("abombado", "holgado", "acampanado"):
         final = restore_leg_shape(final, flat, measures, body_mesh, body_landmarks, kind, faces)
     metrics.update(simulation="blender_sewn", penetration_triangle_pairs=pairs, shape=measures["style"])
     if kind == "shorts":

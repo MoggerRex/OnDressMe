@@ -29,8 +29,18 @@ Endpoint: `POST /wardrobe/{avatar}/create-from-photos` (`front`, `back`,
 **Forma del pantalón:** se mide el contorno de cada pierna en once alturas y el patrón
 se corta con él. Después de coser (la costura endereza las piernas) se le devuelve a
 cada altura su ancho y su curva en proporción a la cintura del maniquí
-(`services/lower_shape.py`), solo en los cortes abombado y acampanado; el recto y el
-entallado se dejan como salen de la costura. El panel dice el corte. La forma solo añade volumen: un corte más estrecho que la pierna queda
+(`services/lower_shape.py`), en los cortes abombado y acampanado (entero) y holgado
+(a la mitad); el recto y el entallado se dejan como salen de la costura.
+
+| Corte | Cómo se reconoce (en anchos de cintura) |
+|---|---|
+| abombado | la curva exterior pasa de 0.06, o la media pierna es más ancha que muslo y bajo |
+| holgado | muslo de al menos 0.62 y curva de al menos 0.022 (solo pantalón largo) |
+| acampanado | el bajo es más ancho que la media pierna |
+| entallado / recto | el resto, según cuánto se estrecha hacia el bajo |
+
+El panel dice el corte. Los umbrales salen de pocas fotos: tu recto mide 0.019 de curva,
+cerca del límite del holgado, aunque su muslo (0.57) lo deja fuera. La forma solo añade volumen: un corte más estrecho que la pierna queda
 como lo deja la costura. De frente y atrás crece la mitad que a los lados (la foto
 no muestra la profundidad). Las dos piernas deben verse separadas en la foto.
 

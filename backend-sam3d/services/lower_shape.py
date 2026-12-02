@@ -18,6 +18,9 @@ from services.patterns.sewing import _smooth as _smooth_surface
 from services.patterns.sewing_lower import LowerBody
 
 BLEND = 0.2  # share of the leg below the crotch where the shape fades in
+# How much of the photo's volume each cut takes back. "holgado" is the half-way
+# cut between straight (none) and barrel (all).
+STRENGTH = {"abombado": 1.0, "acampanado": 1.0, "holgado": 0.5}
 DEPTH_SHARE = 0.5  # the photo shows the width; front to back it grows half as much
 
 
@@ -75,6 +78,7 @@ def restore_leg_shape(
     faces: np.ndarray,
 ) -> np.ndarray:
     profile = measures["profile"]
+    strength = STRENGTH[measures["style"]]
     body, waist_y, _ = _waist_and_hem(body_mesh, landmarks, garment_type)
     waist = body.torso_slab(waist_y)
     per_cm = float(np.ptp(waist[:, 0])) / measures["waist"]  # metres on the avatar per photo cm
@@ -101,11 +105,12 @@ def restore_leg_shape(
         centres = np.array(centres)
         scale = _even(np.clip(half_width / np.maximum(radii, 1e-4), 1.0, 1.9))
 
+        scale = 1.0 + strength * (scale - 1.0)
         t = level[leg]
         centre = np.stack([np.interp(t, LEG_LEVELS, centres[:, k]) for k in (0, 1)], axis=1)
         grow = np.interp(t, LEG_LEVELS, scale)[:, None]
         shaped = centre + (final[leg][:, [0, 2]] - centre) * np.hstack([grow, 1 + DEPTH_SHARE * (grow - 1)])
-        shaped[:, 0] += sign * np.interp(t, LEG_LEVELS, bow)
+        shaped[:, 0] += sign * strength * np.interp(t, LEG_LEVELS, bow)
         weight = _smooth((1.0 - t) / BLEND)[:, None]
         moved = final[leg][:, [0, 2]] * (1 - weight) + shaped * weight
         # Neither leg may cross into the other.

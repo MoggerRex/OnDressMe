@@ -422,7 +422,7 @@ def texture_garment(
     )
 
     photo_id = source_fingerprint(
-        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v5"
+        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v6"
     )
     with _processing_lock(f"{body_id}:{item['garment_type']}:{photo_id}"):
         cached = find_cached_garment(body_id, photo_id, item["garment_type"])

@@ -34,6 +34,7 @@ CONTOUR_POINTS = 200
 PLAIN_SPREAD = 2.0  # colour variation of the border (Lab) below which the backdrop is flat
 GRADIENT_SPREAD = 3.0  # the same, around a fitted gradient
 PLAIN_TOLERANCE = 4.0  # distance to the backdrop colour that still is backdrop
+PURE_WHITE = 250.0  # lightness (0-255) from which a backdrop is taken as pure white
 COLOURED = 8.0  # hue distance from the backdrop above which a garment has colour of its own
 SHADOW_REACH = 100.0  # a shadow is a neutral grey at most this far from the backdrop
 
@@ -123,9 +124,10 @@ def garment_mask(photo: np.ndarray) -> np.ndarray:
         # shadow, on every side. A neutral garment cannot be told from it.
         chroma = np.linalg.norm(lab[..., 1:] - backdrop[..., 1:], axis=2)
         garment = likely & (distance > 20)
-        # Only on a gradient: on a flat white backdrop the same test would take the
+        # Not on a pure white backdrop: there the same test would take the
         # garment's own white stripes and logos for shadow.
-        if backdrop is smooth and garment.any() and np.median(chroma[garment]) > COLOURED:
+        grey_backdrop = backdrop is smooth or np.median(backdrop[..., 0]) < PURE_WHITE
+        if grey_backdrop and garment.any() and np.median(chroma[garment]) > COLOURED:
             same |= (chroma < 6) & (lab[..., 0] < backdrop[..., 0]) & (distance < SHADOW_REACH)
         same = same.astype(np.uint8)
         # Only wide stretches lead the way in: a thin white trim touching the
