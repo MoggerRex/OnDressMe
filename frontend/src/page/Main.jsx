@@ -46,6 +46,7 @@ const COMMUNITY_SECTIONS = [
 
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
 const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const CATEGORY_ART = {
   Tops: { kind: 'knit', color: '#9b9b72' },
@@ -113,6 +114,15 @@ const DEFAULT_MEASUREMENTS = {
   muscle: 34,
   complexion: 52,
 };
+
+const PROFILE_BODY_ADJUSTMENTS = [
+  { label: 'Chest and back', min: 70, max: 130, value: 100, output: '100 %' },
+  { label: 'Bust (cm)', min: 0, max: 140, value: 0, output: '0.0' },
+  { label: 'Waist', min: 70, max: 130, value: 105, output: '105 %' },
+  { label: 'Hips', min: 70, max: 130, value: 102, output: '102 %' },
+  { label: 'Arms', min: 70, max: 130, value: 109, output: '109 %' },
+  { label: 'Legs', min: 70, max: 130, value: 111, output: '111 %' },
+];
 
 const BEST_COLORS = [
   { name: 'Moss', hex: '#747c4d' },
@@ -509,7 +519,7 @@ export default function Main() {
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
   const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
   const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
-  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', description: '' });
+  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', condition: '', description: '' });
   const [marketplacePhoto, setMarketplacePhoto] = useState('');
   const [marketplaceNotice, setMarketplaceNotice] = useState('');
   const [connectedMemberIds, setConnectedMemberIds] = useState([]);
@@ -526,6 +536,7 @@ export default function Main() {
   const communityMenuRef = useRef(null);
   const communityMenuTriggerRef = useRef(null);
   const closetGridRef = useRef(null);
+  const outfitScrollFrameRef = useRef(null);
   const previousScrollYRef = useRef(0);
   const mobileNavRef = useRef(null);
   // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
@@ -581,6 +592,27 @@ export default function Main() {
     return () => {
       window.removeEventListener('scroll', updateMobileNavVisibility);
       window.removeEventListener('resize', updateMobileNavVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    function cancelOutfitScroll() {
+      if (outfitScrollFrameRef.current === null) return;
+      cancelAnimationFrame(outfitScrollFrameRef.current);
+      outfitScrollFrameRef.current = null;
+    }
+
+    window.addEventListener('wheel', cancelOutfitScroll, { passive: true });
+    window.addEventListener('touchstart', cancelOutfitScroll, { passive: true });
+    window.addEventListener('pointerdown', cancelOutfitScroll, { passive: true });
+    window.addEventListener('keydown', cancelOutfitScroll);
+
+    return () => {
+      cancelOutfitScroll();
+      window.removeEventListener('wheel', cancelOutfitScroll);
+      window.removeEventListener('touchstart', cancelOutfitScroll);
+      window.removeEventListener('pointerdown', cancelOutfitScroll);
+      window.removeEventListener('keydown', cancelOutfitScroll);
     };
   }, []);
 
@@ -642,6 +674,9 @@ export default function Main() {
     accessory: wardrobe.find((item) => item.id === selectedIds.accessory),
     hat: wardrobe.find((item) => item.id === selectedIds.hat),
   }), [wardrobe, selectedIds]);
+  const profilePreviewMeasurements = profileDraft
+    ? { ...measurements, height: Number(profileDraft.height) || measurements.height }
+    : measurements;
 
   const filteredWardrobe = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -684,6 +719,44 @@ export default function Main() {
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function scrollToOutfits() {
+    const outfitsStart = closetGridRef.current?.querySelector('.filter-row') || closetGridRef.current;
+    if (!outfitsStart) return;
+
+    if (window.innerWidth <= 640 && mobileNavRef.current) {
+      const navOffset = mobileNavRef.current.offsetHeight;
+      mobileNavOffsetRef.current = navOffset;
+      mobileNavRef.current.style.setProperty('--mobile-nav-offset', `${navOffset}px`);
+      setIsMobileNavVisible(false);
+    }
+
+    const top = window.scrollY + outfitsStart.getBoundingClientRect().top - 20;
+    const startY = window.scrollY;
+    const targetY = Math.max(0, top);
+    const duration = Math.min(1100, Math.max(500, Math.abs(targetY - startY) * 0.75));
+    const startTime = performance.now();
+
+    if (outfitScrollFrameRef.current !== null) {
+      cancelAnimationFrame(outfitScrollFrameRef.current);
+    }
+
+    function animateScroll(timestamp) {
+      const progress = Math.min(1, (timestamp - startTime) / duration);
+      const easedProgress = progress < 0.5
+        ? 4 * progress ** 3
+        : 1 - ((-2 * progress + 2) ** 3) / 2;
+      window.scrollTo(0, startY + (targetY - startY) * easedProgress);
+
+      if (progress < 1) {
+        outfitScrollFrameRef.current = requestAnimationFrame(animateScroll);
+      } else {
+        outfitScrollFrameRef.current = null;
+      }
+    }
+
+    outfitScrollFrameRef.current = requestAnimationFrame(animateScroll);
   }
 
   function handleAuthentication(account) {
@@ -823,6 +896,7 @@ export default function Main() {
   function openProfileEditor() {
     setProfileDraft({
       name: profile.name,
+      email: authUser.email,
       phone: authUser.phone || '',
       fit: profile.fit,
       style: profile.style,
@@ -852,7 +926,7 @@ export default function Main() {
     try {
       const account = updateAccountProfile({
         name,
-        email: authUser.email,
+        email: profileDraft.email,
         phone: profileDraft.phone,
       });
       setAuthUser(account);
@@ -977,6 +1051,10 @@ export default function Main() {
       setMarketplaceNotice('Choose a category.');
       return;
     }
+    if (!MARKETPLACE_CONDITIONS.includes(marketplaceDraft.condition)) {
+      setMarketplaceNotice('Choose a condition.');
+      return;
+    }
     if (!size) {
       setMarketplaceNotice('Add a size.');
       return;
@@ -1007,11 +1085,11 @@ export default function Main() {
       seller: authUser.name,
       sellerPhone: authUser.phone,
       description,
-      condition: 'Just listed',
+      condition: marketplaceDraft.condition,
       image: marketplacePhoto,
     };
     setMarketplaceListings((current) => [listing, ...current]);
-    setMarketplaceDraft({ name: '', price: '', category: '', size: '', description: '' });
+    setMarketplaceDraft({ name: '', price: '', category: '', size: '', condition: '', description: '' });
     setMarketplacePhoto('');
     setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
   }
@@ -1239,7 +1317,7 @@ export default function Main() {
           </div>
 
           <div className="stage-actions">
-            <button className="stage-action-button" type="button" onClick={() => closetGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+            <button className="stage-action-button" type="button" onClick={scrollToOutfits}>
               <Shirt size={13} /> Outfits
             </button>
             <div className="lighting-control" ref={lightingControlRef}>
@@ -1596,6 +1674,17 @@ export default function Main() {
                   {MARKETPLACE_SIZES.map((size) => <option key={size}>{size}</option>)}
                 </select>
               </label>
+              <label className="form-field">
+                Condition
+                <select
+                  required
+                  value={marketplaceDraft.condition}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, condition: event.target.value }))}
+                >
+                  <option value="">Choose a condition</option>
+                  {MARKETPLACE_CONDITIONS.map((condition) => <option key={condition}>{condition}</option>)}
+                </select>
+              </label>
               <label className="form-field marketplace-description-field">
                 Description
                 <textarea
@@ -1603,7 +1692,7 @@ export default function Main() {
                   maxLength={1000}
                   value={marketplaceDraft.description}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, description: event.target.value }))}
-                  placeholder="Share details about the piece, its condition, and what makes it special."
+                  placeholder="Share details about the piece and what makes it special."
                 />
               </label>
             </div>
@@ -1899,50 +1988,45 @@ export default function Main() {
     );
   }
 
-  function renderProfileBanner() {
+  function renderProfileBannerActions() {
     return (
-      <>
-        <div className={`profile-banner${profileBanner ? ' has-image' : ''}`}>
-          {profileBanner && <img className="profile-banner-image" src={profileBanner} alt="" />}
-          <p className="profile-banner-empty">Add a cover image to personalize your profile.</p>
-          <div className="profile-banner-actions">
-            <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
-              <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
-            </button>
-            {profileBanner && (
-              <button
-                className="button button-light profile-banner-remove"
-                type="button"
-                aria-label="Remove banner"
-                title="Remove banner"
-                onClick={() => {
-                  setProfileBanner(null);
-                  setProfileBannerError('');
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            )}
-          </div>
-          <input
-            ref={profileBannerInputRef}
-            className="sr-only"
-            type="file"
-            accept="image/*"
-            aria-label="Upload profile banner"
-            onChange={handleProfileBannerUpload}
-          />
-        </div>
-        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
-      </>
+      <div className="profile-banner-actions">
+        <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
+          <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
+        </button>
+        {profileBanner && (
+          <button
+            className="button button-light profile-banner-remove"
+            type="button"
+            aria-label="Remove banner"
+            title="Remove banner"
+            onClick={() => {
+              setProfileBanner(null);
+              setProfileBannerError('');
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+        <input
+          ref={profileBannerInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile banner"
+          onChange={handleProfileBannerUpload}
+        />
+      </div>
     );
   }
 
   function renderStoreProfile() {
     return (
       <section className="page-content profile-page" aria-labelledby="store-profile-heading">
-        {renderProfileBanner()}
-        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
+        <div
+          className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}
+          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+        >
           <div className="profile-identity">
             <ProfileAvatar photo={null} name={authUser.name} />
             <div className="profile-identity-copy">
@@ -1953,10 +2037,12 @@ export default function Main() {
             </div>
           </div>
           <div className="profile-hero-actions">
+            {renderProfileBannerActions()}
             <button className="button button-light" type="button" onClick={openStoreProfileEditor}>Edit profile <ChevronRight size={15} /></button>
             <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
           </div>
         </div>
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
         <div className="profile-content-grid">
           <article className="profile-panel">
             <div className="panel-heading"><h2>Store profile</h2></div>
@@ -1976,8 +2062,10 @@ export default function Main() {
         className={`page-content profile-page${profileScreenDirection === 'backward' ? ' profile-slide-backward' : ''}`}
         aria-labelledby="your-profile-heading"
       >
-        {renderProfileBanner()}
-        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
+        <div
+          className={`profile-hero-card profile-own-hero${profileBanner ? ' has-profile-banner' : ''}`}
+          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+        >
           <button
             className="profile-theme-button"
             type="button"
@@ -1996,29 +2084,25 @@ export default function Main() {
               <p>Finding your fit, one look at a time.</p>
             </div>
           </div>
-          <div className="profile-hero-actions">
+          <div className="profile-hero-actions profile-account-actions">
             <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
-            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
           </div>
+          {renderProfileBannerActions()}
         </div>
-
-        <div className="profile-content-grid">
-          <article className="profile-panel body-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>Your fit profile</h2>
-              </div>
-            </div>
-            <div className="measurement-list">
-              <div><span>Height</span><strong>{measurements.height} <small>cm</small></strong></div>
-             
-            </div>
-            <button className="text-link" type="button" onClick={openProfileEditor}>Edit measurements <ArrowRight size={15} /></button>
-          </article>
-
-          
-        </div>
-
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+   <button
+          className="color-profile-link"
+          type="button"
+          onClick={() => {
+            setProfileScreenDirection('forward');
+            setColorimetryOpen(true);
+          }}
+        >
+          <span className="color-link-icon"><Palette size={19} /></span>
+          <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
+          <ChevronRight size={18} />
+        </button>
+        
         <div className="saved-looks-section">
           <div className="section-heading">
             <div>
@@ -2048,18 +2132,7 @@ export default function Main() {
           </div>
         </div>
 
-        <button
-          className="color-profile-link"
-          type="button"
-          onClick={() => {
-            setProfileScreenDirection('forward');
-            setColorimetryOpen(true);
-          }}
-        >
-          <span className="color-link-icon"><Palette size={19} /></span>
-          <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
-          <ChevronRight size={18} />
-        </button>
+     
       </section>
     );
   }
@@ -2351,54 +2424,121 @@ export default function Main() {
         <div className="dialog-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setProfileEditorOpen(false);
         }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+          <section className="profile-dialog profile-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
             <div className="dialog-heading">
               <div>
-                <h2 id="profile-dialog-title">Edit your profile</h2>
+                <h2 id="profile-dialog-title">Edit profile</h2>
+                <p className="profile-editor-subtitle">Adjust your 3D mannequin and profile information.</p>
               </div>
-              <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+              <div className="profile-editor-header-actions">
+                <button
+                  className="button button-outline profile-editor-sign-out"
+                  type="button"
+                  onClick={() => {
+                    setProfileEditorOpen(false);
+                    handleSignOut();
+                  }}
+                >
+                  Sign out
+                </button>
+                <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+              </div>
             </div>
-            <form onSubmit={saveProfile}>
-              <div className="dialog-photo-row">
-                <ProfileAvatar photo={profilePhoto} name={profile.name} />
-                <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
-                <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
-              </div>
-              <label className="form-field">Name
-                <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
-              </label>
-              <label className="form-field">Phone number for WhatsApp
-                <input
-                  type="tel"
-                  autoComplete="tel"
-                  value={profileDraft.phone}
-                  onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
-                  placeholder="+52 55 1234 5678"
-                  required
-                />
-              </label>
-              <div className="form-section-label">Fit profile <span>Measurements in cm</span></div>
-              <div className="measurement-fields">
-                {[
-                  ['height', 'Height'],
-                ].map(([key, label]) => (
-                  <label className="form-field" key={key}>{label}
-                    <input type="number" min="1" step="1" value={profileDraft[key]} onChange={(event) => setProfileDraft({ ...profileDraft, [key]: event.target.value })} required />
+            <form className="profile-editor-form" onSubmit={saveProfile}>
+              <section className="profile-editor-section profile-editor-profile-details">
+                <div className="profile-editor-section-heading">
+                  <UserRound size={18} />
+                  <h3>Profile details</h3>
+                </div>
+                <div className="dialog-photo-row">
+                  <ProfileAvatar photo={profilePhoto} name={profile.name} />
+                  <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
+                  <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
+                </div>
+                <div className="profile-editor-account-fields">
+                  <label className="form-field">Name
+                    <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
                   </label>
-                ))}
+                  <label className="form-field">Email
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      value={profileDraft.email}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, email: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label className="form-field">WhatsApp phone number
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={profileDraft.phone}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
+                      placeholder="+52 55 1234 5678"
+                      required
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <div className="profile-editor-layout">
+                <div className="profile-editor-viewer">
+                  <div className="profile-editor-viewer-heading"><Sparkles size={15} /> 3D view</div>
+                  <div className="profile-editor-canvas">
+                    <MannequinScene
+                      shirtColor={selectedGarments.shirt?.color}
+                      pantsColor={selectedGarments.pants?.color}
+                      shoesColor={selectedGarments.shoes?.color}
+                      accessoryColor={selectedGarments.accessory?.color}
+                      hatColor={selectedGarments.hat?.color}
+                      bodyMetrics={profilePreviewMeasurements}
+                      lightingMode={lightingMode}
+                    />
+                  </div>
+                  <p className="profile-editor-viewer-help">Drag the model to rotate it.</p>
+                </div>
+
+                <div className="profile-editor-panel">
+                  <section className="profile-editor-section">
+                    <div className="profile-editor-section-heading">
+                      <UserRound size={18} />
+                      <h3>Your mannequin</h3>
+                    </div>
+                    <p className="profile-editor-description">Select a full-body photo.</p>
+                    <div className="profile-editor-upload-row">
+                      <button className="button button-outline" type="button" disabled>
+                        <Upload size={14} /> Choose file
+                      </button>
+                      <span>No file selected</span>
+                    </div>
+                    <button className="button button-dark profile-editor-generate" type="button" disabled>
+                      <Sparkles size={15} /> Generate with SAM 3D Body
+                    </button>
+                    <p className="profile-editor-unavailable">The generator is not available yet.</p>
+                    <div className="profile-editor-divider" />
+                    <h4>Body measurements</h4>
+                    <p className="profile-editor-description">Measured from your photo. Adjust for anything hidden by clothing or pose.</p>
+                    <label className="form-field">Height (cm)
+                      <input type="number" min="1" step="1" value={profileDraft.height} onChange={(event) => setProfileDraft({ ...profileDraft, height: event.target.value })} required />
+                    </label>
+                    <div className="profile-editor-adjustments">
+                      {PROFILE_BODY_ADJUSTMENTS.map(({ label, min, max, value, output }) => (
+                        <label className="profile-editor-adjustment" key={label}>
+                          <span>{label}</span>
+                          <input type="range" min={min} max={max} defaultValue={value} aria-label={label} disabled />
+                          <output>{output}</output>
+                        </label>
+                      ))}
+                    </div>
+                    <button className="button button-outline profile-editor-apply" type="button" disabled>
+                      Apply measurements
+                    </button>
+                  </section>
+
+                </div>
               </div>
-              <label className="form-field">Preferred fit
-                <select value={profileDraft.fit} onChange={(event) => setProfileDraft({ ...profileDraft, fit: event.target.value })}>
-                  <option>Relaxed</option><option>Classic</option><option>Tailored</option>
-                </select>
-              </label>
-              <label className="form-field">Style
-                <select value={profileDraft.style} onChange={(event) => setProfileDraft({ ...profileDraft, style: event.target.value })}>
-                  <option>Quiet luxury</option><option>Modern classic</option><option>Creative minimal</option><option>Soft romantic</option>
-                </select>
-              </label>
               {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
-              <div className="dialog-actions">
+              <div className="dialog-actions profile-editor-actions">
                 <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
                 <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
               </div>
