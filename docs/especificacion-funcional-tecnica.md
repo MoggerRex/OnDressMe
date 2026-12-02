@@ -1,14 +1,17 @@
 # OnDressMe — Especificación funcional y técnica (uso interno)
 
-> **Fecha de auditoría:** 2026-11-26
+> **Fecha de auditoría:** 2026-11-26 · **Actualización parcial:** 2026-12-02 (`frontend`, `backend`, `Crear_Ropa_3D_Prueba`, base de datos)
 > **Ramas auditadas (remoto `origin`, tras `git fetch`):**
 >
 > | Rama | Commit | Último mensaje |
 > |---|---|---|
-> | `frontend` | `6c0129b` | `transicion` |
-> | `backend` | `9df7dac` (local: `9a9c9c5`, 1 commit adelante, sin subir) | `cambios_movil` / `cambio_temas` |
+> | `frontend` | `98c0da0` | `Inicio_sesion` |
+> | `backend` | `c6d9701` | `fix: The venv now has only opencv-contrib-python` |
+> | `Crear_Ropa_3D_Prueba` | `8f2c8b7` | `Mejora_de_deteccion_pantalones` |
 > | `NoMas_3D_Object` | `cca65e1` | `Aplicacion_prendas_mejorada` |
 > | `NoMas_3D_ObjectLeo` | `4865d5c` | `Mejorado blurreo detalle de prenda` |
+>
+> `NoMas_3D_Object` (ahora `c2306bf`, incluido en `Crear_Ropa_3D_Prueba`) y `NoMas_3D_ObjectLeo` (ahora `9b7deb8`) avanzaron después. Las secciones 1.3 y 1.4 describen los commits de la tabla.
 >
 > **Convenciones:** ✅ existe y funciona · 🟡 existe parcial / desconectado · ⬜ planeado (no hay código) · `[POR DEFINIR / VERIFICAR]` = no verificable en el código.
 
@@ -21,10 +24,10 @@
    - **Prototipo 3D monolítico** (`NoMas_3D_Object` y `NoMas_3D_ObjectLeo`): frontend Vite en la **raíz** (`src/`) y un servidor FastAPI independiente en `backend-sam3d/server.py`, que carga SAM 3D Body en la GPU local y llama a Blender.
    - Los dos **no comparten** estructura de carpetas, cliente HTTP, puertos (ambos usan `:8000`), contratos ni variables de entorno (`VITE_API_BASE_URL` frente a `VITE_API_URL`). Ninguna rama integra a otra.
 2. **La colorimetría SÍ está implementada** (lo contrario de lo que dice el contexto). Existe en `backend` (`backend/app/services/colorimetry/analyzer.py`, `POST /api/colorimetry`) y el onboarding de `frontend` la consume. Es una heurística básica (MediaPipe + LAB) sin persistencia.
-3. **La "generación 3D de prendas a partir de fotos" no ocurre dentro de OnDressMe.** El servidor 3D rechaza las fotos con HTTP 422 (`backend-sam3d/server.py`, `/generate-garment`). La malla GLB/OBJ se genera **fuera** del proyecto (Garment3DGen + InstantMesh, según el `README.md` de la rama). Dentro de OnDressMe sí están el **ajuste al cuerpo y la simulación de tela en Blender**, que son la parte lenta.
-4. **El avatar 3D funciona**, e incluye un módulo específico de complexión para cuerpos voluminosos o poco comunes: `services/body_shape.py` y `POST /adjust-avatar`. Ese módulo **solo existe en `NoMas_3D_Object`**; `NoMas_3D_ObjectLeo` no lo tiene.
+3. **La generación de prendas desde fotos ya existe** en `Crear_Ropa_3D_Prueba` (sección 1.6): foto de frente y espalda → patrón paramétrico → costura en Blender → textura, sin InstantMesh ni Garment3DGen. Cubre cinco tipos de prenda. Todavía no está integrada en el monorepo. `/generate-garment` sigue rechazando imágenes sueltas con HTTP 422.
+4. **El avatar 3D funciona**, e incluye un módulo específico de complexión para cuerpos voluminosos o poco comunes: `services/body_shape.py` y `POST /adjust-avatar`. Existe en `NoMas_3D_Object` y `Crear_Ropa_3D_Prueba`; `NoMas_3D_ObjectLeo` no lo tenía en el commit auditado.
 5. **El clóset virtual 3D de Leo** (`src/features/closet/room/`) es puramente de frontend. Carga GLB/OBJ locales en memoria, las cuelga de barras con un "drapeado" procedural por corte (playera manga corta / manga larga) y **no llama a ningún backend** (el propio código lo dice en `ClosetPage.jsx`).
-6. **No hay base de datos.** Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
+6. **No hay base de datos todavía.** El diseño está en [`diccionario-datos.md`](diccionario-datos.md). Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
 7. **Los workers del monorepo son stubs** que marcan todos los jobs como `failed` a propósito (`workers/avatar/worker.py`, `workers/outfits/worker.py`). El código real del avatar vive en el servidor 3D y no está conectado a la cola.
 
 ---
@@ -35,17 +38,17 @@
 
 | Aspecto | Detalle |
 |---|---|
-| Entrada | `frontend/src/main.jsx` → `App.jsx` → `page/Main.jsx` (≈750 líneas, monolito de UI) |
-| Vistas | `DressMe`, `Avatar`, `Closet`, `Profile` (estado `activeView`, sin router) |
-| Onboarding | `features/onboarding/OnboardingModal.jsx` + `ClosetWorldScene.jsx` (escena 3D con scroll de 5 capítulos) |
-| Maniquí | `features/mannequin/MannequinScene.jsx`: maniquí **procedural** (primitivas Three.js) coloreado por prenda y deformado por `bodyMetrics`. **No carga GLB.** |
-| Llamadas a backend | Solo `POST /api/colorimetry` (onboarding). `services/api.js` define `getJob()`, pero **ninguna vista lo usa**. |
-| Persistencia | `localStorage`: `ondressme-theme`, `ondressme-profile`, `ondressme-profile-created`. Looks guardados y medidas **solo en memoria** (se pierden al recargar, aunque la UI dice "Your measurements are saved on this device"). |
-| Datos | Armario **hardcodeado** (12 prendas en `wardrobe` dentro de `Main.jsx`), con 2 looks por defecto. |
-| Archivos vacíos (0 líneas) | `context/AppContext.jsx`, `features/closet/ClosetDrawer.jsx`, `ClosetItem.jsx`, `features/mannequin/EmoteController.jsx`, `MannequinCanvas.jsx`, `features/profile/ProfileCard.jsx`, `ProfileSettings.jsx` |
-| Madurez | UI/UX avanzada (12 temas, responsive, accesibilidad ARIA); lógica de negocio maqueta. |
+| Entrada | `frontend/src/page/Main.jsx` (≈2 460 líneas, monolito de UI, sin router) |
+| Acceso | `features/auth/AuthScreen.jsx` + `services/auth.js`: cuentas `personal` y `store` en **modo demo** (`sessionStorage`; la contraseña no se guarda ni se verifica) |
+| Secciones | Studio, My closet, Marketplace, Your profile y Lobby. Las tiendas entran por Marketplace. |
+| Onboarding | Ya no existe `features/onboarding/` en esta rama |
+| Maniquí | `MannequinScene.jsx`: procedural, **no carga GLB** |
+| Llamadas a backend | Colorimetría, con `profile_id` fijo (`maya-chen`) |
+| Persistencia | `localStorage` solo para el tema y `sessionStorage` para la sesión demo. Clóset, looks, publicaciones y planes están en memoria. |
+| Marketplace | Publicar con foto, precio, talla y descripción; contacto por WhatsApp; guardados |
+| Outfits | Guardar con nombre y captura, editar, borrar varios, compartir imagen |
 
-**Desconexiones:** las fotos de cuerpo y de prenda del onboarding solo se previsualizan y no se envían. El botón "Add item" no tiene handler. La subida de foto en Perfil solo guarda el nombre del archivo. El selector de subtono (Warm/Cool/Neutral) es manual y no usa el resultado de colorimetría.
+**Desconexiones:** las diferencias con los datos acordados están en la sección 9 del [diccionario de datos](diccionario-datos.md).
 
 ### 1.2 `backend` — API central (FastAPI + Redis)
 
@@ -53,13 +56,13 @@
 |---|---|
 | App | `backend/app/main.py`: CORS, monta `/storage` como estáticos, routers `jobs` y `platform` |
 | Config | `backend/app/core/config.py`: `API_HOST`, `API_PORT`, `REDIS_URL`, `STORAGE_PATH`, `MAX_UPLOAD_MB=10`, `INTERNAL_WORKER_TOKEN`, `AVATAR_WORKER_URL`, `OUTFIT_WORKER_URL` (estas dos últimas **no se usan**), `CORS_ORIGINS` |
-| Jobs | `services/job_manager.py`: hash `job:{id}` + lista `{kind}_jobs` en Redis |
+| Jobs | `services/job_manager.py`: hash `job:{id}` (con `input`, `progress`, fechas) + lista `{kind}_jobs` en Redis |
 | Storage | `services/storage/files.py::save_upload` → `storage/uploads/{job_id}{ext}` con límite de tamaño |
-| Colorimetría | `services/colorimetry/analyzer.py` (OpenCV + MediaPipe) ✅ |
-| Workers | `workers/avatar/worker.py`, `workers/outfits/worker.py`: consumen la cola con `BLPOP` y **siempre responden `failed`** |
+| Colorimetría | `services/colorimetry/analyzer.py` (OpenCV + MediaPipe Tasks, modelo en `backend/models/`) ✅ |
+| Workers | `workers/avatar/worker.py`, `workers/outfits/worker.py`: consumen la cola con `BLPOP`, informan por la API interna y **siempre responden `failed`** (`not_implemented`) |
 | Infra | `infra/docker-compose.yml`: Redis 7 con AOF |
-| Contrato | `shared/contracts/job.schema.json` (el `kind` no incluye `garment_3d`, aunque `schemas/jobs.py` sí lo declara) |
-| Tests | `backend/app/tests/test_colorimetry.py` `[POR DEFINIR / VERIFICAR]` cobertura |
+| Contrato | `shared/contracts/job.schema.json`, alineado con `schemas/jobs.py` ✅ (lo verifica `test_job_contract.py`) |
+| Tests | `test_colorimetry.py`, `test_job_contract.py`, `test_jobs_api.py` (21 pruebas) |
 | `database/`, `jobs/` | Paquetes vacíos (solo `__init__.py`) |
 
 **Endpoints reales:**
@@ -71,15 +74,16 @@
 | POST | `/api/avatar/jobs?profile_id=` (multipart `image`) | 🟡 encola; el worker falla siempre |
 | POST | `/api/outfits/jobs` (JSON `OutfitJobRequest`) | 🟡 encola; el worker falla siempre |
 | GET | `/api/jobs/{job_id}` | ✅ |
-| POST | `/api/internal/jobs/{job_id}/result` (header `X-Worker-Token`) | ✅ (el token es opcional si está vacío) |
+| POST | `/api/internal/jobs/{job_id}/progress` (header `X-Worker-Token`) | ✅ pasa el job a `running`; 409 si ya terminó |
+| POST | `/api/internal/jobs/{job_id}/result` (header `X-Worker-Token`) | ✅ 409 si ya terminó (el token es opcional si está vacío) |
 | GET | `/api/profile/{id}`, `/api/wardrobe?profile_id=` | ⬜ responden 501 |
 
 **Observaciones:**
 - `JobManager()` se instancia al importar el módulo. Si Redis no está disponible, falla en la primera petición, no al arrancar.
-- Los workers escriben `status=running` **directamente en Redis**, lo que rompe la regla de `docs/architecture.md` de que "solo el backend conoce Redis".
-- Hay una variable muerta en el analizador: `is_high_contrast = contrast_divider = ...`.
+- ✅ Corregido: los workers ya no escriben el estado en Redis; solo leen la cola.
+- ✅ Corregido: variable muerta del analizador y arranque roto por MediaPipe ≥ 0.10.30 (sin `mp.solutions`).
 - Si un worker muere, el job queda en `running` para siempre: no hay *visibility timeout* ni reintentos.
-- Diferencia con `frontend`: `origin/frontend` lleva 1 commit más (`6c0129b transicion`, cambios en `App.css` y `Main.jsx`). El `backend` local tiene `cambio_temas` sin subir.
+- `frontend` y `backend` siguen divergiendo: falta hacer merge de `frontend` (`98c0da0`).
 
 ### 1.3 `NoMas_3D_Object` — generación del avatar 3D y ajuste/simulación de prendas
 
@@ -136,27 +140,47 @@ Es una **bifurcación anterior** de `NoMas_3D_Object` con trabajo propio en el f
 - `LeoMogger_Dev`, `Blender_Python`: puntos de control antiguos del trabajo 3D.
 - `Proyecto_base`: base del monorepo.
 
+### 1.6 `Crear_Ropa_3D_Prueba` — crear prendas desde fotos
+
+Continúa `NoMas_3D_Object` y conserva sus endpoints. Detalle en `backend-sam3d/DOCUMENTACION_CREACION.md` de esa rama.
+
+| Aspecto | Detalle |
+|---|---|
+| Flujo | Recorte (DINOv2 + GrabCut) → patrón paramétrico ajustado a la silueta → malla con UV → costura en Blender → textura con las fotos |
+| Archivos | `services/garment_creator.py`, `garment_from_photos.py`, `photo_texture.py`, `lower_shape.py`, `bust.py`, `patterns/sewing_lower.py` |
+| Crear | `POST /wardrobe/{avatar_id}/create-from-photos` (`front`, `back`, `garment_type`, `size` S–XL, `fit`) |
+| Texturizar | `POST /wardrobe/{avatar_id}/{item_id}/photos` (`front`, `back`; máximo 20 MB por foto) |
+| Tipos | `tshirt`, `tank`, `longsleeve`, `pants`, `shorts`. `tank` y `shorts` no se probaron con fotos reales. |
+| Fuera de alcance | Vestidos, faldas, chaquetas, cuellos, bolsillos, capuchas. Los zapatos solo se ajustan desde una malla. |
+| Busto | `bust` pasó de factor a **centímetros** (0–11), medido con `depth_anything_v2_small.onnx` |
+| Archivos por prenda | Malla fuente + GLB ajustado + copia `_foto` texturizada (atlas limitado a 1024 px) |
+
+**Consecuencias para el resto del sistema:**
+- Las fotos se reciben, se usan y no se guardan. Pero si cambia el cuerpo hay que coser y **texturizar de nuevo**, y `texture_garment` vuelve a pedirlas. Es la pregunta P6 del diccionario.
+- Sigue siendo síncrono, sin límite de tiempo en Blender y con los avatares en memoria.
+- **Peso:** `[POR VERIFICAR]` con prendas reales. Los GLB de muestra que hay en `backend` son de la versión anterior y llegan a 6.5 MB.
+
 ---
 
 ## 2. Flujo funcional end-to-end: existente frente a objetivo
 
 | # | Paso del flujo objetivo | Estado | Dónde está hoy | Brecha |
 |---|---|---|---|---|
-| 1 | Registro / inicio de sesión | ⬜ | — | Sin BD ni autenticación. El onboarding pide nombre + email (validación por regex) y los guarda en `localStorage`. |
+| 1 | Registro / inicio de sesión | 🟡 | `frontend` `AuthScreen.jsx` | Solo demo en `sessionStorage`. Sin BD, verificación de correo ni autenticación real. |
 | 2 | Perfil | 🟡 | `frontend` (`Main.jsx` vista Profile) | `GET /api/profile` devuelve 501 |
-| 3 | Foto de rostro → colorimetría | ✅/🟡 | `backend` `POST /api/colorimetry` ← `frontend` `OnboardingModal.jsx` | El resultado no se persiste ni se usa para el subtono, la paleta o las recomendaciones. El `profile_id` es `user_${Date.now()}`. |
+| 3 | Foto de rostro → colorimetría | ✅/🟡 | `backend` `POST /api/colorimetry` ← `frontend` `Main.jsx` | El resultado no se persiste. El `profile_id` es fijo. |
 | 4 | Foto de cuerpo completo → avatar 3D | ✅ en `NoMas_3D_Object` / 🟡 en el monorepo | `backend-sam3d` `/generate-3d` (+ `/adjust-avatar`) | El monorepo tiene el job `avatar` con worker stub. El frontend principal usa un maniquí procedural. |
-| 5 | Fotos de prendas → modelo 3D | 🟡 | Externo (Garment3DGen/InstantMesh) → `/generate-garment` ajusta y simula | No hay foto→malla dentro del sistema |
+| 5 | Fotos de prendas → modelo 3D | 🟡 | `Crear_Ropa_3D_Prueba` `/wardrobe/{avatar}/create-from-photos` | Cinco tipos; sin integrar en el monorepo |
 | 6 | Cuestionario de gustos | ⬜ | — | — |
 | 7 | Gestión del clóset | 🟡 en tres sitios | `frontend` (lista fija), `NoMas_3D_Object` (`/wardrobe` por cuerpo), `NoMas_3D_ObjectLeo` (cuarto 3D en memoria) | Tres modelos de "prenda" incompatibles |
 | 8 | Prueba en visor 3D (vestir maniquí) | ✅ en `NoMas_3D_Object` / 🟡 en `frontend` | `MannequinScene.jsx` en ambas ramas (versiones distintas) | El `frontend` solo cambia colores de primitivas |
-| 9 | Outfits favoritos | 🟡 | `frontend` `savedLooks` (máximo 6, en memoria) | Sin persistencia; los looks referencian prendas hardcodeadas |
+| 9 | Outfits favoritos | 🟡 | `frontend` `savedLooks` (en memoria) | Sin persistencia; una pieza por ranura |
 | 10 | Paleta del outfit (PNG) | ✅ | `frontend` `downloadOutfitPalette()` | — |
-| 11 | Amigos | ⬜ | — | — |
-| 12 | Lobby compartido | ⬜ | — | Requiere tiempo real (WebSocket) |
-| 13 | Publicar ropa en desuso | ⬜ | — | — |
-| 14 | Favoritos de ropa de terceros o tienda | ⬜ | — | — |
-| 15 | Tienda / marketplace | ⬜ | — | — |
+| 11 | Amigos | 🟡 | `frontend` Lobby (maqueta) | Conexión inmediata, sin solicitud ni backend |
+| 12 | Lobby compartido | 🟡 | `frontend` Lobby (planes en memoria) | Sin backend ni tiempo real |
+| 13 | Publicar ropa en desuso | 🟡 | `frontend` Marketplace (en memoria) | Sin backend; no parte de una prenda del clóset |
+| 14 | Favoritos de ropa de terceros o tienda | 🟡 | `frontend` `savedMarketplaceIds` | Solo publicaciones, en memoria |
+| 15 | Tienda / marketplace | 🟡 | `frontend` cuenta `store` | Sin backend. Pagos y envíos fuera de la plataforma (decidido). |
 | 16 | Recomendaciones (nodo de lenguaje) | ⬜ | `POST /api/outfits/jobs` + worker stub (Ollama/Llama, según el README) | Sin modelo ni lógica |
 
 **Flujo objetivo propuesto (diseño):**
@@ -196,7 +220,7 @@ Cada módulo indica **[Implementado]** o **[Pendiente]** por regla.
 - **[Implementado – `NoMas_3D_Object`]**
   - `/generate-3d`: SAM 3D Body → orienta (Y arriba, pies en y = 0) → keypoints MHR → tono de piel (mediana HSV/YCrCb en la zona de la cara; si no se detecta, usa un neutro `[180,130,110]`) → complexión desde la silueta → esculpido → GLB.
   - Si no se detecta una persona → 422.
-  - Factores de complexión con rangos: `chest 0.85–1.4`, `waist 0.8–1.35`, `hips 0.85–1.4`, `arms 0.8–1.7`, `legs 0.8–1.5`, `bust 0.7–1.8`. Origen: `foto`, `sin-segmentacion`, `error` o `manual`.
+  - Factores de complexión con rangos: `chest 0.85–1.4`, `waist 0.8–1.35`, `hips 0.85–1.4`, `arms 0.8–1.7`, `legs 0.8–1.5`; en `Crear_Ropa_3D_Prueba`, `bust` son centímetros (`0–11`; antes factor `0.7–1.8`). Origen: `foto`, `sin-segmentacion`, `error` o `manual`.
   - `/adjust-avatar`: valida las claves contra `NEUTRAL` y crea **un avatar nuevo** (nuevo `avatar_id`).
 - **Cuerpos voluminosos (en ajuste):** la documentación reporta una mejora en la coincidencia de silueta del 76–84 % al 83–90 %. Límites conocidos: la ropa holgada se confunde con el cuerpo, la profundidad sale de una sola foto, la pose de la foto se conserva y no hay definición muscular.
 - **[Pendiente]**
@@ -219,7 +243,7 @@ Cada módulo indica **[Implementado]** o **[Pendiente]** por regla.
   - Ediciones de patrón: factores entre 70 % y 140 % por pieza (`{"front": {"width": 1.1}}`).
 - **Salida:** GLB + `pipeline_info` (métricas y avisos) en un header HTTP.
 - **[Pendiente]**
-  - Foto → malla (InstantMesh/Garment3DGen o una alternativa) como job en el nodo GPU de visión.
+  - Llevar la creación desde fotos (sección 1.6) a un job `garment_3d` en el nodo GPU de visión.
   - Ejecución asíncrona.
   - Selección de material de tela.
   - Patrones para pantalón.
@@ -284,7 +308,7 @@ foto → SAM 3D Body (GPU) → orientar + keypoints → tono de piel → u2net s
 
 **Pipeline de la prenda (actual):**
 ```text
-[externo: foto → InstantMesh → Garment3DGen → malla]
+[fotos → patrón → malla (Crear_Ropa_3D_Prueba, sección 1.6) | malla subida por el usuario]
 → read_garment_scene → densify → ajuste por tipo (torso/mangas/piernas/zapatos/rig)
 → (camisas) segmentar → aplanar → coser en Blender → fallback ajuste directo
 → Blender simulate (18–24 frames, quality 4–5 / coser quality 10) → resolver penetraciones (voxel) → GLB → biblioteca
@@ -297,7 +321,7 @@ foto → SAM 3D Body (GPU) → orientar + keypoints → tono de piel → u2net s
 4. **Mallas densas.** Ya existe la copia ligera a partir de 9 000 vértices (de 95 min a 1 min). → Decimar al ingresar la prenda y guardar una *proxy* de simulación reutilizable para cualquier cuerpo.
 5. **Re-simular por cuerpo.** La caché depende de `body_fingerprint`, así que cada avatar nuevo vuelve a simular toda su ropa. → Separar un "pre-procesado independiente del cuerpo" (segmentación, patrones, proxy), que se cachea una vez por prenda, del "ajuste al cuerpo".
 6. **Estado en memoria** (`_avatar_cache` de 3 avatares): impide escalar o reiniciar. → Persistir el cuerpo base y los landmarks (`.npz` en storage + fila en BD).
-7. **Foto → malla inexistente.** Es el mayor hueco funcional. Hay que evaluar el coste de InstantMesh + Garment3DGen en el nodo GPU `[POR DEFINIR / VERIFICAR tiempos y VRAM]`.
+7. **Foto → prenda: resuelto en prototipo** para cinco tipos (sección 1.6). Faltan medir tiempos, VRAM y peso de los archivos, y cubrir más tipos.
 8. **Cuerpos voluminosos:** `FACTOR_RANGES` limita (p. ej. `waist ≤ 1.35`), lo que puede quedarse corto con cuerpos grandes. → Revisar los rangos con fotos de prueba y añadir pruebas de regresión con siluetas grandes. Las holguras (`TORSO_EASE` y similares) son relativas, así que conviene validar la proporción en tallas grandes.
 
 ### 4.3 Propuesta de API unificada (nodo central, prefijo `/api/v1`)
@@ -380,7 +404,7 @@ POST   /internal/assets          (worker sube GLB/NPZ al storage central)
 **Avatar:**
 ```json
 { "id": "…", "glb": "avatars/<id>/avatar.glb", "base": "avatars/<id>/base.npz",
-  "shape": { "chest": 1.0, "waist": 1.0, "hips": 1.0, "arms": 1.0, "legs": 1.0, "bust": 1.0 },
+  "shape": { "chest": 1.0, "waist": 1.0, "hips": 1.0, "arms": 1.0, "legs": 1.0, "bust": 0.0 },
   "shape_source": "foto | manual | sin-segmentacion | error", "fingerprint": "v2-skeleton:…" }
 ```
 
@@ -393,33 +417,34 @@ storage/
   fits/<body_fp>/   <garment_id>_<fit>.glb, pipeline_info.json
 ```
 
-### 4.5 Base de datos MySQL: enfoque iterativo
+### 4.5 Base de datos MySQL
 
-> Aquí **no** va el esquema completo. Es un punto de partida para construir la base de datos juntos.
+El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos.md)**, que es la fuente de verdad. No se escribe DDL hasta acordarlo.
 
-**Entidades candidatas detectadas** (a partir del código y del flujo):
-`user`, `profile`, `colorimetry_result`, `avatar`, `garment`, `garment_asset`, `garment_fit`, `outfit`, `outfit_item`, `job`, `questionnaire` / `questionnaire_answer`, `friendship`, `lobby` / `lobby_member`, `listing`, `favorite`, `store_product`.
+**Decisiones (2026-12-02):**
 
-**Núcleo mínimo propuesto (iteración 1):** solo lo necesario para dejar de perder datos al recargar o reiniciar.
-
-| Entidad | Campos clave (orientativos) | Motivo |
+| # | Tema | Decisión |
 |---|---|---|
-| `user` | id, email (único), password_hash, created_at | Sustituye a `localStorage` |
-| `profile` | user_id (1:1), display_name, theme, colorimetría actual (season, undertone, contrast, métricas) | Se puede separar en `colorimetry_result` en la iteración 2 si se quiere historial |
-| `avatar` | id, user_id, glb_path, base_path, shape (JSON), fingerprint, status | Resuelve la pérdida del `avatar_id` al reiniciar |
-| `garment` | id, user_id, name, category, garment_type, color_hex, source_mesh_path, mesh_sha256, status | Une las tres versiones del clóset |
+| 1 | Avatares | Uno por usuario (`avatar.usuario_id` único) |
+| 2 | `garment_fit` | Sin tabla. La prenda guarda el GLB del avatar actual; los outfits se guardan con nombre |
+| 3 | JSON o columnas | Normalizar lo que se filtra o referencia; JSON solo para métricas opacas |
+| 4 | Tienda y marketplace | Tablas separadas; la tienda es una cuenta aparte |
+| 5 | Borrado | Lógico (`eliminado_en`). El outfit oculta la prenda y desaparece si se queda sin ninguna |
+| 6 | IDs | `BIGINT` interno + `uuid BINARY(16)` público |
+| 7 | Fotos | Cuerpo y rostro se borran tras procesarlas. Fotos de prendas: pendiente (P6) |
+| 8 | Herramientas | SQLAlchemy 2.0 + Alembic |
 
-`job` puede seguir en Redis durante la iteración 1 (el estado es efímero) y pasar a una tabla después si se necesita auditoría.
+**Alojamiento.** MySQL guarda solo datos y rutas. Con 30 usuarios ocupará previsiblemente decenas de MB; lo que pesa son los archivos 3D, que van aparte.
 
-**Preguntas para revisar contigo antes de escribir el DDL:**
-1. ¿Un usuario puede tener **varios avatares** (historial o distintas fotos) o solo uno activo?
-2. ¿`garment_fit` (prenda × avatar × ajuste) va en tabla propia o basta con la caché en disco por huella?
-3. ¿Los JSON (`shape`, `pipeline_info`, `preferences`) van en columnas `JSON` de MySQL o se normalizan?
-4. ¿Las prendas del marketplace o de la tienda comparten la tabla `garment` (con `owner_type`) o van en una tabla separada?
-5. ¿Borrado lógico (`deleted_at`) o físico? Afecta a los outfits que referencian prendas borradas.
-6. ¿IDs `CHAR(36)` UUID, `BINARY(16)` o autoincrementales + UUID público?
-7. ¿Las fotos de cuerpo y rostro se conservan tras procesarlas? Son datos biométricos sensibles: hay que definir retención y consentimiento.
-8. ¿Qué ORM o herramienta de migraciones usamos (SQLAlchemy + Alembic, recomendado con FastAPI)? `[POR DEFINIR]`
+| Opción | ¿MySQL? | Valoración |
+|---|---|---|
+| Quinta computadora (Windows) por Tailscale | Sí | Sin coste. Depende de que esté encendida; los respaldos son responsabilidad del equipo |
+| [Railway](https://docs.railway.com/pricing/plans) | Sí | Hobby: 5 USD/mes con 5 USD de uso incluido, RAM a 10 USD/GB/mes, volumen de hasta 5 GB. Estimación propia: 5–10 USD/mes |
+| [Supabase](https://supabase.com/docs/guides/platform/migrating-to-supabase/mysql) | **No**, es Postgres | Exigiría cambiar de motor |
+
+**Archivos 3D (estimación, no medición):** 30 usuarios × 30 prendas × 2–10 MB ≈ 1.8–9 GB. Puede superar el volumen de 5 GB de Railway Hobby, así que los archivos no deben compartir ese volumen.
+
+**Recomendación:** empezar en la computadora Windows, con respaldo diario copiado a otra máquina. Con `DATABASE_URL` y Alembic, pasar a Railway es exportar e importar. Usar **MySQL 8.4 LTS**: la serie 8.0 terminó su soporte en abril de 2026.
 
 ---
 
@@ -430,9 +455,9 @@ storage/
 2. `backend-sam3d` es un servidor HTTP con estado en memoria; la arquitectura espera un worker de cola.
 3. No hay storage compartido entre el nodo central y los nodos GPU (los GLB del clóset viven en el nodo GPU).
 4. El frontend principal no usa avatares GLB, prendas reales, jobs (`getJob` sin usar) ni el clóset 3D.
-5. No hay foto → malla de prenda.
-6. No hay BD, autenticación ni persistencia de colorimetría, looks o medidas.
-7. El contrato `job.schema.json` está desalineado con `schemas/jobs.py` (`garment_3d`).
+5. La creación de prendas desde fotos existe en `Crear_Ropa_3D_Prueba`, pero no está integrada y cubre cinco tipos.
+6. No hay BD ni autenticación real (la del frontend es demo). El diseño está en `diccionario-datos.md`.
+7. ✅ Resuelto: `job.schema.json` y `schemas/jobs.py` están alineados.
 
 ### 5.2 Riesgos técnicos
 
@@ -441,28 +466,28 @@ storage/
 | Simulaciones de varios minutos dentro de HTTP | Timeouts y UI bloqueada | Jobs asíncronos + SSE de progreso |
 | GPU (SAM 3D, ~VRAM `[POR VERIFICAR]`) y Blender en la misma máquina | Contención | Separar worker de avatar (GPU) y de simulación (CPU) |
 | Estado en memoria (3 avatares) | Pérdida de datos y no escala | Persistir base + landmarks |
-| Divergencia entre `NoMas_3D_Object` y `NoMas_3D_ObjectLeo` en `garment_pipeline.py` y otros | Conflictos de merge | Tomar `NoMas_3D_Object` como fuente del backend 3D y traer **solo** `src/features/closet/room/` de Leo |
-| Datos biométricos (rostro y cuerpo) | Legal y privacidad | Consentimiento, retención, cifrado en reposo `[POR DEFINIR]` |
+| Divergencia entre `NoMas_3D_Object` y `NoMas_3D_ObjectLeo` en `garment_pipeline.py` y otros | Conflictos de merge | Tomar `Crear_Ropa_3D_Prueba` (incluye `NoMas_3D_Object`) como fuente del backend 3D y traer **solo** `src/features/closet/room/` de Leo |
+| Datos biométricos (rostro y cuerpo) | Legal y privacidad | Consentimiento expreso, borrado de fotos y aviso de privacidad (diccionario, sección 3). Pendiente de revisión legal y de cifrado en reposo. |
 | Dependencias no versionadas (`sam-3d-body`, `u2net_human_seg.onnx`, Blender 4.2, pesos de Hugging Face) | Entorno irreproducible | Documentar versiones y añadir script de instalación |
 | Artefactos versionados (`__pycache__`, `blender.crash.txt`, `graphify-out/`) | Ruido en el repositorio | `.gitignore` |
 | Rutas y comandos de Windows/PowerShell en las ramas 3D, frente a un entorno mixto | Despliegue | Configuración solo por variables de entorno |
-| Los 422 de colorimetría llegan al cliente como 400 | Mensajes de error incorrectos | Relanzar `HTTPException` antes del `except Exception` |
+| ✅ Los 422 de colorimetría llegaban como 400 | Mensajes de error incorrectos | Corregido en `platform.py` |
 
 ### 5.3 Roadmap recomendado (orden de implementación)
 
 1. **Higiene y fuente única** (bajo riesgo):
-   - Subir el commit local de `backend`.
-   - Hacer merge de `frontend` (`6c0129b`) en `backend` o viceversa.
+   - ✅ Subir el commit local de `backend`.
+   - Hacer merge de `frontend` (`98c0da0`) en `backend` o viceversa.
    - Limpiar los artefactos versionados de las ramas 3D.
-   - Alinear `job.schema.json`.
+   - ✅ Alinear `job.schema.json` y mover `status=running` a la API interna.
 2. **Integrar el backend 3D en el monorepo:**
-   - Mover `backend-sam3d/services/` de `NoMas_3D_Object` a `workers/avatar/` (y `workers/garments/`).
+   - Mover `backend-sam3d/services/` de `Crear_Ropa_3D_Prueba` a `workers/avatar/` (y `workers/garments/`).
    - Envolverlos en el bucle de cola existente (`worker.py`), sustituyendo el stub.
    - El worker sube resultados al storage central y notifica vía `/api/internal/...`.
 3. **Endpoints asíncronos en el nodo central:**
    - `/avatars`, `/garments/{id}/fits` y `/jobs/{id}/events`, con progreso.
    - Timeout en Blender y *visibility timeout* en Redis.
-4. **BD MySQL, iteración 1** (núcleo de la sección 4.5) + autenticación básica, iterando sobre las preguntas pendientes.
+4. **BD MySQL** + autenticación — **en curso, adelantada**: acordar `diccionario-datos.md` → MySQL en Windows → modelos y migraciones.
 5. **Unificar el frontend:**
    - Portar el visor GLB de `NoMas_3D_Object` y el cuarto 3D de `NoMas_3D_ObjectLeo` a `frontend/src/features/`.
    - Conectar el onboarding (cuerpo y prenda) a los jobs.
@@ -472,7 +497,7 @@ storage/
    - Predicción de "costura viable" para evitar el fallback doble.
    - Pool de Blender.
    - Tallas grandes: revisar `FACTOR_RANGES` y las holguras.
-7. **Foto → malla de prenda** en el nodo GPU de visión (InstantMesh/Garment3DGen u otra opción, tras evaluar tiempo y VRAM).
+7. **Ampliar la creación desde fotos**: más tipos de prenda; medir tiempo, VRAM y peso.
 8. **Cuestionario + recomendaciones** (nodo de lenguaje; reutilizar el clasificador de `Worker-outfits` para etiquetar).
 9. **Social** (amigos → lobby con WebSocket).
 10. **Marketplace / favoritos / tienda.**
