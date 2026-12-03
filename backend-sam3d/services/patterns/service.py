@@ -22,6 +22,8 @@ from services.patterns.segmenter import PIECE_NAMES, SegmentationError, segment
 from services.patterns.sewing_lower import EASE, LowerBody
 
 PIECE_COLORS = {
+    "front_left": "#e5484d",
+    "front_right": "#f08a5d",
     "front": "#e5484d",
     "back": "#3e9be0",
     "sleeve_left_front": "#46b96b",

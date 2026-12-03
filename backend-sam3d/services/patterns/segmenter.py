@@ -31,6 +31,8 @@ from services.patterns.analyzer import (
 
 PIECE_NAMES = {
     "front": "Panel delantero",
+    "front_left": "Delantero izquierdo (chaqueta)",
+    "front_right": "Delantero derecho (chaqueta)",
     "back": "Panel trasero",
     "sleeve_left_front": "Manga izquierda delantera",
     "sleeve_left_back": "Manga izquierda trasera",

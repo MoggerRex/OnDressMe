@@ -82,3 +82,14 @@ llega al suelo; algún puño queda con un pliegue suelto.
 - La sin mangas y el short no se probaron con fotos reales.
 - Las fotos: prenda entera, de frente y de espalda, fondo liso de otro color.
 - El escote y el ancho no se leen de la foto en las camisas.
+
+## Chaquetas (tipo `jacket`)
+
+- **Lógica**: es la camisa de manga larga (`_open_jacket`): se cose el bloque `STANDARD["jacket"]` (más grande) con `sew_shirt_on_body`, igual que la playera, empezando con ajuste `loose` (luego `regular`; `tight` solo si se pide). Después se quitan las caras de una franja central del frente (`ZIPPER_HALF`, cortada por las columnas del patrón para que el borde salga recto). Con `open_front=false` no se corta. Sin pieza de cuello: el escote es el de la camisa.
+- **Abombado** (`services/jacket_shape.py` + `add_volume` en `patterns/sewing.py`): las piezas se cortan más amplias **antes** de coser, y Blender deja caer la tela sobrante con sus arrugas (antes se inflaba después y parecía globo). De la foto: `puff_from_photo` (ancho del cuerpo contra su bajo: recto ≤1.03 → 0 %, globo ≥1.2 → 100 %) y `cuff_from_photo` (ancho del puño contra el de la manga). `jacket_volume` da +5…15 % de contorno al cuerpo (nada en el bajo ni desde la sisa) y +4…12 % a las mangas a media altura; el puño se estrecha según la foto, hasta 75 % (`TIGHTEST_CUFF`; más estrecho, el brazo atravesaba la manga).
+- **Cuello ajustado** (`hug_neck`): abierta por delante, el escote no es un anillo y la espalda se caía. Tras coser, cada punto del escote se acerca a 1.2 cm del cuello a su altura, la espalda no queda más baja que los lados y sube 2.5 cm por el cuello (`NECK_RISE`); la tela de debajo lo sigue en 7 cm. Escote del bloque: 14 cm. (Probado fijar los hombros en Blender: la costura se disparaba.)
+- **Recorte con DINO**: el frente se divide en `front_left`/`front_right` (`segment_jacket`; si no, el segmentador de la camisa). La franja cortada no se usa de la foto; el ajuste de contorno usa la silueta completa. `_without_lining` quita de los colores del atlas el forro visible entre las solapas.
+- **Capas**: la chaqueta se cose solo sobre el cuerpo (unos 50 s, como las demás prendas), sin tener en cuenta lo que lleve debajo. En el navegador tiene prioridad 2 (`src/features/mannequin/layers.js`): oculta con una máscara lo que cubre de la playera (1) y del pantalón (0), y por la abertura se ve la playera. `under_id` sigue existiendo en el endpoint pero el panel ya no lo usa.
+- **Fondo**: `cut_photos` quita primero el fondo (máscara DINO limpiada con apertura y componente mayor) y recorta los patrones sobre la prenda sola.
+- **Endpoint**: `POST /wardrobe/{avatar_id}/create-from-photos` acepta `open_front` y `under_id`.
+- **Límites**: largo de la chaqueta fijo (estándar); el cierre puede desviarse ~10 px en el bajo; restos mínimos del piso en el borde de la foto; la máscara de capas deja algún punto suelto donde la playera atraviesa una manga.

@@ -14,6 +14,7 @@ from services.photo_texture import (
     cut_photos,
     garment_mask,
     load_photo,
+    _without_lining,
     match_faces,
     render_template,
     textured_glb,
@@ -66,6 +67,27 @@ class MatchFacesTests(unittest.TestCase):
         source = mesh_of(rng.random((30, 3)), faces, rng.random((30, 2)))
         other = mesh_of(rng.random((27, 3)), faces[:9], rng.random((27, 2)))
         self.assertIsNone(match_faces(source, other))
+
+
+class LiningTests(unittest.TestCase):
+    def test_the_lining_inside_the_collar_leaves_the_cut_but_the_flaps_stay(self):
+        photo = np.full((400, 400, 3), (230, 225, 210), np.uint8)
+        photo[90:150, 180:220] = (100, 60, 30)  # lining between the flaps
+        mask = np.zeros((400, 400), bool)
+        mask[60:400, 40:360] = True
+        kept, patch = _without_lining(photo, mask, (200.0, 60.0))
+        self.assertFalse(kept[120, 200])  # the lining
+        self.assertFalse(kept[70, 200])  # the back of the collar above it
+        self.assertTrue(kept[120, 120])  # a flap
+        self.assertEqual(tuple(photo[patch[1], patch[0]]), (230, 225, 210))
+
+    def test_a_collar_without_lining_is_left_alone(self):
+        photo = np.full((400, 400, 3), (230, 225, 210), np.uint8)
+        mask = np.zeros((400, 400), bool)
+        mask[60:400, 40:360] = True
+        kept, patch = _without_lining(photo, mask, (200.0, 60.0))
+        self.assertTrue(np.array_equal(kept, mask))
+        self.assertIsNone(patch)
 
 
 @unittest.skipUnless(DINO_REPO.is_dir(), "falta DINOv2 en la caché de torch hub")

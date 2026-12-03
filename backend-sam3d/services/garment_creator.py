@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 import trimesh
 
-UPPER = ("tshirt", "tank", "longsleeve")
+UPPER = ("tshirt", "tank", "longsleeve", "jacket")
 LOWER = ("pants", "shorts")
 GARMENT_TYPES = UPPER + LOWER
 # The one measure taken from the size; the photo gives the others in proportion.
@@ -33,6 +33,9 @@ STANDARD = {
                "neck": 19, "sleeve": 22, "angle": 35},
     "longsleeve": {"chest": 52, "length": 70, "hem": 50, "shoulder": 44, "armhole": 24,
                    "neck": 19, "sleeve": 60, "cuff": 11, "angle": 35},
+    # A jacket is the long-sleeve block, bigger, with the front cut at the zipper.
+    "jacket": {"chest": 56, "length": 64, "hem": 53, "shoulder": 47, "armhole": 26,
+               "neck": 14, "sleeve": 62, "cuff": 11, "angle": 35},
     "tank": {"chest": 50, "length": 68, "hem": 50, "shoulder": 34, "armhole": 26, "neck": 20},
     "pants": {"waist": 42, "hip": 52, "rise": 28, "length": 100, "hem": 19},
     "shorts": {"waist": 42, "hip": 52, "rise": 28, "length": 48, "hem": 27},
@@ -47,14 +50,14 @@ LABELS = {
     "chest": "Ancho de pecho", "length": "Largo", "hem": "Ancho del bajo", "shoulder": "Hombros",
     "armhole": "Sisa", "neck": "Escote", "sleeve": "Largo de manga", "cuff": "Puño",
     "angle": "Caída de manga (°)", "waist": "Cintura", "hip": "Cadera", "rise": "Tiro",
-    "slope": "Caída de hombro", "thigh": "Muslo", "knee": "Rodilla", "calf": "Pantorrilla",
+    "puff": "Abombado (%)", "slope": "Caída de hombro", "thigh": "Muslo", "knee": "Rodilla", "calf": "Pantorrilla",
     "style": "Corte",
 }
 FLAT_TO_3D = 0.772  # a tube of flat width W is 0.772 W wide when worn (ellipse 1 : 0.6)
 DEPTH = 0.232  # half depth of that tube per cm of flat width
 SPACING = 2.0  # cm between mesh vertices
 SHOULDER_SLOPE = 4.0
-FRONT_NECK_DROP, BACK_NECK_DROP = {"tshirt": 8, "longsleeve": 8, "tank": 11}, 2.5
+FRONT_NECK_DROP, BACK_NECK_DROP = {"tshirt": 8, "longsleeve": 8, "tank": 11, "jacket": 3}, 2.5
 
 
 def _smooth(x):
@@ -67,7 +70,8 @@ class _Piece:
 
     def __init__(self, flat: np.ndarray, depth: np.ndarray, pattern: np.ndarray | None = None,
                  worn: np.ndarray | None = None, keep: np.ndarray | None = None,
-                 outline: np.ndarray | None = None):
+                 outline: np.ndarray | None = None, flip: bool | None = None):
+        self.flip = flip  # set: the faces point out of the garment this way, whatever the flat shape says
         self.flat, self.depth = flat, depth
         self.pattern = flat if pattern is None else pattern  # its 2D cutting shape
         self.worn = flat * [FLAT_TO_3D, 1.0] if worn is None else worn  # x, y in 3D
@@ -313,12 +317,96 @@ def short_columns(m: dict) -> int:
     return int(np.clip(round(m["sleeve"] / full * total), 3, total))
 
 
+COLLAR_LEAN = np.radians(65)  # a collar lies out and over: this far from the vertical
+
+
+def _collar(m: dict, front: _Piece, back: _Piece, left: _Piece, right: _Piece, middle: int):
+    """The collar: one strip sewn along the neckline, open at the front.
+
+    Its first row is the neckline itself (the very points of the front halves and
+    the back, so sewing joins them); every next row goes out and down from it.
+    """
+    height = float(m.get("collar", 0))
+    if height <= 0:
+        return None
+    neck = m["neck"] / 2
+    inside = np.flatnonzero(np.abs(front.flat[-1, :, 0]) < neck)  # columns across the neck
+    first, last = int(inside[0]), int(inside[-1])
+    if first < 1 or last + 1 >= front.flat.shape[1] or first > middle or last < middle:
+        return None
+    # From the zipper on the wearer's left, round the back, to the zipper on the right.
+    top = (
+        [(left, slice(0, last + 2 - middle))]
+        + [(back, slice(last, first - 1, -1))]
+        + [(right, slice(first - 1, middle + 1))]
+    )
+    flat = np.concatenate([piece.flat[-1, columns] for piece, columns in top])
+    depth = np.concatenate([piece.depth[-1, columns] for piece, columns in top])
+    worn = flat * [FLAT_TO_3D, 1.0]
+    outward = np.stack([worn[:, 0], depth], 1) - [0.0, depth.mean()]  # (x, z) away from the neck's middle
+    outward /= np.maximum(np.linalg.norm(outward, axis=1), 1e-9)[:, None]
+
+    rows = max(2, int(round(height / SPACING)))
+    share = np.linspace(0.0, 1.0, rows + 1)[:, None]
+    reach = height * share
+    x = worn[None, :, 0] + reach * np.sin(COLLAR_LEAN) * outward[None, :, 0]
+    z = depth[None, :] + reach * np.sin(COLLAR_LEAN) * outward[None, :, 1]
+    y = worn[None, :, 1] + reach * np.cos(COLLAR_LEAN) * np.ones_like(x)
+    moved = np.stack([x, y], -1)
+    arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(np.column_stack([worn[:, 0], depth]), axis=0), axis=1))])
+    pattern = np.stack([np.broadcast_to(arc[None, :], x.shape), np.broadcast_to(height * share, x.shape)], -1)
+    piece = _Piece(moved / [FLAT_TO_3D, 1.0], z, pattern, moved)
+
+    # Faces point out of the collar: out and a little down, away from the neck.
+    cut = piece.faces(False)
+    points = np.column_stack([moved.reshape(-1, 2), z.ravel()])
+    triangle = points[cut]
+    normal = np.cross(triangle[:, 1] - triangle[:, 0], triangle[:, 2] - triangle[:, 0])
+    away = np.stack([outward[:, 0], np.zeros(len(outward)), outward[:, 1]], 1)
+    away = np.tile(away, (rows + 1, 1))[cut].mean(1) * np.cos(COLLAR_LEAN)
+    away[:, 1] -= np.sin(COLLAR_LEAN)
+    piece.flip = bool((normal * away).sum() < 0)
+    return piece
+
+
+def _jacket(m: dict) -> dict[str, _Piece]:
+    """Front halves (cut at the zipper), back and sleeves of a jacket.
+
+    `gap` (cm) pulls the two halves apart along the zipper line so the jacket
+    can be worn open; with 0 they share their edge and are sewn shut.
+    """
+    gap = float(m.get("gap", 0.0))
+    front, edges = _torso("jacket", m, back=False)
+    back, _ = _torso("jacket", m, back=True)
+    middle = front.flat.shape[1] // 2
+    pieces = {}
+    for name, columns, sign in (
+        ("front_left", slice(middle, None), 1.0),  # the wearer's left is +x
+        ("front_right", slice(0, middle + 1), -1.0),
+    ):
+        flat = front.flat[:, columns].copy()
+        edge = np.abs(flat[:, -1 if sign > 0 else 0, 0])[:, None]
+        # Biggest at the zipper, nothing at the side seam (which stays sewn).
+        flat[..., 0] += sign * gap * (1 - np.abs(flat[..., 0]) / np.maximum(edge, 1e-9)) ** 2
+        pieces[name] = _Piece(flat, front.depth[:, columns].copy())
+    pieces["back"] = back
+    for side in ("left", "right"):
+        ahead, behind = _sleeve(m, edges[side], side)
+        pieces[f"sleeve_{side}_front"], pieces[f"sleeve_{side}_back"] = ahead, behind
+    collar = _collar(m, front, back, pieces["front_left"], pieces["front_right"], middle)
+    if collar is not None:
+        pieces["collar"] = collar
+    return pieces
+
+
 def build_pieces(kind: str, m: dict) -> dict[str, _Piece]:
     if kind in LOWER:
         return {
             f"pant_{face}_{side}": _leg(m, side, face == "back")
             for side in ("left", "right") for face in ("front", "back")
         }
+    if kind == "jacket":
+        return _jacket(m)
     if kind == "tshirt":
         pieces = build_pieces("longsleeve", short_block(m))
         columns = short_columns(m)
@@ -378,7 +466,8 @@ def _assemble(kind: str, m: dict, sleeve_columns: int | None = None):
             cut = piece.faces(False)
             a, b, c = (flat[cut[:, i]] for i in range(3))
             signed = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
-            island.append((cut[:, ::-1] if (signed.sum() < 0) != ("back" in name) else cut) + count)
+            turned = (signed.sum() < 0) != ("back" in name) if piece.flip is None else piece.flip
+            island.append((cut[:, ::-1] if turned else cut) + count)
             along = (cut % piece.flat.shape[1]).max(axis=1)  # grid column of each face
             limit = sleeve_columns if name.startswith("sleeve") else None
             near.append(np.ones(len(cut), bool) if limit is None else along <= limit)
@@ -464,6 +553,31 @@ def _from_profile(kind: str, profile: dict, waist: int) -> dict:
     }
 
 
+def collar_height(mask: np.ndarray, length: float) -> int:
+    """Height (cm) of the collar of a jacket laid flat, or 0 when it has none.
+
+    The collar is what rises above the shoulder line at the middle of the cut-out:
+    the top of the garment in the columns of the neck against that in the columns
+    of the shoulders. The scale comes from the body, hem to shoulder, whose length
+    in cm is known.
+    """
+    ys, xs = np.nonzero(mask)
+    left, right = xs.min(), xs.max()
+    box, middle, bottom = right - left, (left + right) / 2, ys.max()
+
+    def tops(low, high):  # first garment row of the columns that far from the middle
+        columns = np.flatnonzero(np.abs(np.arange(mask.shape[1]) - middle) <= high * box)
+        columns = columns[np.abs(columns - middle) >= low * box]
+        columns = columns[mask[:, columns].any(axis=0)]
+        return np.argmax(mask[:, columns], axis=0) if len(columns) else np.array([bottom])
+
+    collar_top = tops(0.0, 0.06).min()
+    shoulder = float(np.median(tops(0.13, 0.17)))
+    scale = (bottom - shoulder) / max(length - SHOULDER_SLOPE, 1.0)  # pixels per cm
+    rise = (shoulder - collar_top) / max(scale, 1e-9)
+    return 0 if rise < 2.5 else int(round(np.clip(0.8 * rise, 4.0, 9.0)))  # the flaps lie up in a photo; worn they fold over
+
+
 def measure_from_photo(kind: str, mask: np.ndarray, size: str = "M") -> tuple[dict, float]:
     """Whole-centimetre measures whose pattern best matches the cut-out garment."""
     standard = STANDARD[kind]
@@ -520,12 +634,16 @@ def measure_from_photo(kind: str, mask: np.ndarray, size: str = "M") -> tuple[di
         best = {**start, "length": start["length"] * longer}
         if kind == "tshirt":  # cutting a sleeve shorter or longer sews the same
             best["sleeve"] = float(np.clip(sleeve, 0.7 * start["sleeve"], 1.5 * start["sleeve"]))
+        if kind == "jacket":
+            best["collar"] = collar_height(mask, best["length"])
         best_score = score(best)
     return {k: int(round(v)) for k, v in best.items()}, best_score
 
 
 def mesh_measures(kind: str, m: dict) -> dict:
     """What the 3D mesh is built from: for tops, the block that was tested."""
+    if kind == "jacket":  # the block of the size, with the collar the photo shows
+        return {**STANDARD[kind], "collar": m.get("collar", 0)}
     return dict(STANDARD[kind]) if kind in UPPER else m
 
 
@@ -552,7 +670,7 @@ def length_edits(kind: str, m: dict) -> dict:
         return {}
     factor = (m["length"] / m[base]) / (standard["length"] / standard[base])
     factor = float(np.clip(round(factor, 2), 0.75, 1.35))
-    names = ("front", "back") if kind in UPPER else (
+    names = (("front_left", "front_right", "back") if kind == "jacket" else ("front", "back")) if kind in UPPER else (
         "pant_front_left", "pant_front_right", "pant_back_left", "pant_back_right"
     )
     return {} if abs(factor - 1) < 0.03 else {name: {"width": 1.0, "length": factor} for name in names}

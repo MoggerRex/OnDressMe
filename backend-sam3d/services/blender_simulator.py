@@ -161,8 +161,9 @@ def sew_shirt_on_body(
     body_landmarks: dict[str, np.ndarray],
     fit: str = "regular",
     edits: dict | None = None,
+    volume: dict | None = None,
 ) -> tuple[bytes, dict, int]:
-    """Cut the shirt into its pieces and sew them on the avatar.
+    """Cut the shirt into its pieces and sew them on the avatar (`volume`: see `add_volume`).
 
     Returns (GLB with the uploaded topology and materials, metrics,
     intersecting triangle pairs). Raises SegmentationError when the pieces
@@ -177,7 +178,7 @@ def sew_shirt_on_body(
     scale_y = float(torso_height / np.ptp(mesh.vertices[:, 1]))
     try:
         final, report = sew_on_body(
-            _find_blender(), mesh, segmentation, body_mesh, body_landmarks, scale_y, fit, edits
+            _find_blender(), mesh, segmentation, body_mesh, body_landmarks, scale_y, fit, edits, volume=volume
         )
     except RuntimeError as error:
         raise GarmentSimulationError(str(error)) from error

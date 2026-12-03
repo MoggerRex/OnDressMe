@@ -529,8 +529,14 @@ async def create_from_photos(
     garment_type: str = Form(...),
     size: str = Form(default="M"),
     fit: str = Form(default="regular"),
+    open_front: bool = Form(default=True),
+    under_id: str = Form(default=""),
 ):
-    """A new garment made from its front and back photos (no 3D model needed)."""
+    """A new garment made from its front and back photos (no 3D model needed).
+
+    `open_front` and `under_id` only matter for jackets: worn open or zipped,
+    over the garment of the wardrobe with that id.
+    """
     body_mesh, body_landmarks = _cached_avatar(avatar_id)
     if body_mesh is None or body_landmarks is None:
         raise HTTPException(status_code=404, detail="Genera el maniquí de nuevo.")
@@ -542,6 +548,7 @@ async def create_from_photos(
         result = await run_in_threadpool(
             create_garment, body_mesh, body_landmarks, body_id, *photos,
             garment_type.strip().lower(), size.strip().upper(), fit.strip().lower(),
+            open_front, under_id.strip() or None,
         )
     except (PhotoError, SegmentationError, GarmentPipelineError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

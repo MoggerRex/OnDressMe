@@ -6,6 +6,7 @@ const TYPES = [
   ['tshirt', 'Camiseta de manga corta'],
   ['tank', 'Camiseta sin mangas'],
   ['longsleeve', 'Camisa de manga larga'],
+  ['jacket', 'Chaqueta'],
   ['pants', 'Pantalón'],
   ['shorts', 'Short'],
 ];
@@ -58,6 +59,7 @@ function Pattern({ piece }) {
 
 export default function CreatePanel({ avatarId, busy, onCreate }) {
   const [garmentType, setGarmentType] = useState('tshirt');
+  const [openFront, setOpenFront] = useState(true);
   const [size, setSize] = useState('M');
   const [fit, setFit] = useState('regular');
   const [photos, setPhotos] = useState({ front: null, back: null });
@@ -77,7 +79,7 @@ export default function CreatePanel({ avatarId, busy, onCreate }) {
     setError('');
     setResult(null);
     try {
-      setResult(await onCreate({ ...photos, garmentType, size, fit }));
+      setResult(await onCreate({ ...photos, garmentType, size, fit, openFront: garmentType !== 'jacket' || openFront }));
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -117,6 +119,13 @@ export default function CreatePanel({ avatarId, busy, onCreate }) {
             </select>
           </label>
         </div>
+        {garmentType === 'jacket' && (
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input type="checkbox" checked={openFront} disabled={locked}
+              onChange={(event) => change(() => setOpenFront(event.target.checked))} />
+            Abierta (cortar el frente por el cierre; se ve la playera de abajo)
+          </label>
+        )}
         {SIDES.map(([side, label]) => (
           <PhotoInput key={side} id={`create-${side}`} label={label} file={photos[side]} disabled={locked}
             onChange={(file) => change(() => setPhotos((current) => ({ ...current, [side]: file })))} />

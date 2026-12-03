@@ -5,6 +5,7 @@ const garmentLabels = {
   tshirt: 'Camiseta',
   tank: 'Sin mangas',
   longsleeve: 'Manga larga',
+  jacket: 'Chaqueta',
   shorts: 'Short',
   pants: 'Pantalón',
   shoes: 'Zapatos',

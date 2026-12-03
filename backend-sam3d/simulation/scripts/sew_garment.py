@@ -75,7 +75,8 @@ def main():
     settings.tension_stiffness = 15.0
     settings.compression_stiffness = 15.0
     settings.shear_stiffness = 6.0
-    settings.bending_stiffness = 0.15
+    # Leather and padded jackets bend less than a T-shirt: they pass their own value.
+    settings.bending_stiffness = float(data["bending"]) if "bending" in data else 0.15
     settings.tension_damping = 10.0
     settings.compression_damping = 10.0
     settings.shear_damping = 8.0

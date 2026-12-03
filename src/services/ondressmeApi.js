@@ -167,13 +167,15 @@ export async function addGarmentPhotos(avatarId, garmentId, front, back) {
   };
 }
 
-export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit }) {
+export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit, openFront = true, underId = '' }) {
   const formData = new FormData();
   formData.append('front', front);
   formData.append('back', back);
   formData.append('garment_type', garmentType);
   formData.append('size', size);
   formData.append('fit', fit);
+  formData.append('open_front', String(openFront));
+  formData.append('under_id', underId);
   let response;
   try {
     response = await fetch(

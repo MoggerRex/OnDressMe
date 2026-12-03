@@ -26,6 +26,7 @@ from services.garment_pipeline import (
     load_garment_mesh,
     read_garment_scene,
 )
+from services.jacket import segment_jacket
 from services.photo_texture import PhotoError, photo_garment
 from services.patterns.lower_segmenter import segment_lower
 from services.patterns.segmenter import SegmentationError, segment
@@ -405,7 +406,8 @@ def texture_garment(
     if found is None or source is None or found[0]["garment_type"] == "shoes":
         raise PhotoError("Esa prenda no admite fotos. Vuelve a subir su malla y simúlala.")
     item, file_path = found
-    upper = item["garment_type"] in UPPER_GARMENT_TYPES
+    jacket = item["garment_type"] == "jacket"
+    upper = item["garment_type"] in UPPER_GARMENT_TYPES or jacket
     fitted = read_garment_scene(file_path.read_bytes(), file_path.name)[0]
 
     def sources():  # the mesh as uploaded, or refined as sewing / direct fit do
@@ -416,13 +418,21 @@ def texture_garment(
             yield scene
 
     # Made from photos: no collar piece, so pin it to the neckline and line the inside.
+    # (A jacket is a long-sleeve cut open at its zipper: lined, and cut at the zipper.)
+    def jacket_pieces(mesh):  # open: two halves at the zipper; zipped: a shirt's pieces
+        try:
+            return segment_jacket(mesh)
+        except SegmentationError:
+            return segment(mesh)
+
     made_here = upper and item["source_filename"].startswith("creada_")
     glb, previews = photo_garment(
-        sources(), fitted, segment if upper else segment_lower, front, back, PIECE_COLORS, made_here
+        sources(), fitted, jacket_pieces if jacket else segment if upper else segment_lower,
+        front, back, PIECE_COLORS, made_here and not jacket, made_here, jacket,
     )
 
     photo_id = source_fingerprint(
-        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v6"
+        item["source_sha256"].encode() + source_fingerprint(front).encode() + back + b"|photo-v8"
     )
     with _processing_lock(f"{body_id}:{item['garment_type']}:{photo_id}"):
         cached = find_cached_garment(body_id, photo_id, item["garment_type"])

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import {
   ContactShadows,
@@ -7,6 +7,7 @@ import {
   useGLTF,
 } from '@react-three/drei';
 import useObjectUrl from '../../hooks/useObjectUrl';
+import { applyLayers } from './layers';
 
 const pendingDisposals = new WeakMap();
 
@@ -76,19 +77,24 @@ function AvatarModel({ url }) {
   return <primitive object={scene} dispose={null} />;
 }
 
-function GarmentModel({ id, blob, onLoaded }) {
+function GarmentModel({ id, blob, onLoaded, onScene }) {
   const url = useObjectUrl(blob);
   const notifyLoaded = useCallback(() => onLoaded(id), [id, onLoaded]);
+  const notifyScene = useCallback((scene) => onScene(id, scene), [id, onScene]);
   if (!url) return null;
 
-  return <LoadedGltf url={url} onLoaded={notifyLoaded} />;
+  return <LoadedGltf url={url} onLoaded={notifyLoaded} onScene={notifyScene} />;
 }
 
-function LoadedGltf({ url, onLoaded }) {
+function LoadedGltf({ url, onLoaded, onScene }) {
   const scene = useDisposableGltf(url);
   useEffect(() => {
     if (onLoaded) onLoaded();
   }, [onLoaded, scene]);
+  useEffect(() => {
+    onScene?.(scene);
+    return () => onScene?.(null);
+  }, [onScene, scene]);
   return <primitive object={scene} dispose={null} />;
 }
 
@@ -99,6 +105,26 @@ export default function MannequinScene({
   onDropGarment,
   onGarmentLoaded,
 }) {
+  // Loaded garment scenes by id: the layer priority hides what a higher layer covers.
+  const [scenes, setScenes] = useState({});
+  const handleScene = useCallback((id, scene) => {
+    setScenes((current) => {
+      if (current[id] === (scene || undefined)) return current;
+      const rest = { ...current };
+      delete rest[id];
+      return scene ? { ...rest, [id]: scene } : rest;
+    });
+  }, []);
+  const worn = garments.map((garment) => `${garment.id}:${garment.type}`).join('|');
+  useEffect(() => {
+    const entries = worn
+      .split('|')
+      .map((item) => item.split(':'))
+      .filter(([id]) => scenes[id])
+      .map(([id, type]) => ({ type, scene: scenes[id] }));
+    applyLayers(entries);
+  }, [worn, scenes]);
+
   function handleDragOver(event) {
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
@@ -127,6 +153,7 @@ export default function MannequinScene({
             id={garment.id}
             blob={garment.blob}
             onLoaded={onGarmentLoaded}
+            onScene={handleScene}
           />
         ))}
         <ContactShadows

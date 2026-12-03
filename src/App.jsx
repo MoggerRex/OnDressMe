@@ -28,6 +28,7 @@ const garmentLabels = {
   tshirt: { name: 'camiseta', article: 'una camiseta' },
   tank: { name: 'camiseta sin mangas', article: 'una camiseta sin mangas' },
   longsleeve: { name: 'camisa manga larga', article: 'una camisa de manga larga' },
+  jacket: { name: 'chaqueta', article: 'una chaqueta' },
   pants: { name: 'pantalón', article: 'un pantalón' },
   shorts: { name: 'short', article: 'un short' },
   shoes: { name: 'zapatos', article: 'un par de zapatos (o un zapato)' },
@@ -85,6 +86,7 @@ export default function App() {
   const sceneGarments = Object.entries(garmentModels).map(([id, blob]) => ({
     id,
     blob,
+    type: wardrobeItems.find((item) => item.id === id)?.garment_type,
   }));
 
   async function handleAdjustAvatar(shape) {
