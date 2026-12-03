@@ -38,14 +38,41 @@ import { colorimetrySummary, useColorimetryResult } from '../features/colorimetr
 import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
 import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
 
+// Ícono del clóset (ropero de dos puertas), dibujado con el mismo estilo de trazo que los de lucide
+function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="3" y="2" width="18" height="20" rx="2.5" />
+      <path d="M12 2v20" />
+      <path d="M9 9.5v3" />
+      <path d="M15 9.5v3" />
+    </svg>
+  );
+}
+
 const SECTIONS = [
-  { id: 'studio', label: 'Studio', icon: Sparkles },
-  { id: 'closet', label: 'My closet', icon: Shirt },
+  { id: 'studio', label: 'Studio', icon: Shirt },
+  { id: 'closet', label: 'My closet', icon: WardrobeIcon },
   { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const FIT_OPTIONS = ['Relaxed', 'Classic', 'Tailored'];
+// Tipos de prenda que pide el generador 3D (la lista del flujo de prendas), en inglés como el resto de la interfaz.
+const GARMENT_TYPE_OPTIONS = ['Short-sleeve T-shirt', 'Sleeveless T-shirt', 'Long-sleeve shirt', 'Jacket', 'Blazer', 'Pants', 'Shorts'];
 const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
 const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
@@ -428,6 +455,82 @@ function FilterSelect({ label, value, options, onChange }) {
   );
 }
 
+// Lista desplegable de los formularios: la de HTML la dibuja el sistema y se sale de la pantalla; esta se queda dentro,
+// con su propio scroll, y se abre hacia arriba si abajo no hay espacio.
+function FormSelect({ label, value, placeholder, options, onChange }) {
+  const [menu, setMenu] = useState(null); // { top, left, width, maxHeight } mientras está abierta
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !rootRef.current?.contains(event.target)) setMenu(null);
+    };
+    const closeOnMove = () => setMenu(null);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('resize', closeOnMove);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('resize', closeOnMove);
+    };
+  }, [menu]);
+
+  function toggle() {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    const rect = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const wanted = Math.min(options.length * 38 + 10, 260);
+    const openUp = below < Math.min(wanted, 170) && above > below;
+    const maxHeight = Math.max(110, Math.min(wanted, openUp ? above : below));
+    setMenu({ left: rect.left, width: rect.width, maxHeight, ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }) });
+  }
+
+  return (
+    <div className="form-select" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        className="form-select-trigger"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={Boolean(menu)}
+        aria-label={label}
+        onClick={toggle}
+      >
+        <span className={value ? '' : 'is-placeholder'}>{value || placeholder}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {menu && (
+        <div className="form-select-menu" role="listbox" aria-label={label} style={menu}>
+          {options.map((option) => (
+            <button
+              key={option}
+              className="form-select-option"
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              onClick={() => {
+                onChange(option);
+                setMenu(null);
+                triggerRef.current?.focus();
+              }}
+            >
+              <span>{option}</span>
+              {value === option && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProfileAvatar({ photo, name }) {
   return (
     <div className="profile-avatar" aria-label={`${name}'s profile photo`}>
@@ -524,7 +627,7 @@ export default function Main() {
   const colorimetry = useColorimetryResult(); // resultado del análisis de colorimetría (null hasta que se haga)
   const [closetNotice, setClosetNotice] = useState('');
   const [closetAddOpen, setClosetAddOpen] = useState(false);
-  const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
+  const [closetDraft, setClosetDraft] = useState({ file: null, backFile: null, category: '', fit: '' });
   const [closetAddError, setClosetAddError] = useState('');
   const [closetEditMode, setClosetEditMode] = useState(false);
   const [editingClosetItem, setEditingClosetItem] = useState(null);
@@ -547,6 +650,8 @@ export default function Main() {
   const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
   const [lobbyNotice, setLobbyNotice] = useState('');
   const uploadInputRef = useRef(null);
+  const uploadBackInputRef = useRef(null);
+  const profileAvatarInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
@@ -886,29 +991,34 @@ export default function Main() {
     }
   }
 
-  function handlePhotoUpload(event) {
+  // side: 'file' (foto frontal) o 'backFile' (foto trasera); la conversión a 3D va a necesitar las dos.
+  function handlePhotoUpload(event, side = 'file') {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetDraft((current) => ({ ...current, [side]: null }));
       setClosetAddError('Choose an image file to add an item.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetDraft((current) => ({ ...current, [side]: null }));
       setClosetAddError('Choose an image smaller than 15 MB.');
       return;
     }
-    setClosetDraft((current) => ({ ...current, file }));
+    setClosetDraft((current) => ({ ...current, [side]: file }));
     setClosetAddError('');
   }
 
   function addClosetItem(event) {
     event.preventDefault();
-    const { file, category, fit } = closetDraft;
+    const { file, backFile, category, fit } = closetDraft;
     if (!file) {
-      setClosetAddError('Choose a photo for this item.');
+      setClosetAddError('Upload the front photo of this item.');
+      return;
+    }
+    if (!backFile) {
+      setClosetAddError('Upload the back photo of this item.');
       return;
     }
     if (!CATEGORIES.includes(category) || category === 'All') {
@@ -923,10 +1033,12 @@ export default function Main() {
     resetWardrobeFilters();
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
+    const backImage = URL.createObjectURL(backFile);
+    objectUrlsRef.current.add(backImage);
     const item = {
       id: `upload-${Date.now()}`,
       name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
-      detail: `${category} · ${fit} fit`,
+      detail: `${category} · ${FIT_OPTIONS.includes(fit) ? `${fit} fit` : fit}`,
       category,
       kind: 'photo',
       type: CATEGORY_ITEM_TYPES[category],
@@ -935,19 +1047,20 @@ export default function Main() {
       seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
       styles: ['Classic', 'Relaxed', 'Minimal'],
       image,
+      backImage,
       tag: 'NEW',
     };
     setWardrobe((current) => [item, ...current]);
     setActiveCategory('All');
     setClosetNotice('Photo added to your closet. Garment-to-3D conversion is not available yet.');
-    setClosetDraft({ file: null, category: '', fit: '' });
+    setClosetDraft({ file: null, backFile: null, category: '', fit: '' });
     setClosetAddError('');
     setClosetAddOpen(false);
   }
 
   function closeClosetAdd() {
     setClosetAddOpen(false);
-    setClosetDraft({ file: null, category: '', fit: '' });
+    setClosetDraft({ file: null, backFile: null, category: '', fit: '' });
     setClosetAddError('');
   }
 
@@ -1171,8 +1284,10 @@ export default function Main() {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setProfileError('Choose an image file for your profile photo.');
+      setProfileBannerError('Choose an image file for your profile photo.');
       return;
     }
+    setProfileBannerError('');
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
     setProfilePhoto(image);
@@ -1533,7 +1648,7 @@ export default function Main() {
           aria-label="Add item"
           aria-haspopup="dialog"
           onClick={() => {
-            setClosetDraft({ file: null, category: '', fit: '' });
+            setClosetDraft({ file: null, backFile: null, category: '', fit: '' });
             setClosetAddError('');
             setClosetAddOpen(true);
           }}
@@ -1542,10 +1657,10 @@ export default function Main() {
         </button>
       </div>
       {closetAddOpen && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeClosetAdd();
         }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
+          <section className="profile-dialog closet-add-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
             <div className="dialog-heading">
               <h2 id="add-closet-item-title">Add a piece to your closet</h2>
               <button className="icon-button" type="button" onClick={closeClosetAdd} aria-label="Close add item form">
@@ -1553,44 +1668,47 @@ export default function Main() {
               </button>
             </div>
             <form onSubmit={addClosetItem}>
-              <div className="dialog-photo-row">
-                <input
-                  ref={uploadInputRef}
-                  className="sr-only"
-                  type="file"
-                  accept="image/*"
-                  aria-label="Choose an item photo"
-                  onChange={handlePhotoUpload}
-                />
-                <button className="button button-outline" type="button" onClick={() => uploadInputRef.current?.click()}>
-                  <Upload size={15} /> {closetDraft.file ? 'Photo selected' : 'Choose a photo'}
-                </button>
-                {closetDraft.file && <span>{closetDraft.file.name}</span>}
+              <div className="dialog-photo-pair">
+                {[
+                  { side: 'file', label: 'front', ref: uploadInputRef },
+                  { side: 'backFile', label: 'back', ref: uploadBackInputRef },
+                ].map(({ side, label, ref }) => (
+                  <div className="dialog-photo-slot" key={side}>
+                    <input
+                      ref={ref}
+                      className="sr-only"
+                      type="file"
+                      accept="image/*"
+                      aria-label={`Choose the ${label} photo of the item`}
+                      onChange={(event) => handlePhotoUpload(event, side)}
+                    />
+                    <button className="button button-outline" type="button" onClick={() => ref.current?.click()}>
+                      <Upload size={15} /> {closetDraft[side] ? `${label === 'front' ? 'Front' : 'Back'} photo selected` : `Upload ${label} photo`}
+                    </button>
+                    {closetDraft[side] && <span>{closetDraft[side].name}</span>}
+                  </div>
+                ))}
               </div>
-              <label className="form-field">Category
-                <select
-                  required
+              <div className="form-field">
+                <span>Category</span>
+                <FormSelect
+                  label="Category"
+                  placeholder="Choose a category"
                   value={closetDraft.category}
-                  onChange={(event) => setClosetDraft((current) => ({ ...current, category: event.target.value }))}
-                >
-                  <option value="">Choose a category</option>
-                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">Fit
-                <select
-                  required
+                  options={CATEGORIES.filter((category) => category !== 'All')}
+                  onChange={(category) => setClosetDraft((current) => ({ ...current, category }))}
+                />
+              </div>
+              <div className="form-field">
+                <span>Fit</span>
+                <FormSelect
+                  label="Fit"
+                  placeholder="Choose a fit"
                   value={closetDraft.fit}
-                  onChange={(event) => setClosetDraft((current) => ({ ...current, fit: event.target.value }))}
-                >
-                  <option value="">Choose a fit</option>
-                  <option>Relaxed</option>
-                  <option>Classic</option>
-                  <option>Tailored</option>
-                </select>
-              </label>
+                  options={[...FIT_OPTIONS, ...GARMENT_TYPE_OPTIONS]}
+                  onChange={(fit) => setClosetDraft((current) => ({ ...current, fit }))}
+                />
+              </div>
               {closetAddError && <p className="inline-notice error-notice" role="alert">{closetAddError}</p>}
               <div className="dialog-actions">
                 <button className="button dialog-button" type="button" onClick={closeClosetAdd}>Cancel</button>
@@ -2082,8 +2200,11 @@ export default function Main() {
           <div className="banner-menu" role="menu" aria-label="Banner options">
             {bannerMenu === 'menu' ? (
               <>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileAvatarInputRef.current?.click(); }}>
+                  <UserRound size={15} /> Upload profile photo
+                </button>
                 <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileBannerInputRef.current?.click(); }}>
-                  <Upload size={15} /> Upload a photo
+                  <Upload size={15} /> Upload banner photo
                 </button>
                 <button className="banner-menu-item" type="button" role="menuitem" onClick={() => setBannerMenu('color')}>
                   <Palette size={15} /> Change color
@@ -2117,6 +2238,14 @@ export default function Main() {
             <Trash2 size={14} />
           </button>
         )}
+        <input
+          ref={profileAvatarInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile photo"
+          onChange={handleProfilePhotoUpload}
+        />
         <input
           ref={profileBannerInputRef}
           className="sr-only"

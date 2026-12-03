@@ -5155,3 +5155,166 @@
     background-color: var(--surface) !important; /* el tema oscuro fija el fondo de :root con más especificidad */
   }
 }
+
+/* Editor de perfil (pantallas anchas): el visor 3D nunca queda más bajo que su lienzo; si no cabe, se desplaza el
+   cuadro entero. Antes el visor se encogía y recortaba al maniquí (la cabeza) aunque sobrara espacio */
+@media (min-width: 901px) {
+  .profile-editor-dialog {
+    overflow-y: auto;
+  }
+
+  .profile-editor-form {
+    flex: 1 0 auto;
+  }
+
+  .profile-editor-layout {
+    min-height: 380px;
+  }
+
+  .profile-editor-viewer {
+    min-height: 380px;
+  }
+}
+
+/* Subir prenda: cuadro centrado también en celular (los demás cuadros salen desde abajo) y dos fotos, frontal y trasera */
+.dialog-backdrop.is-centered {
+  align-items: center;
+  padding: 20px;
+}
+
+.closet-add-dialog {
+  width: min(100%, 520px);
+  border-radius: 12px;
+}
+
+.dialog-photo-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dialog-photo-slot {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+}
+
+.dialog-photo-slot .button {
+  width: 100%;
+  min-width: 0;
+  padding-right: 8px;
+  padding-left: 8px;
+  white-space: normal;
+  text-align: center;
+}
+
+.dialog-photo-slot > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .dialog-backdrop.is-centered .closet-add-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    padding: 21px 18px 18px;
+    border-radius: 14px;
+  }
+}
+
+/* Lista desplegable propia de los formularios (se queda dentro de la pantalla) */
+.form-select {
+  position: relative;
+}
+
+.form-select-trigger {
+  display: flex;
+  width: 100%;
+  height: 41px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-select-trigger .is-placeholder {
+  color: var(--muted);
+}
+
+.form-select-menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+  overscroll-behavior: contain;
+}
+
+.form-select-option {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-select-option:hover,
+.form-select-option[aria-selected="true"] {
+  background: var(--olive-pale);
+}
+
+/* Subir foto: borde punteado, como una zona para soltar o elegir un archivo */
+.dialog-photo-slot .button {
+  border: 1.5px dashed var(--line-strong);
+  background: transparent;
+}
+
+/* Studio en celular: el lienzo 3D llega hasta el borde visible del panel de ropa (antes quedaba 55px más corto y
+   recortaba al maniquí al acercarlo) */
+@media (max-width: 640px) {
+  .stage-canvas {
+    inset: 0 -10px 24px;
+  }
+}
+
+/* Botones del visor (compartir, luz, reiniciar) en tema oscuro: fondo #111111 liso */
+:root[data-theme="dark"] .stage-actions > .stage-action-button,
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button,
+:root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover,
+:root[data-theme="dark"] .stage-share-button {
+  background: #111111;
+}
+
+/* Botones del visor (compartir, luz, reiniciar) en tema claro: blanco liso; en oscuro siguen en #111111 (regla anterior) */
+.stage-actions > .stage-action-button,
+.stage-actions > .lighting-control > .stage-action-button,
+.stage-actions > .stage-action-button:hover,
+.stage-actions > .lighting-control > .stage-action-button:hover,
+.stage-share-button {
+  background: #ffffff;
+}
