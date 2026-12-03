@@ -6,10 +6,11 @@ import './IntroAnimation.css';
 // Luego la cámara se acerca al logo y lo atraviesa por el hueco de debajo del gancho, como si cruzara una máscara, y la
 // página aparece por ese hueco. En tema oscuro los colores se invierten. Corre una vez por cada carga de la página
 // (un toque o una tecla acortan el viaje). Todo es vectorial, así que se mantiene nítido al acercarse.
-const FALL_AT = 800; // ms: el gancho se ve solo antes de que caigan las letras
-const SETTLE_AT = FALL_AT + 2800; // caída (~0.8 s) + balanceo (~2 s)
-const ZOOM_MS = 1700;
-const SKIP_MS = 650;
+const FALL_AT = 100; // ms: el gancho se ve solo antes de que caigan las letras
+const SETTLE_AT = 1500; // caída (~0.6 s) + balanceo (~1 s, empieza al impacto)
+const HOLE_R = LOGO_HOLE.radius * 1.05; // semidiagonal del rombo central
+const ZOOM_MS = 1000;
+const SKIP_MS = 400;
 
 let played = false;
 
@@ -37,17 +38,21 @@ export default function IntroAnimation() {
     const logoPx = Math.min(Math.max(150, vw * 0.46), 230);
     const startW = vw / (logoPx / LOGO_SIZE.width);
     // Ancho final: la ventana (con su diagonal) cabe dentro del hueco, así no queda nada del logo a la vista.
-    const finalW = (2 * LOGO_HOLE.radius * 0.8) / Math.sqrt(1 + aspect * aspect);
+    const finalW = (0.9 * HOLE_R) / (1 + aspect);
     const e = easeInQuad(progress); // la cámara acelera al acercarse
     const w = startW * Math.exp(Math.log(finalW / startW) * e);
     const h = w * aspect;
+    // Las letras parten justo por encima del borde superior de la pantalla (en unidades del logo), sea cual sea su forma.
+    svg.style.setProperty('--intro-drop', `-${Math.ceil(160 - (LOGO_SIZE.height / 2 - (startW * aspect) / 2) + 40)}px`);
     const startC = { x: LOGO_SIZE.width / 2, y: LOGO_SIZE.height / 2 };
     const move = smooth(clamp01(progress / 0.8)); // se desliza hacia el hueco mientras se acerca
     const cx = startC.x + (LOGO_HOLE.x - startC.x) * move;
     const cy = startC.y + (LOGO_HOLE.y - startC.y) * move;
     svg.setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
-    // El hueco de la máscara se abre en el centro del hueco del logo mientras la cámara se acerca.
-    hole.setAttribute('r', String(LOGO_HOLE.radius * 0.9 * smooth(clamp01((progress - 0.12) / 0.4))));
+    // El rombo está fijo en el hueco. Empieza a volverse transparente un poco antes de que la ventana quepa dentro de él
+    // (f ~ 1.3) y termina del todo transparente al final del zoom (f = 0.45).
+    const f = (w + h) / 2 / HOLE_R;
+    hole.setAttribute('fill-opacity', String(smooth(clamp01((1.3 - f) / 0.85))));
   }
 
   useLayoutEffect(() => {
@@ -111,7 +116,12 @@ export default function IntroAnimation() {
           {/* La máscara deja pasar la página por el hueco del logo */}
           <mask id="intro-hole" maskUnits="userSpaceOnUse" x="-20000" y="-20000" width="40000" height="40000">
             <rect x="-20000" y="-20000" width="40000" height="40000" fill="#fff" />
-            <circle ref={holeRef} cx={LOGO_HOLE.x} cy={LOGO_HOLE.y} r="0" fill="#000" />
+            <polygon
+              ref={holeRef}
+              points={`${LOGO_HOLE.x},${LOGO_HOLE.y - HOLE_R} ${LOGO_HOLE.x + HOLE_R},${LOGO_HOLE.y} ${LOGO_HOLE.x},${LOGO_HOLE.y + HOLE_R} ${LOGO_HOLE.x - HOLE_R},${LOGO_HOLE.y}`}
+              fill="#000"
+              fillOpacity="0"
+            />
           </mask>
         </defs>
         <rect x="-20000" y="-20000" width="40000" height="40000" fill={bg} mask="url(#intro-hole)" />

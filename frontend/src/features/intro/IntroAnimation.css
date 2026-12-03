@@ -21,7 +21,7 @@
 /* El gancho no se mueve. La O y la N cuelgan de él: giran desde un punto justo debajo de la barra (unidades del logo) */
 .intro-letter {
   opacity: 0;
-  transform: translateY(-1400px);
+  transform: translateY(var(--intro-drop, -800px));
 }
 
 .intro-o { transform-origin: 108px 150px; }
@@ -30,38 +30,39 @@
 .intro-letter.is-falling {
   opacity: 1;
   animation:
-    intro-drop .8s cubic-bezier(.5, 0, .75, .4) both,
-    intro-swing 2s ease-out .8s forwards;
+    intro-drop .6s cubic-bezier(.4, 0, .8, .45) both,
+    intro-swing 1s linear .43s forwards;
 }
 
 .intro-n.is-falling {
   animation:
-    intro-drop .8s cubic-bezier(.5, 0, .75, .4) .12s both,
-    intro-swing-n 2.1s ease-out .92s forwards;
+    intro-drop .6s cubic-bezier(.4, 0, .8, .45) .12s both,
+    intro-swing-n 1s linear .55s forwards;
 }
 
 @keyframes intro-drop {
-  0% { transform: translateY(-1400px); }
+  0% { transform: translateY(var(--intro-drop, -800px)); }
   72% { transform: translateY(7px); }
   100% { transform: translateY(0); }
 }
 
 @keyframes intro-swing {
-  0% { transform: rotate(0); }
-  14% { transform: rotate(9deg); }
-  32% { transform: rotate(-6.5deg); }
-  50% { transform: rotate(4deg); }
-  66% { transform: rotate(-2.3deg); }
-  82% { transform: rotate(1.1deg); }
-  100% { transform: rotate(0); }
+  0% { transform: rotate(0); animation-timing-function: ease-in-out; }
+  14% { transform: rotate(9deg); animation-timing-function: ease-in-out; }
+  32% { transform: rotate(-6.5deg); animation-timing-function: ease-in-out; }
+  50% { transform: rotate(4deg); animation-timing-function: ease-in-out; }
+  66% { transform: rotate(-2.3deg); animation-timing-function: ease-in-out; }
+  82% { transform: rotate(1.1deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(0); animation-timing-function: ease-in-out; }
 }
 
 @keyframes intro-swing-n {
-  0% { transform: rotate(0); }
-  14% { transform: rotate(-8deg); }
-  32% { transform: rotate(6deg); }
-  50% { transform: rotate(-3.6deg); }
-  66% { transform: rotate(2deg); }
-  82% { transform: rotate(-1deg); }
-  100% { transform: rotate(0); }
+  0% { transform: rotate(0); animation-timing-function: ease-in-out; }
+  14% { transform: rotate(-8deg); animation-timing-function: ease-in-out; }
+  32% { transform: rotate(6deg); animation-timing-function: ease-in-out; }
+  50% { transform: rotate(-3.6deg); animation-timing-function: ease-in-out; }
+  66% { transform: rotate(2deg); animation-timing-function: ease-in-out; }
+  82% { transform: rotate(-1deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(0); animation-timing-function: ease-in-out; }
 }
+
