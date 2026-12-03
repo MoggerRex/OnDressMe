@@ -17,6 +17,7 @@ import {
   Share2,
   Settings,
   Shirt,
+  SlidersHorizontal,
   ShoppingBag,
   Sparkles,
   SquarePen,
@@ -535,6 +536,7 @@ export default function Main() {
   const [colorFilter, setColorFilter] = useState('Color');
   const [seasonFilter, setSeasonFilter] = useState('Season');
   const [styleFilter, setStyleFilter] = useState('Style');
+  const [wardrobeFiltersOpen, setWardrobeFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [lightingMode, setLightingMode] = useState('neutral');
@@ -587,8 +589,6 @@ export default function Main() {
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
-  const closetGridRef = useRef(null);
-  const outfitScrollFrameRef = useRef(null);
   const previousScrollYRef = useRef(0);
   const mobileNavRef = useRef(null);
   // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
@@ -598,6 +598,10 @@ export default function Main() {
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
   const studioStageRef = useRef(null);
+  const wardrobeFiltersRef = useRef(null);
+  const wardrobePullGestureRef = useRef(null);
+  const suppressWardrobeClickRef = useRef(false);
+  const wardrobeFiltersTriggerRef = useRef(null);
   const [shareImage, setShareImage] = useState(null); // captura del maniquí para compartir (data URL)
   const [savePrompt, setSavePrompt] = useState(null); // { image, name }: panel de guardar look
   const [editingLooks, setEditingLooks] = useState(false); // modo edición de Saved outfits (Profile)
@@ -647,27 +651,6 @@ export default function Main() {
     };
   }, []);
 
-  useEffect(() => {
-    function cancelOutfitScroll() {
-      if (outfitScrollFrameRef.current === null) return;
-      cancelAnimationFrame(outfitScrollFrameRef.current);
-      outfitScrollFrameRef.current = null;
-    }
-
-    window.addEventListener('wheel', cancelOutfitScroll, { passive: true });
-    window.addEventListener('touchstart', cancelOutfitScroll, { passive: true });
-    window.addEventListener('pointerdown', cancelOutfitScroll, { passive: true });
-    window.addEventListener('keydown', cancelOutfitScroll);
-
-    return () => {
-      cancelOutfitScroll();
-      window.removeEventListener('wheel', cancelOutfitScroll);
-      window.removeEventListener('touchstart', cancelOutfitScroll);
-      window.removeEventListener('pointerdown', cancelOutfitScroll);
-      window.removeEventListener('keydown', cancelOutfitScroll);
-    };
-  }, []);
-
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
     objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -696,6 +679,28 @@ export default function Main() {
       document.removeEventListener('keydown', closePickerOnEscape);
     };
   }, [lightingPickerOpen]);
+
+  useEffect(() => {
+    if (!wardrobeFiltersOpen) return undefined;
+
+    function closeFiltersOnOutsideClick(event) {
+      if (!wardrobeFiltersRef.current?.contains(event.target)) setWardrobeFiltersOpen(false);
+    }
+
+    function closeFiltersOnEscape(event) {
+      if (event.key === 'Escape') {
+        setWardrobeFiltersOpen(false);
+        wardrobeFiltersTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', closeFiltersOnOutsideClick);
+    document.addEventListener('keydown', closeFiltersOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeFiltersOnOutsideClick);
+      document.removeEventListener('keydown', closeFiltersOnEscape);
+    };
+  }, [wardrobeFiltersOpen]);
 
   const selectedGarments = useMemo(() => ({
     shirt: wardrobe.find((item) => item.id === selectedIds.shirt),
@@ -747,47 +752,10 @@ export default function Main() {
     setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
     setClosetEditMode(false);
+    setWardrobeFiltersOpen(false);
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function scrollToOutfits() {
-    const outfitsStart = closetGridRef.current?.querySelector('.filter-row') || closetGridRef.current;
-    if (!outfitsStart) return;
-
-    if (window.innerWidth <= 640 && mobileNavRef.current) {
-      const navOffset = mobileNavRef.current.offsetHeight;
-      mobileNavOffsetRef.current = navOffset;
-      mobileNavRef.current.style.setProperty('--mobile-nav-offset', `${navOffset}px`);
-      setIsMobileNavVisible(false);
-    }
-
-    const top = window.scrollY + outfitsStart.getBoundingClientRect().top - 20;
-    const startY = window.scrollY;
-    const targetY = Math.max(0, top);
-    const duration = Math.min(1100, Math.max(500, Math.abs(targetY - startY) * 0.75));
-    const startTime = performance.now();
-
-    if (outfitScrollFrameRef.current !== null) {
-      cancelAnimationFrame(outfitScrollFrameRef.current);
-    }
-
-    function animateScroll(timestamp) {
-      const progress = Math.min(1, (timestamp - startTime) / duration);
-      const easedProgress = progress < 0.5
-        ? 4 * progress ** 3
-        : 1 - ((-2 * progress + 2) ** 3) / 2;
-      window.scrollTo(0, startY + (targetY - startY) * easedProgress);
-
-      if (progress < 1) {
-        outfitScrollFrameRef.current = requestAnimationFrame(animateScroll);
-      } else {
-        outfitScrollFrameRef.current = null;
-      }
-    }
-
-    outfitScrollFrameRef.current = requestAnimationFrame(animateScroll);
   }
 
   function handleAuthentication(account) {
@@ -1367,21 +1335,101 @@ export default function Main() {
     );
   }
 
+  function startWardrobePull(event) {
+    if (event.button !== 0 || wardrobeFiltersOpen) return;
+    wardrobePullGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      isDragging: false,
+    };
+  }
+
+  function moveWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    const deltaY = gesture.startY - event.clientY;
+    const deltaX = event.clientX - gesture.startX;
+    if (deltaY <= 5 || deltaY <= Math.abs(deltaX)) return;
+
+    const controls = event.currentTarget;
+    if (!gesture.isDragging) {
+      gesture.isDragging = true;
+      controls.classList.add('is-pulling');
+      controls.setPointerCapture(event.pointerId);
+    }
+
+    const pullOffset = -Math.min(20, (deltaY - 5) * 0.25);
+    controls.style.setProperty('--wardrobe-pull-offset', `${pullOffset}px`);
+  }
+
+  function finishWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    wardrobePullGestureRef.current = null;
+    if (gesture.isDragging) {
+      suppressWardrobeClickRef.current = true;
+      window.setTimeout(() => {
+        suppressWardrobeClickRef.current = false;
+      }, 0);
+    }
+
+    const controls = wardrobeFiltersRef.current;
+    controls?.classList.remove('is-pulling');
+    controls?.style.setProperty('--wardrobe-pull-offset', '0px');
+  }
+
+  function suppressWardrobeClick(event) {
+    if (!suppressWardrobeClickRef.current) return;
+    suppressWardrobeClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function renderCategoryTabs() {
     return (
-      <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
-        {WARDROBE_CATEGORIES.map((category) => (
-          <button
-            key={category}
-            className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
-            type="button"
-            role="tab"
-            aria-selected={activeCategory === category}
-            onClick={() => setActiveCategory(category)}
-          >
-            <span>{category}</span>
-          </button>
-        ))}
+      <div
+        className="wardrobe-controls"
+        ref={wardrobeFiltersRef}
+        style={{ touchAction: wardrobeFiltersOpen ? 'auto' : 'pan-x' }}
+        onPointerDown={startWardrobePull}
+        onPointerMove={moveWardrobePull}
+        onPointerUp={finishWardrobePull}
+        onPointerCancel={finishWardrobePull}
+        onClickCapture={suppressWardrobeClick}
+      >
+        <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
+          {WARDROBE_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === category}
+              onClick={() => setActiveCategory(category)}
+            >
+              <span>{category}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          ref={wardrobeFiltersTriggerRef}
+          className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
+          type="button"
+          aria-label={wardrobeFiltersOpen ? 'Close wardrobe filters' : 'Open wardrobe filters'}
+          aria-expanded={wardrobeFiltersOpen}
+          aria-controls="wardrobe-filters-panel"
+          onClick={() => setWardrobeFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={19} />
+        </button>
+        {wardrobeFiltersOpen && (
+          <div className="wardrobe-filters-panel" id="wardrobe-filters-panel">
+            {renderFilters()}
+          </div>
+        )}
       </div>
     );
   }
@@ -1395,9 +1443,68 @@ export default function Main() {
       <section className="page-content studio-page" aria-labelledby="studio-heading">
         <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
-            <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
-              <Share2 size={16} />
-            </button>
+            <div className="stage-left-actions">
+              <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
+                <Share2 size={16} />
+              </button>
+              <div className="stage-actions">
+                <div className="lighting-control" ref={lightingControlRef}>
+                  <button
+                    className="stage-action-button"
+                    ref={lightingTriggerRef}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={lightingPickerOpen}
+                    aria-label="Lighting options"
+                    title="Lighting options"
+                    onPointerDown={startLightingHold}
+                    onPointerUp={cancelLightingHold}
+                    onPointerLeave={cancelLightingHold}
+                    onPointerCancel={cancelLightingHold}
+                    onContextMenu={(event) => event.preventDefault()}
+                    onClick={() => setLightingPickerOpen(true)}
+                  >
+                    <Sun size={16} />
+                  </button>
+                  {lightingPickerOpen && (
+                    <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
+                      {[
+                        { id: 'warm', label: 'Warm' },
+                        { id: 'cold', label: 'Cold' },
+                        { id: 'neutral', label: 'Neutral' },
+                      ].map((option, index) => (
+                        <button
+                          key={option.id}
+                          className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={lightingMode === option.id}
+                          aria-label={option.label}
+                          title={option.label}
+                          style={{ animationDelay: `${index * 45}ms` }}
+                          onClick={() => {
+                            setLightingMode(option.id);
+                            setLightingPickerOpen(false);
+                          }}
+                        >
+                          <span className="sr-only">{option.label}</span>
+                          {lightingMode === option.id && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  className="stage-action-button"
+                  type="button"
+                  aria-label="Reset pose"
+                  title="Reset pose"
+                  onClick={() => setMannequinResetKey((key) => key + 1)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              </div>
+            </div>
             <button className="button dialog-button studio-save-button" type="button" onClick={openSaveLook}>
               {savedNotice ? <Check size={14} /> : <Heart size={14} />}
               {savedNotice ? 'Saved' : 'Save look'}
@@ -1416,67 +1523,12 @@ export default function Main() {
               lightingMode={lightingMode}
             />
           </div>
-
-          <div className="stage-actions">
-            <button className="stage-action-button" type="button" onClick={scrollToOutfits}>
-              <Shirt size={13} /> Outfits
-            </button>
-            <div className="lighting-control" ref={lightingControlRef}>
-              <button
-                className="stage-action-button"
-                ref={lightingTriggerRef}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={lightingPickerOpen}
-                aria-label="Lighting options"
-                onPointerDown={startLightingHold}
-                onPointerUp={cancelLightingHold}
-                onPointerLeave={cancelLightingHold}
-                onPointerCancel={cancelLightingHold}
-                onContextMenu={(event) => event.preventDefault()}
-                onClick={() => setLightingPickerOpen(true)}
-              >
-                <Sun size={13} /> Lighting
-              </button>
-              {lightingPickerOpen && (
-                <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
-                  {[
-                    { id: 'warm', label: 'Warm' },
-                    { id: 'cold', label: 'Cold' },
-                    { id: 'neutral', label: 'Neutral' },
-                  ].map((option, index) => (
-                    <button
-                      key={option.id}
-                      className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={lightingMode === option.id}
-                      aria-label={option.label}
-                      title={option.label}
-                      style={{ animationDelay: `${index * 45}ms` }}
-                      onClick={() => {
-                        setLightingMode(option.id);
-                        setLightingPickerOpen(false);
-                      }}
-                    >
-                      <span className="sr-only">{option.label}</span>
-                      {lightingMode === option.id && <Check size={14} />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button className="stage-action-button" type="button" onClick={() => setMannequinResetKey((key) => key + 1)}>
-              <RotateCcw size={13} /> Reset pose
-            </button>
-          </div>
         </div>
 
-        <div className="studio-wardrobe" ref={closetGridRef}>
+        <div className="studio-wardrobe">
           <div className="section-heading">
 
           </div>
-          {renderFilters()}
           {renderCategoryTabs()}
           <div className="studio-garment-grid">
             {filteredWardrobe.map((item) => (
@@ -1539,7 +1591,6 @@ export default function Main() {
       <section className={`page-content closet-page${searchOpen ? ' is-search-open' : ''}`} aria-labelledby="my-closet-heading">
         {renderPageHeading(trailing)}
 
-        {renderFilters()}
         {renderCategoryTabs()}
         <div className="closet-garment-grid">
           {filteredWardrobe.map((item) => (

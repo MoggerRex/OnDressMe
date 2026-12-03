@@ -176,7 +176,7 @@
   width: 100%;
   height: 43px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
+  border-top: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
   color: var(--ink);
@@ -532,8 +532,15 @@
   right: 22px;
   left: 22px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+}
+
+.stage-left-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .studio-save-button {
@@ -622,17 +629,12 @@
 }
 
 .stage-actions {
-  position: absolute;
-  z-index: 3;
-  bottom: 20px; /* misma distancia al borde de abajo que "Save look" al de arriba (.stage-topline) */
-  left: 50%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0;
-  border: 0;
   background: transparent;
-  transform: translateX(-50%);
 }
 
 .stage-actions button {
@@ -659,21 +661,24 @@
 
 .stage-actions > .stage-action-button,
 .stage-actions > .lighting-control > .stage-action-button {
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 5px rgb(47 46 39 / 8%);
-  color: #33342e;
-  font-size: 9px;
-  font-weight: 600;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  flex: 0 0 36px;
+  gap: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 72%);
+  box-shadow: none;
+  color: #111111;
+  font-size: 0;
   transition: background .16s ease, box-shadow .16s ease, transform .16s ease;
 }
 
 .stage-actions > .stage-action-button:hover,
 .stage-actions > .lighting-control > .stage-action-button:hover {
-  background: #fff;
-  box-shadow: 0 2px 7px rgb(47 46 39 / 14%);
+  background: rgb(255 255 255 / 88%);
+  box-shadow: none;
   color: var(--olive-dark);
   transform: translateY(-1px);
 }
@@ -685,14 +690,13 @@
 .stage-actions .lighting-menu {
   position: absolute;
   z-index: 5;
-  bottom: calc(100% + 8px);
-  left: 50%;
+  top: 0;
+  left: calc(100% + 8px);
   display: flex;
   width: max-content;
   align-items: center;
   gap: 8px;
   overflow: visible;
-  transform: translateX(-50%);
 }
 
 .stage-actions .lighting-option {
@@ -906,10 +910,58 @@
 
 .category-tabs {
   display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   gap: 7px;
   overflow-x: auto;
-  padding: 0 0 7px;
+  padding: 0sub 0 7px;
   scrollbar-width: none;
+}
+
+.wardrobe-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 17px;
+}
+
+.wardrobe-filter-toggle {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border: 0;
+  background: transparent;
+}
+
+.wardrobe-filter-toggle:hover,
+.wardrobe-filter-toggle.is-active {
+  background: var(--olive-pale);
+}
+
+.wardrobe-filters-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  width: min(340px, 100%);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(22 24 19 / 15%);
+}
+
+.wardrobe-filters-panel .filter-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.wardrobe-filters-panel .filter-select {
+  width: 100%;
+  min-width: 0;
 }
 
 .category-tabs::-webkit-scrollbar {
@@ -3401,6 +3453,11 @@
     padding: 22px 0 calc(104px + env(safe-area-inset-bottom));
   }
 
+  .studio-page {
+    margin-top: -22px;
+    padding-bottom: 14px;
+  }
+
   .page-heading {
     align-items: center;
     margin-bottom: 19px;
@@ -3455,9 +3512,33 @@
   }
 
   .studio-stage {
-    height: min(110vw, 435px);
-    min-height: 365px;
-    border-radius: 8px;
+    position: sticky;
+    z-index: 12;
+    top: 0;
+    width: calc(100% + 32px);
+    margin-left: -16px;
+    height: calc(min(110vw, 435px) + 24px);
+    min-height: 389px;
+    border-radius: 0;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls {
+    position: sticky;
+    z-index: 13;
+    top: max(365px, min(110vw, 435px));
+    width: calc(100% + 32px);
+    margin: 0 0 5px;
+    margin-left: -16px;
+    padding: 8px 16px;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface);
+    transform: translate3d(0, var(--wardrobe-pull-offset, 0px), 0);
+    transition: transform 260ms cubic-bezier(.2, .8, .2, 1);
+    touch-action: pan-x;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls.is-pulling {
+    transition: none;
   }
 
   .stage-topline {
@@ -3483,7 +3564,7 @@
   }
 
   .stage-canvas {
-    inset: 19px -10px 31px;
+    inset: 19px -10px 55px;
   }
 
   .stage-caption {
@@ -3494,19 +3575,21 @@
   }
 
   .stage-actions {
-    bottom: 14px;
-    width: max-content;
-    max-width: calc(100% - 20px);
-    gap: 3px;
+    width: auto;
+    max-width: none;
+    gap: 6px;
     padding: 0;
   }
 
   .stage-actions > .stage-action-button,
   .stage-actions > .lighting-control > .stage-action-button {
-    min-height: 29px;
-    gap: 4px;
-    padding: 0 9px;
-    font-size: 8px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    flex-basis: 36px;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
   }
 
   .stage-actions button {
@@ -3517,12 +3600,20 @@
   }
 
   .stage-actions button svg {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
   }
 
   .studio-wardrobe {
-    padding-top: 27px;
+    width: calc(100% + 32px);
+    margin-top: -24px;
+    margin-left: -16px;
+    padding-top: 0;
+    padding-right: 16px;
+    padding-bottom: 24px;
+    padding-left: 16px;
+    border-radius: 24px 24px 0 0;
+    background: var(--surface);
   }
 
   .section-heading h2,
@@ -3533,6 +3624,11 @@
   .filter-row {
     gap: 7px;
     margin: 16px 0 13px;
+  }
+
+  .wardrobe-controls {
+    gap: 4px;
+    margin: 12px 0;
   }
 
   .filter-select {
@@ -3554,8 +3650,8 @@
 
   .category-tabs {
     gap: 6px;
-    margin-right: -16px;
-    padding-right: 16px;
+    margin-right: 0;
+    padding-right: 0;
   }
 
   .category-tab {
@@ -3569,6 +3665,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 9px;
     margin-top: 10px;
+  }
+
+  .studio-garment-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .studio-garment-grid .garment-card-art {
+    height: clamp(90px, 30vw, 130px);
   }
 
   .garment-card-art {
@@ -4189,8 +4293,6 @@
 
   .closet-toolbar-actions > .button,
   .studio-save-button,
-  .stage-actions > .stage-action-button,
-  .stage-actions > .lighting-control > .stage-action-button,
   .stage-actions button,
   .filter-select-trigger,
   .category-tab,
@@ -4239,10 +4341,29 @@
     margin-left: 12px;
   }
 
+  .studio-stage {
+    width: calc(100% + 24px);
+    margin-left: -12px;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls {
+    width: calc(100% + 24px);
+    margin-left: -12px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .studio-wardrobe {
+    width: calc(100% + 24px);
+    margin-left: -12px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
   .stage-actions > .stage-action-button,
   .stage-actions > .lighting-control > .stage-action-button {
-    padding: 0 7px;
-    font-size: 10px;
+    padding: 0;
+    font-size: 0;
   }
 
   .stage-actions button svg {
@@ -4301,8 +4422,9 @@
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button,
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover {
-  background: #252525;
-  color: var(--ink);
+  background: rgb(17 17 17 / 72%);
+  box-shadow: none;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
