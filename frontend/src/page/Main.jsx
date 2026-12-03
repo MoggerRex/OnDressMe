@@ -31,7 +31,8 @@ import {
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
 import AuthScreen from '../features/auth/AuthScreen.jsx';
 import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
-import { analyzeColorimetry } from '../services/api.js';
+import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
+import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
 
 const SECTIONS = [
   { id: 'studio', label: 'Studio', icon: Sparkles },
@@ -113,90 +114,6 @@ const DEFAULT_MEASUREMENTS = {
   muscle: 34,
   complexion: 52,
 };
-
-const BEST_COLORS = [
-  { name: 'Moss', hex: '#747c4d' },
-  { name: 'Espresso', hex: '#493b34' },
-  { name: 'Terracotta', hex: '#bb6949' },
-  { name: 'Caramel', hex: '#bd8c57' },
-  { name: 'Warm ivory', hex: '#e9dfc9' },
-  { name: 'Petrol', hex: '#496b68' },
-];
-
-const AVOID_COLORS = [
-  { name: 'Icy pink', hex: '#e6ced2' },
-  { name: 'Cool grey', hex: '#b5b7b9' },
-  { name: 'Lilac', hex: '#c8c0d3' },
-  { name: 'Optic white', hex: '#f5f5f2' },
-];
-
-const SEASON_PALETTES = {
-  Otoño: BEST_COLORS,
-  Primavera: [
-    { name: 'Peach', hex: '#e9a47f' },
-    { name: 'Coral', hex: '#e87662' },
-    { name: 'Warm ivory', hex: '#f0e2c7' },
-    { name: 'Apple green', hex: '#93a75e' },
-    { name: 'Aqua', hex: '#70b5ad' },
-    { name: 'Camel', hex: '#b58a5d' },
-  ],
-  Invierno: [
-    { name: 'Black', hex: '#292b30' },
-    { name: 'Pure white', hex: '#f8f8f6' },
-    { name: 'Cherry', hex: '#a73549' },
-    { name: 'Royal blue', hex: '#365ca1' },
-    { name: 'Emerald', hex: '#286b57' },
-    { name: 'Icy lilac', hex: '#c8c6df' },
-  ],
-  Verano: [
-    { name: 'Dusty rose', hex: '#bd8791' },
-    { name: 'Soft blue', hex: '#9eb6c4' },
-    { name: 'Lavender', hex: '#b7abc9' },
-    { name: 'Pearl grey', hex: '#c1c2bf' },
-    { name: 'Mauve', hex: '#927f91' },
-    { name: 'Soft sage', hex: '#9ca58e' },
-  ],
-};
-
-const SEASON_AVOIDS = {
-  Otoño: AVOID_COLORS,
-  Primavera: [
-    { name: 'Charcoal', hex: '#4b4d50' },
-    { name: 'Burgundy', hex: '#5d2531' },
-    { name: 'Icy blue', hex: '#c6d4df' },
-    { name: 'Cool grey', hex: '#aeb2b6' },
-  ],
-  Invierno: [
-    { name: 'Rust', hex: '#a65838' },
-    { name: 'Mustard', hex: '#b79443' },
-    { name: 'Warm beige', hex: '#c4aa8d' },
-    { name: 'Olive', hex: '#77794d' },
-  ],
-  Verano: [
-    { name: 'Orange', hex: '#d46b3a' },
-    { name: 'Golden yellow', hex: '#d1a329' },
-    { name: 'Black', hex: '#292b30' },
-    { name: 'Bright coral', hex: '#ed635a' },
-  ],
-};
-
-const SEASON_LABELS = {
-  Otoño: 'Deep Autumn',
-  Primavera: 'Warm Spring',
-  Invierno: 'Cool Winter',
-  Verano: 'Soft Summer',
-};
-
-const SEASON_DESCRIPTIONS = {
-  Otoño: 'Warm, rich tones bring out your natural depth and warmth.',
-  Primavera: 'Bright, warm shades bring light and energy to your look.',
-  Invierno: 'Cool, high-contrast colors make your features stand out.',
-  Verano: 'Soft, cool shades complement your natural coloring.',
-};
-
-function getDisplaySeason(season) {
-  return SEASON_LABELS[season] || season || 'Deep Autumn';
-}
 
 function getWhatsAppLink(phone, itemName) {
   const phoneDigits = phone.replace(/\D/g, '');
@@ -480,7 +397,6 @@ export default function Main() {
   const [lightingMode, setLightingMode] = useState('neutral');
   const [lightingPickerOpen, setLightingPickerOpen] = useState(false);
   const [mannequinResetKey, setMannequinResetKey] = useState(0);
-  const [selectedPaletteColor, setSelectedPaletteColor] = useState('Moss');
   const [profile, setProfile] = useState({ name: authUser?.name || 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
   const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
   const [profilePhoto, setProfilePhoto] = useState(null);
@@ -494,10 +410,7 @@ export default function Main() {
   const [profileScreenDirection, setProfileScreenDirection] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
   const [profileError, setProfileError] = useState('');
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [analysisPhoto, setAnalysisPhoto] = useState(null);
-  const [analysisError, setAnalysisError] = useState('');
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const colorimetry = useColorimetryResult(); // resultado del análisis de colorimetría (null hasta que se haga)
   const [closetNotice, setClosetNotice] = useState('');
   const [closetAddOpen, setClosetAddOpen] = useState(false);
   const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
@@ -519,7 +432,6 @@ export default function Main() {
   const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
   const [lobbyNotice, setLobbyNotice] = useState('');
   const uploadInputRef = useRef(null);
-  const colorInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
@@ -655,22 +567,6 @@ export default function Main() {
     });
   }, [activeCategory, colorFilter, searchQuery, seasonFilter, styleFilter, wardrobe]);
 
-  const seasonName = getDisplaySeason(analysisResult?.season);
-  const activePalette = SEASON_PALETTES[analysisResult?.season] || BEST_COLORS;
-  const activeAvoidColors = SEASON_AVOIDS[analysisResult?.season] || AVOID_COLORS;
-  const activePaletteColor = activePalette.some((color) => color.name === selectedPaletteColor)
-    ? selectedPaletteColor
-    : activePalette[0].name;
-  const undertoneLabel = analysisResult?.undertone === 'Cálido'
-    ? 'Warm undertone'
-    : analysisResult?.undertone === 'Frío'
-      ? 'Cool undertone'
-      : analysisResult?.undertone || 'Warm undertone';
-  const contrastLabel = analysisResult?.contrast === 'Alto'
-    ? 'Deep contrast'
-    : analysisResult?.contrast === 'Suave / Bajo'
-      ? 'Soft contrast'
-      : analysisResult?.contrast || 'Deep contrast';
   const visibleSections = authUser?.role === 'store'
     ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
     : SECTIONS;
@@ -1071,30 +967,6 @@ export default function Main() {
         ? current.filter((id) => id !== outfitId)
         : [...current, outfitId]
     ));
-  }
-
-  async function handleColorAnalysisUpload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setAnalysisError('Choose an image file to analyze.');
-      return;
-    }
-    const image = URL.createObjectURL(file);
-    objectUrlsRef.current.add(image);
-    setAnalysisPhoto(image);
-    setAnalysisError('');
-    setIsAnalyzing(true);
-
-    try {
-      const result = await analyzeColorimetry(file, 'maya-chen');
-      setAnalysisResult(result);
-    } catch (error) {
-      setAnalysisError(error instanceof Error ? error.message : 'Could not connect to the color analysis service.');
-    } finally {
-      setIsAnalyzing(false);
-    }
   }
 
   function handleProfilePhotoUpload(event) {
@@ -1823,78 +1695,10 @@ export default function Main() {
             <ArrowLeft size={15} /> Back to profile
           </button>
         </div>
-        <div className="season-card">
-          <div className="season-card-copy">
-            <h2>{seasonName}</h2>
-            <p>{analysisResult ? SEASON_DESCRIPTIONS[analysisResult.season] || analysisResult.description : 'Warm. Rich. Naturally you.'}</p>
-            <div className="season-tags">
-              <span>{undertoneLabel}</span>
-              <span>{contrastLabel}</span>
-            </div>
-          </div>
-          <div className="season-art" aria-hidden="true">
-            <span className="season-orbit orbit-one" />
-            <span className="season-orbit orbit-two" />
-            <span className="season-orbit orbit-three" />
-            <span className="season-sun" />
-            <span className="season-leaf leaf-one" />
-            <span className="season-leaf leaf-two" />
-          </div>
-        </div>
-
-        <div className="palette-section">
-          <div className="section-heading">
-            <div>
-              <h2>Colors that love you back</h2>
-            </div>
-          </div>
-          <div className="palette-grid">
-            {activePalette.map((color) => (
-              <button
-                key={color.name}
-                className={`palette-swatch${activePaletteColor === color.name ? ' is-selected' : ''}`}
-                type="button"
-                aria-pressed={activePaletteColor === color.name}
-                onClick={() => setSelectedPaletteColor(color.name)}
-              >
-                <span className="swatch-circle" style={{ backgroundColor: color.hex }} />
-                <span>{color.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        
-
-        <div className="color-recommendation">
-          <div className="recommendation-art">
-            <GarmentArt item={wardrobe.find((item) => item.id === 'everyday-knit')} />
-            <span className="recommendation-check"><Check size={13} /></span>
-          </div>
-          <div className="recommendation-copy">
-            <h3>{activePaletteColor} is a natural match</h3>
-            <p>Explore pieces and combinations that work with your color palette.</p>
-            <button className="text-link" type="button" onClick={chooseItemFromColors}>Find in my closet <ArrowRight size={15} /></button>
-          </div>
-        </div>
-
-        <div className="color-actions">
-          <button className="button button-dark" type="button" onClick={tryRecommendedLook}>
-            Try these in Studio <ArrowRight size={16} />
-          </button>
-          <button className="button button-outline" type="button" disabled={isAnalyzing} onClick={() => colorInputRef.current?.click()}>
-            {isAnalyzing ? <span className="spinner" /> : <Upload size={15} />}
-            {isAnalyzing ? 'Analyzing…' : 'Retake analysis'}
-          </button>
-          <input ref={colorInputRef} className="sr-only" type="file" accept="image/*" onChange={handleColorAnalysisUpload} />
-        </div>
-        {analysisPhoto && (
-          <div className="analysis-photo">
-            <img src={analysisPhoto} alt="Photo used for color analysis" />
-            <span>{analysisResult ? `Latest result: ${seasonName}` : 'Photo selected for color analysis'}</span>
-          </div>
-        )}
-        {analysisError && <p className="inline-notice error-notice" role="alert">{analysisError}</p>}
+        <ColorimetryFlow
+          onTryInStudio={tryRecommendedLook}
+          onFindInCloset={chooseItemFromColors}
+        />
       </section>
     );
   }
@@ -2057,7 +1861,7 @@ export default function Main() {
           }}
         >
           <span className="color-link-icon"><Palette size={19} /></span>
-          <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
+          <span><strong>Your color recommendations</strong><small>{colorimetrySummary(colorimetry?.result)}</small></span>
           <ChevronRight size={18} />
         </button>
       </section>
