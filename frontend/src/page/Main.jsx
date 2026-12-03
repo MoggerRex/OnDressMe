@@ -9,13 +9,13 @@ import {
   Download,
   Heart,
   MessageCircle,
-  Menu,
   Moon,
   Palette,
   Plus,
   RotateCcw,
   Search,
   Share2,
+  Settings,
   Shirt,
   ShoppingBag,
   Sparkles,
@@ -40,11 +40,8 @@ const SECTIONS = [
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
-const COMMUNITY_SECTIONS = [
-  { id: 'lobby', label: 'Lobby', detail: 'Connect and style together', icon: UsersRound },
-];
-
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
 const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
 const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -54,6 +51,13 @@ const CATEGORY_ART = {
   Outerwear: { kind: 'blazer', color: '#765746' },
   Shoes: { kind: 'loafers', color: '#654632' },
   Accessories: { kind: 'hat', color: '#4d5140' },
+};
+const CATEGORY_ITEM_TYPES = {
+  Tops: 'shirt',
+  Bottoms: 'pants',
+  Outerwear: 'shirt',
+  Shoes: 'shoes',
+  Accessories: 'accessory',
 };
 
 const MARKETPLACE_SEED = [
@@ -278,26 +282,72 @@ function GarmentArt({ item }) {
   );
 }
 
-function GarmentCard({ item, selected, onClick, closetMode = false }) {
-  return (
-    <button
-      className={`garment-card${selected ? ' is-selected' : ''}${closetMode ? ' closet-garment-card' : ''}`}
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-    >
+function GarmentCard({
+  item,
+  selected,
+  onClick,
+  onToggleFavorite,
+  editMode = false,
+  onEdit,
+  onRemove,
+  closetMode = false,
+}) {
+  const cardContent = (
+    <>
       <span className="garment-card-art">
         <GarmentArt item={item} />
         {item.tag && <span className="garment-tag">{item.tag}</span>}
         {selected && <span className="garment-check"><Check size={14} strokeWidth={2.5} /></span>}
-        {!selected && closetMode && (
-          <span className="garment-favorite" aria-hidden="true"><Heart size={15} /></span>
-        )}
       </span>
       <span className="garment-card-copy">
         <span className="garment-card-name">{item.name}</span>
         <span className="garment-card-detail">{closetMode ? item.detail : item.category}</span>
       </span>
+    </>
+  );
+
+  if (closetMode) {
+    return (
+      <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
+        <button className="closet-garment-select" type="button" onClick={onClick} aria-pressed={selected}>
+          {cardContent}
+        </button>
+        <button
+          className={`garment-favorite${item.isFavorite ? ' is-favorite' : ''}`}
+          type="button"
+          aria-label={`${item.isFavorite ? 'Remove from' : 'Add to'} favorites: ${item.name}`}
+          aria-pressed={Boolean(item.isFavorite)}
+          onClick={onToggleFavorite}
+        >
+          <Heart size={15} fill={item.isFavorite ? 'currentColor' : 'none'} />
+        </button>
+        {editMode && (
+          <div className="closet-card-actions">
+            <button className="button button-outline button-small" type="button" onClick={onEdit}>
+              <SquarePen size={14} /> Edit
+            </button>
+            <button
+              className="button button-outline button-small"
+              type="button"
+              aria-label={`Remove ${item.name} from closet`}
+              onClick={onRemove}
+            >
+              <Trash2 size={14} /> Remove
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      className={`garment-card${selected ? ' is-selected' : ''}`}
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      {cardContent}
     </button>
   );
 }
@@ -512,8 +562,12 @@ export default function Main() {
   const [closetAddOpen, setClosetAddOpen] = useState(false);
   const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
   const [closetAddError, setClosetAddError] = useState('');
+  const [closetEditMode, setClosetEditMode] = useState(false);
+  const [editingClosetItem, setEditingClosetItem] = useState(null);
+  const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
+  const [closetItemError, setClosetItemError] = useState('');
+  const [closetDeleteItem, setClosetDeleteItem] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
-  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
@@ -533,8 +587,6 @@ export default function Main() {
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
-  const communityMenuRef = useRef(null);
-  const communityMenuTriggerRef = useRef(null);
   const closetGridRef = useRef(null);
   const outfitScrollFrameRef = useRef(null);
   const previousScrollYRef = useRef(0);
@@ -616,28 +668,6 @@ export default function Main() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!communityMenuOpen) return undefined;
-
-    function closeMenuOnOutsideClick(event) {
-      if (!communityMenuRef.current?.contains(event.target)) setCommunityMenuOpen(false);
-    }
-
-    function closeMenuOnEscape(event) {
-      if (event.key === 'Escape') {
-        setCommunityMenuOpen(false);
-        communityMenuTriggerRef.current?.focus();
-      }
-    }
-
-    document.addEventListener('pointerdown', closeMenuOnOutsideClick);
-    document.addEventListener('keydown', closeMenuOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeMenuOnOutsideClick);
-      document.removeEventListener('keydown', closeMenuOnEscape);
-    };
-  }, [communityMenuOpen]);
-
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
     objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -681,7 +711,8 @@ export default function Main() {
   const filteredWardrobe = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return wardrobe.filter((item) => {
-      const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
+      const matchesCategory = activeCategory === 'All'
+        || (activeCategory === 'Favorites' ? item.isFavorite : item.category === activeCategory);
       const matchesSearch = !query || `${item.name} ${item.detail}`.toLowerCase().includes(query);
       const matchesColor = colorFilter === 'Color' || item.colorTone === colorFilter;
       const matchesSeason = seasonFilter === 'Season' || item.seasons?.includes(seasonFilter);
@@ -715,7 +746,7 @@ export default function Main() {
     setColorimetryOpen(false);
     setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
-    setCommunityMenuOpen(false);
+    setClosetEditMode(false);
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -777,7 +808,6 @@ export default function Main() {
     setActiveSection('studio');
     setColorimetryOpen(false);
     setProfileScreenDirection('');
-    setCommunityMenuOpen(false);
   }
 
   function openStoreProfileEditor() {
@@ -980,20 +1010,13 @@ export default function Main() {
     resetWardrobeFilters();
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
-    const itemType = {
-      Tops: 'shirt',
-      Bottoms: 'pants',
-      Outerwear: 'shirt',
-      Shoes: 'shoes',
-      Accessories: 'accessory',
-    }[category];
     const item = {
       id: `upload-${Date.now()}`,
       name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
       detail: `${category} · ${fit} fit`,
       category,
       kind: 'photo',
-      type: itemType,
+      type: CATEGORY_ITEM_TYPES[category],
       color: '#8e8d77',
       colorTone: 'Neutral',
       seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
@@ -1013,6 +1036,84 @@ export default function Main() {
     setClosetAddOpen(false);
     setClosetDraft({ file: null, category: '', fit: '' });
     setClosetAddError('');
+  }
+
+  function openClosetItemEditor(item) {
+    setEditingClosetItem(item);
+    setClosetItemDraft({
+      name: item.name,
+      category: item.category,
+      fitOrSize: item.detail.split(' · ').slice(1).join(' · '),
+    });
+    setClosetItemError('');
+  }
+
+  function closeClosetItemEditor() {
+    setEditingClosetItem(null);
+    setClosetItemDraft({ name: '', category: '', fitOrSize: '' });
+    setClosetItemError('');
+  }
+
+  function saveClosetItem(event) {
+    event.preventDefault();
+    const name = closetItemDraft.name.trim();
+    const fitOrSize = closetItemDraft.fitOrSize.trim();
+    const { category } = closetItemDraft;
+    if (!editingClosetItem) return;
+    if (!name) {
+      setClosetItemError('Enter a name for this piece.');
+      return;
+    }
+    if (!CATEGORIES.includes(category) || category === 'All') {
+      setClosetItemError('Choose a category.');
+      return;
+    }
+    if (!fitOrSize) {
+      setClosetItemError('Enter the fit or size.');
+      return;
+    }
+
+    const type = category === editingClosetItem.category
+      ? editingClosetItem.type
+      : CATEGORY_ITEM_TYPES[category];
+    setWardrobe((current) => current.map((item) => (
+      item.id === editingClosetItem.id
+        ? {
+          ...item,
+          name,
+          category,
+          detail: `${category} · ${fitOrSize}`,
+          type,
+          kind: category !== item.category && item.kind !== 'photo'
+            ? CATEGORY_ART[category].kind
+            : item.kind,
+        }
+        : item
+    )));
+    setSelectedIds((current) => {
+      if (!editingClosetItem.type || editingClosetItem.type === type || current[editingClosetItem.type] !== editingClosetItem.id) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[editingClosetItem.type];
+      if (!next[type]) next[type] = editingClosetItem.id;
+      return next;
+    });
+    setClosetNotice(`Updated ${name} in your closet.`);
+    closeClosetItemEditor();
+  }
+
+  function removeClosetItem(item) {
+    setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
+    setSelectedIds((current) => Object.fromEntries(
+      Object.entries(current).filter(([, selectedId]) => selectedId !== item.id),
+    ));
+    if (item.image && objectUrlsRef.current.has(item.image)) {
+      URL.revokeObjectURL(item.image);
+      objectUrlsRef.current.delete(item.image);
+    }
+    setClosetNotice(`Removed ${item.name} from your closet.`);
+    setClosetDeleteItem(null);
   }
 
   function handleMarketplacePhotoUpload(event) {
@@ -1269,7 +1370,7 @@ export default function Main() {
   function renderCategoryTabs() {
     return (
       <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
-        {CATEGORIES.map((category) => (
+        {WARDROBE_CATEGORIES.map((category) => (
           <button
             key={category}
             className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
@@ -1447,10 +1548,22 @@ export default function Main() {
               item={item}
               selected={Object.values(selectedIds).includes(item.id)}
               closetMode
+              editMode={closetEditMode}
               onClick={() => selectGarment(item)}
+              onEdit={() => openClosetItemEditor(item)}
+              onRemove={() => setClosetDeleteItem(item)}
+              onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
+                wardrobeItem.id === item.id
+                  ? { ...wardrobeItem, isFavorite: !wardrobeItem.isFavorite }
+                  : wardrobeItem
+              )))}
             />
           ))}
-          {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match your search.</p>}
+          {filteredWardrobe.length === 0 && (
+            <p className="empty-state">
+              {activeCategory === 'Favorites' ? 'No favorite pieces yet.' : 'No pieces match your search.'}
+            </p>
+          )}
         </div>
         {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
       </section>
@@ -1525,6 +1638,71 @@ export default function Main() {
                 <button className="button dialog-button" type="submit">Add to closet <Plus size={15} /></button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+      {editingClosetItem && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeClosetItemEditor();
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-closet-item-title">
+            <div className="dialog-heading">
+              <h2 id="edit-closet-item-title">Edit closet piece</h2>
+              <button className="icon-button" type="button" onClick={closeClosetItemEditor} aria-label="Close edit item form">
+                <X size={19} />
+              </button>
+            </div>
+            <form onSubmit={saveClosetItem}>
+              <label className="form-field">Name
+                <input
+                  required
+                  value={closetItemDraft.name}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <label className="form-field">Category
+                <select
+                  required
+                  value={closetItemDraft.category}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">Fit or size
+                <input
+                  required
+                  value={closetItemDraft.fitOrSize}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, fitOrSize: event.target.value }))}
+                />
+              </label>
+              {closetItemError && <p className="inline-notice error-notice" role="alert">{closetItemError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={closeClosetItemEditor}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {closetDeleteItem && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setClosetDeleteItem(null);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-item-title">
+            <h2 id="delete-closet-item-title" className="confirm-dialog-title">
+              Remove {closetDeleteItem.name} from your closet?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setClosetDeleteItem(null)}>
+                <X size={15} /> Cancel
+              </button>
+              <button className="button confirm-delete" type="button" onClick={() => removeClosetItem(closetDeleteItem)}>
+                <Trash2 size={15} /> Remove
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -2038,7 +2216,6 @@ export default function Main() {
           </div>
           <div className="profile-hero-actions">
             {renderProfileBannerActions()}
-            <button className="button button-light" type="button" onClick={openStoreProfileEditor}>Edit profile <ChevronRight size={15} /></button>
             <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
           </div>
         </div>
@@ -2083,9 +2260,6 @@ export default function Main() {
               <h2>{profile.name}</h2>
               <p>Finding your fit, one look at a time.</p>
             </div>
-          </div>
-          <div className="profile-hero-actions profile-account-actions">
-            <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
           </div>
           {renderProfileBannerActions()}
         </div>
@@ -2165,38 +2339,51 @@ export default function Main() {
             </button>
           ))}
         </nav>
-        {authUser.role !== 'store' && <div className="community-menu-wrap" ref={communityMenuRef}>
+        {activeSection === 'studio' && (
           <button
-            ref={communityMenuTriggerRef}
-            className={`icon-button community-menu-trigger${activeSection === 'lobby' ? ' is-active' : ''}`}
+            className="icon-button header-context-action"
             type="button"
-            aria-label={communityMenuOpen ? 'Close community menu' : 'Open community menu'}
-            aria-haspopup="menu"
-            aria-expanded={communityMenuOpen}
-            onClick={() => setCommunityMenuOpen((open) => !open)}
+            aria-label="Go to Lobby"
+            title="Lobby"
+            onClick={() => navigateTo('lobby')}
           >
-            {communityMenuOpen ? <X size={19} /> : <Menu size={20} />}
+            <UsersRound size={19} />
           </button>
-          {communityMenuOpen && (
-            <div className="community-menu" role="menu" aria-label="Community menu">
-              <p className="community-menu-label">COMMUNITY</p>
-              {COMMUNITY_SECTIONS.map(({ id, label, detail, icon: Icon }) => (
-                <button
-                  key={id}
-                  className="community-menu-item"
-                  type="button"
-                  role="menuitem"
-                  aria-current={activeSection === id ? 'page' : undefined}
-                  onClick={() => navigateTo(id)}
-                >
-                  <span className="community-menu-icon"><Icon size={17} /></span>
-                  <span className="community-menu-copy"><strong>{label}</strong><small>{detail}</small></span>
-                  <ChevronRight size={15} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>}
+        )}
+        {activeSection === 'lobby' && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Return to 3D view"
+            title="3D view"
+            onClick={() => navigateTo('studio')}
+          >
+            <ArrowLeft size={19} />
+          </button>
+        )}
+        {activeSection === 'closet' && (
+          <button
+            className={`icon-button header-context-action${closetEditMode ? ' is-active' : ''}`}
+            type="button"
+            aria-pressed={closetEditMode}
+            aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
+            title={closetEditMode ? 'Done' : 'Edit clothes'}
+            onClick={() => setClosetEditMode((editing) => !editing)}
+          >
+            {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
+          </button>
+        )}
+        {activeSection === 'profile' && !colorimetryOpen && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Edit profile"
+            title="Edit profile"
+            onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
+          >
+            <Settings size={19} />
+          </button>
+        )}
         <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
           <ProfileAvatar photo={profilePhoto} name={profile.name} />
         </button>

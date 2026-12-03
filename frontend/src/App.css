@@ -311,102 +311,6 @@
   height: 39px;
 }
 
-.community-menu-wrap {
-  position: relative;
-  z-index: 30;
-  flex: 0 0 auto;
-}
-
-.icon-button.community-menu-trigger {
-  width: 42px;
-  height: 42px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink);
-}
-
-/* sin fondo: solo aparece mientras se presiona (ver :active abajo) */
-.icon-button.community-menu-trigger:hover,
-.icon-button.community-menu-trigger.is-active {
-  border-color: transparent;
-  background: transparent;
-  color: var(--ink);
-}
-
-.community-menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  z-index: 40;
-  width: min(280px, calc(100vw - 32px));
-  padding: 11px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 16px 38px rgb(22 24 19 / 16%);
-}
-
-.community-menu-label {
-  margin: 3px 8px 8px;
-  color: var(--muted);
-  font-family: var(--font-heading-label);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: .14em;
-}
-
-.community-menu-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.community-menu-item:hover,
-.community-menu-item[aria-current="page"] {
-  background: var(--olive-pale);
-}
-
-.community-menu-icon {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--line);
-  color: var(--olive-dark);
-}
-
-.community-menu-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.community-menu-copy strong {
-  font-size: 12px;
-}
-
-.community-menu-copy small {
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.community-menu-item > svg {
-  flex: 0 0 auto;
-  color: var(--muted);
-}
-
 .app-main {
   width: min(100% - 72px, 1360px);
   margin: 0 auto;
@@ -579,18 +483,22 @@
   color: var(--olive-dark);
 }
 
-/* mientras se mantiene presionado: el gris del navbar (en modo oscuro el menú se pone blanco con el ícono negro) */
-.icon-button:active,
-.icon-button.community-menu-trigger:active {
+.header-context-action {
+  flex: 0 0 auto;
+  background: transparent;
+}
+
+.header-context-action:hover,
+.header-context-action.is-active {
+  border-color: transparent;
+  background: var(--olive-pale);
+}
+
+/* Match the navigation press state for icon buttons. */
+.icon-button:active {
   border-color: var(--nav-press);
   background: var(--nav-press);
   color: #ffffff;
-}
-
-:root[data-theme="dark"] .icon-button.community-menu-trigger:active {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: #111111;
 }
 
 /* logo: en modo oscuro el gancho se vuelve blanco para verse sobre el fondo negro */
@@ -1065,6 +973,35 @@
   box-shadow: 0 0 0 1px #666666;
 }
 
+.closet-garment-card {
+  position: relative;
+}
+
+.closet-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+
+.closet-card-actions .button {
+  min-height: 32px;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 9px;
+}
+
+.closet-garment-select {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .garment-card-art {
   position: relative;
   display: grid;
@@ -1125,7 +1062,23 @@
 }
 
 .garment-favorite {
+  top: 9px;
+  right: 9px;
+  bottom: auto;
+  padding: 0;
+  border: 0;
   color: #77766e;
+  cursor: pointer;
+}
+
+.garment-favorite.is-favorite {
+  color: #a64f55;
+}
+
+.garment-favorite:focus-visible,
+.closet-garment-select:focus-visible {
+  outline: 2px solid var(--olive-dark);
+  outline-offset: -2px;
 }
 
 .garment-card-copy {
@@ -3337,11 +3290,6 @@
     display: none;
   }
 
-  .icon-button.community-menu-trigger {
-    width: 40px;
-    height: 40px;
-  }
-
   .app-main {
     width: auto;
     margin: 0 16px;
@@ -4161,8 +4109,6 @@
   }
 
   .community-stat,
-  .community-menu-label,
-  .community-menu-copy small,
   .marketplace-card-copy > p,
   .marketplace-seller,
   .community-demo-note,
@@ -4204,7 +4150,6 @@
     font-size: 10px;
   }
 
-  .community-menu-copy strong,
   .community-member-copy strong,
   .profile-hero-card .button,
   .form-field {
@@ -4226,8 +4171,7 @@
     font-size: 10px;
   }
 
-  .profile-identity-copy p,
-  .community-menu-copy small {
+  .profile-identity-copy p {
     font-size: 11px;
   }
 
