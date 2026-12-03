@@ -1,0 +1,3175 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Heart,
+  MessageCircle,
+  Moon,
+  Palette,
+  Plus,
+  RotateCcw,
+  Search,
+  Share2,
+  Settings,
+  Shirt,
+  SlidersHorizontal,
+  ShoppingBag,
+  Sparkles,
+  SquarePen,
+  Sun,
+  Trash2,
+  Upload,
+  UserPlus,
+  UserRound,
+  UsersRound,
+  UserGroup,
+  X,
+} from 'lucide-react';
+import MannequinScene from '../features/mannequin/MannequinScene.jsx';
+import AuthScreen from '../features/auth/AuthScreen.jsx';
+import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
+import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
+import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
+import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
+import useObjectUrl from '../hooks/useObjectUrl.js';
+import {
+  adjustAvatar,
+  createGarmentFromPhotos,
+  generateAvatar,
+  generateGarment,
+  getGarmentModel,
+  listWardrobe,
+} from '../services/ondressmeApi.js';
+
+// Ícono del clóset (ropero de dos puertas), dibujado con el mismo estilo de trazo que los de lucide
+function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="3" y="2" width="18" height="20" rx="2.5" />
+      <path d="M12 2v20" />
+      <path d="M9 9.5v3" />
+      <path d="M15 9.5v3" />
+    </svg>
+  );
+}
+
+const SECTIONS = [
+  { id: 'studio', label: 'Studio', icon: Shirt },
+  { id: 'closet', label: 'My closet', icon: WardrobeIcon },
+  { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
+  { id: 'profile', label: 'Your profile', icon: UserRound },
+];
+
+const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+// Generador 3D (backend-sam3d): la opción del formulario → su tipo, y cómo se muestra cada tipo en el clóset.
+const GARMENT_TYPE_IDS = {
+  'Short-sleeve T-shirt': 'tshirt',
+  'Sleeveless T-shirt': 'tank',
+  'Long-sleeve shirt': 'longsleeve',
+  Jacket: 'jacket',
+  Blazer: 'blazer',
+  Pants: 'pants',
+  Shorts: 'shorts',
+  Shoes: 'shoes',
+};
+const GARMENT_3D_INFO = {
+  tshirt: { name: 'T-shirt', category: 'Tops', kind: 'knit' },
+  tank: { name: 'Sleeveless T-shirt', category: 'Tops', kind: 'knit' },
+  longsleeve: { name: 'Long-sleeve shirt', category: 'Tops', kind: 'shirt' },
+  jacket: { name: 'Jacket', category: 'Outerwear', kind: 'blazer' },
+  blazer: { name: 'Blazer', category: 'Outerwear', kind: 'blazer' },
+  pants: { name: 'Pants', category: 'Bottoms', kind: 'trousers' },
+  shorts: { name: 'Shorts', category: 'Bottoms', kind: 'trousers' },
+  shoes: { name: 'Shoes', category: 'Shoes', kind: 'loafers' },
+};
+const SIZE_OPTIONS = ['S', 'M', 'L', 'XL'];
+const FIT_3D_OPTIONS = { Tight: 'tight', Regular: 'regular', Loose: 'loose' };
+const JACKET_FRONT_OPTIONS = ['Open', 'Closed'];
+const EMPTY_CLOSET_DRAFT = { file: null, backFile: null, meshFile: null, garmentType: '', size: 'M', fit: 'Regular', front: 'Open' };
+// Complexión del maniquí SAM 3D: mismos límites que el backend (services/body_shape.py).
+const BODY_SHAPE_CONTROLS = [
+  { key: 'chest', label: 'Chest and back', min: 0.85, max: 1.4 },
+  { key: 'bust', label: 'Bust (cm)', min: 0, max: 11 },
+  { key: 'waist', label: 'Waist', min: 0.8, max: 1.35 },
+  { key: 'hips', label: 'Hips', min: 0.85, max: 1.4 },
+  { key: 'arms', label: 'Arms', min: 0.8, max: 1.7 },
+  { key: 'legs', label: 'Legs', min: 0.8, max: 1.5 },
+];
+const CLOSET_3D_STORAGE = 'ondressme-closet-3d'; // { garmentId: { image, name, detail } }: la foto de cada prenda creada
+
+function readCloset3dMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSET_3D_STORAGE) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+// Miniatura JPEG de la foto frontal: la tarjeta de la prenda la muestra (cabe en localStorage).
+async function photoThumbnail(file, side = 320) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+// Las prendas de la biblioteca del maniquí, sin las bases que ya tienen su copia con fotos.
+function closetItemsFrom(items, previous, meta) {
+  const textured = new Set(items.map((item) => item.source_filename));
+  return items
+    .filter((item) => !textured.has(item.source_filename.replace(/\.glb$/i, '_foto.glb')))
+    .map((item) => {
+      const info = GARMENT_3D_INFO[item.garment_type] || { name: 'Garment', category: 'Tops', kind: 'shirt' };
+      const saved = meta[item.id] || {};
+      const old = previous.get(item.id);
+      return {
+        id: `3d-${item.id}`,
+        garmentId: item.id,
+        garmentType: item.garment_type,
+        name: old?.name || saved.name || info.name,
+        detail: old?.detail || saved.detail || `${info.category} · 3D`,
+        category: old?.category || info.category,
+        kind: info.kind,
+        type: 'garment3d',
+        color: '#8e8d77',
+        colorTone: 'Neutral',
+        seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
+        styles: ['Classic', 'Relaxed', 'Minimal'],
+        image: saved.image,
+        isFavorite: old?.isFavorite,
+      };
+    });
+}
+const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
+const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
+const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const CATEGORY_ART = {
+  Tops: { kind: 'knit', color: '#9b9b72' },
+  Bottoms: { kind: 'trousers', color: '#c4b8a5' },
+  Outerwear: { kind: 'blazer', color: '#765746' },
+  Shoes: { kind: 'loafers', color: '#654632' },
+  Accessories: { kind: 'hat', color: '#4d5140' },
+};
+const CATEGORY_ITEM_TYPES = {
+  Tops: 'shirt',
+  Bottoms: 'pants',
+  Outerwear: 'shirt',
+  Shoes: 'shoes',
+  Accessories: 'accessory',
+};
+
+const MARKETPLACE_SEED = [
+  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', sellerPhone: '+12025550101', description: 'A classic wool blazer in very good condition, with a structured shape and timeless details.', condition: 'Very good' },
+  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', sellerPhone: '+12025550102', description: 'Lightweight linen trousers with a relaxed wide-leg cut, perfect for warmer days.', condition: 'Like new' },
+  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', sellerPhone: '+12025550103', description: 'A soft merino layer in a versatile blue tone. Gently worn and ready for a new wardrobe.', condition: 'Very good' },
+  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
+];
+
+const COMMUNITY_MEMBERS = [
+  { id: 'amara-lee', name: 'Amara Lee', initials: 'AL', role: 'Vintage curator', style: 'Vintage · Warm tones', accent: '#9b7464', online: true },
+  { id: 'naomi-brooks', name: 'Naomi Brooks', initials: 'NB', role: 'Creative director', style: 'Minimal · Tailored', accent: '#75806b', online: true },
+  { id: 'luca-moretti', name: 'Luca Moretti', initials: 'LM', role: 'Personal stylist', style: 'Classic · Relaxed', accent: '#6f7d8b', online: false },
+];
+
+const SHARED_OUTFIT_SEED = [
+  { id: 'plan-gallery-opening', title: 'Gallery opening', lookName: 'City neutrals', date: 'Tonight · 7:00 PM', host: 'Amara Lee', members: ['Amara Lee', 'Naomi Brooks'], colors: ['#765746', '#c4b8a5', '#654632'] },
+  { id: 'plan-weekend-market', title: 'Weekend market', lookName: 'The olive edit', date: 'Saturday · 11:30 AM', host: 'Luca Moretti', members: ['Luca Moretti'], colors: ['#9b9b72', '#727b51', '#654632'] },
+];
+
+const SEED_WARDROBE = [
+  { id: 'chocolate-blazer', name: 'Chocolate blazer', detail: 'Outerwear · Relaxed fit', category: 'Outerwear', kind: 'blazer', type: 'shirt', color: '#765746', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic', 'Relaxed'] },
+  { id: 'wide-leg-trouser', name: 'Wide-leg trouser', detail: 'Bottoms · Regular fit', category: 'Bottoms', kind: 'trousers', type: 'pants', color: '#c4b8a5', colorTone: 'Neutral', seasons: ['Autumn', 'Spring'], styles: ['Classic', 'Relaxed'] },
+  { id: 'everyday-knit', name: 'Everyday knit', detail: 'Tops · Relaxed fit', category: 'Tops', kind: 'knit', type: 'shirt', color: '#9b9b72', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Relaxed', 'Minimal'] },
+  { id: 'leather-loafers', name: 'Leather loafers', detail: 'Shoes · Size 38', category: 'Shoes', kind: 'loafers', type: 'shoes', color: '#654632', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic'] },
+  { id: 'ivory-shirt', name: 'Warm white shirt', detail: 'Tops · Relaxed fit', category: 'Tops', kind: 'shirt', type: 'shirt', color: '#e8dfce', colorTone: 'Neutral', seasons: ['Spring', 'Autumn'], styles: ['Classic', 'Minimal'] },
+  { id: 'olive-trouser', name: 'Olive trousers', detail: 'Bottoms · Regular fit', category: 'Bottoms', kind: 'trousers', type: 'pants', color: '#727b51', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Relaxed', 'Classic'] },
+  { id: 'soft-blue-knit', name: 'Soft blue knit', detail: 'Tops · Regular fit', category: 'Tops', kind: 'knit', type: 'shirt', color: '#8094a0', colorTone: 'Cool', seasons: ['Summer', 'Winter'], styles: ['Minimal', 'Relaxed'] },
+  { id: 'gold-earrings', name: 'Gold hoops', detail: 'Accessories · One size', category: 'Accessories', kind: 'earrings', type: 'accessory', color: '#b88e4e', colorTone: 'Warm', seasons: ['Autumn', 'Spring'], styles: ['Classic'] },
+  { id: 'soft-cap', name: 'Soft cap', detail: 'Accessories · One size', category: 'Accessories', kind: 'hat', type: 'hat', color: '#4d5140', colorTone: 'Neutral', seasons: ['Autumn', 'Winter'], styles: ['Minimal', 'Relaxed'] },
+];
+
+const SAVED_LOOKS = [
+  {
+    id: 'city-neutrals',
+    title: 'City neutrals',
+    detail: 'Work · 3 pieces',
+    pieces: { shirt: 'chocolate-blazer', pants: 'wide-leg-trouser', shoes: 'leather-loafers' },
+    colors: ['#765746', '#c4b8a5', '#654632'],
+  },
+  {
+    id: 'olive-edit',
+    title: 'The olive edit',
+    detail: 'Weekend · 3 pieces',
+    pieces: { shirt: 'everyday-knit', pants: 'olive-trouser', shoes: 'leather-loafers' },
+    colors: ['#9b9b72', '#727b51', '#654632'],
+  },
+];
+
+const DEFAULT_MEASUREMENTS = {
+  height: 168,
+  weight: 61,
+  chest: 86,
+  waist: 68,
+  hips: 94,
+  shoulders: 39,
+  bodyFat: 24,
+  muscle: 34,
+  complexion: 52,
+};
+
+const PROFILE_BODY_ADJUSTMENTS = [
+  { label: 'Chest and back', min: 70, max: 130, value: 100, output: '100 %' },
+  { label: 'Bust (cm)', min: 0, max: 140, value: 0, output: '0.0' },
+  { label: 'Waist', min: 70, max: 130, value: 105, output: '105 %' },
+  { label: 'Hips', min: 70, max: 130, value: 102, output: '102 %' },
+  { label: 'Arms', min: 70, max: 130, value: 109, output: '109 %' },
+  { label: 'Legs', min: 70, max: 130, value: 111, output: '111 %' },
+];
+
+function getWhatsAppLink(phone, itemName) {
+  const phoneDigits = phone.replace(/\D/g, '');
+  const message = `Hi, I'm interested in ${itemName}. Is it still available?`;
+  return `https://wa.me/${phoneDigits}?text=${encodeURIComponent(message)}`;
+}
+
+function GarmentArt({ item }) {
+  if (item.image) {
+    return <img className="garment-photo" src={item.image} alt="" />;
+  }
+
+  return (
+    <svg className={`garment-illustration garment-${item.kind}`} viewBox="0 0 160 150" role="img" aria-label={item.name}>
+      <ellipse cx="80" cy="135" rx="47" ry="7" fill="#22251f" opacity=".08" />
+      {item.kind === 'blazer' && (
+        <g>
+          <path d="M56 25 68 18h24l12 7 22 17-11 20-12-8 7 69H50l7-69-12 8-11-20z" fill={item.color} />
+          <path d="m68 18 12 27 12-27-12-7z" fill="#e6ddcd" />
+          <path d="m68 18 12 27-9 13-12-28M92 18 80 45l9 13 12-28" fill="none" stroke="#382c25" strokeWidth="2" opacity=".62" />
+          <path d="M80 47v71M60 72h13" fill="none" stroke="#f1e8dc" strokeWidth="1.5" opacity=".55" />
+          <circle cx="87" cy="73" r="1.5" fill="#eadfcf" />
+          <circle cx="87" cy="84" r="1.5" fill="#eadfcf" />
+        </g>
+      )}
+      {item.kind === 'trousers' && (
+        <g>
+          <path d="M48 22h64l-4 44-4 60H80l-5-51-6 51H46l-2-60z" fill={item.color} />
+          <path d="M48 31h63M76 25l4 50" fill="none" stroke="#51483e" strokeWidth="2" opacity=".55" />
+          <path d="M49 65h20M90 65h17" fill="none" stroke="#f0e9dd" strokeWidth="1.5" opacity=".6" />
+        </g>
+      )}
+      {item.kind === 'knit' && (
+        <g>
+          <path d="m57 28 15-10h16l15 10 20 17-12 17-12-8 5 62H56l5-62-12 8-12-17z" fill={item.color} />
+          <path d="M72 18c0 11 16 11 16 0M80 31v82" fill="none" stroke="#ece7d9" strokeWidth="2" opacity=".65" />
+          <path d="M58 97h45" stroke="#43483a" strokeWidth="2" opacity=".25" />
+        </g>
+      )}
+      {item.kind === 'shirt' && (
+        <g>
+          <path d="m58 27 14-9h16l14 9 20 17-12 17-12-8 5 62H57l5-62-12 8-12-17z" fill={item.color} />
+          <path d="m72 18 8 15 8-15M80 33v79" fill="none" stroke="#867c6d" strokeWidth="2" opacity=".6" />
+          <circle cx="84" cy="53" r="1.5" fill="#70685e" />
+          <circle cx="84" cy="66" r="1.5" fill="#70685e" />
+        </g>
+      )}
+      {item.kind === 'loafers' && (
+        <g>
+          <path d="M30 90c15 0 27-16 37-24l22 4 15 24c8 2 17 6 22 14l-2 10H34c-8 0-13-5-13-12 0-7 3-13 9-16z" fill={item.color} />
+          <path d="M34 111h89M62 78l13 11M83 76l11 15" fill="none" stroke="#ead7bd" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      {item.kind === 'earrings' && (
+        <g fill="none" stroke={item.color} strokeWidth="8">
+          <circle cx="61" cy="70" r="20" />
+          <circle cx="99" cy="70" r="20" />
+          <path d="M61 42v8M99 42v8" strokeWidth="5" />
+        </g>
+      )}
+      {item.kind === 'hat' && (
+        <g>
+          <path d="M45 77c4-26 19-43 39-43s35 17 39 43l-2 10H45z" fill={item.color} />
+          <path d="M30 86c10-8 35-12 55-12 24 0 44 5 48 13-9 10-29 15-53 15-22 0-40-5-50-16z" fill={item.color} />
+          <path d="M49 82h69" stroke="#f0e9dc" strokeWidth="3" opacity=".35" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+// Fila de categorías con la píldora gris que se desliza hasta la categoría elegida (como la barra de abajo)
+function CategoryTabs({ categories, active, onSelect }) {
+  const rowRef = useRef(null);
+  const [pill, setPill] = useState(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return undefined;
+    const measure = () => {
+      const tab = row.querySelector('.category-tab.is-active');
+      if (tab) setPill({ left: tab.offsetLeft, width: tab.offsetWidth, height: tab.offsetHeight, top: tab.offsetTop });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [active, categories]);
+
+  return (
+    <div className="category-tabs" role="tablist" aria-label="Wardrobe categories" ref={rowRef}>
+      {pill && (
+        <span
+          className="category-tab-pill"
+          aria-hidden="true"
+          style={{ width: pill.width, height: pill.height, transform: `translate(${pill.left}px, ${pill.top}px)` }}
+        />
+      )}
+      {categories.map((category) => (
+        <button
+          key={category}
+          className={active === category ? 'category-tab is-active' : 'category-tab'}
+          type="button"
+          role="tab"
+          aria-selected={active === category}
+          onClick={() => onSelect(category)}
+        >
+          <span>{category}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function GarmentCard({
+  item,
+  selected,
+  onClick,
+  onToggleFavorite,
+  editMode = false,
+  onEdit,
+  onRemove,
+  closetMode = false,
+}) {
+  const cardContent = (
+    <>
+      <span className="garment-card-art">
+        <GarmentArt item={item} />
+        {item.tag && <span className="garment-tag">{item.tag}</span>}
+        {selected && <span className="garment-check"><Check size={14} strokeWidth={2.5} /></span>}
+      </span>
+      <span className="garment-card-copy">
+        <span className="garment-card-name">{item.name}</span>
+        <span className="garment-card-detail">{closetMode ? item.detail : item.category}</span>
+      </span>
+    </>
+  );
+
+  if (closetMode) {
+    return (
+      <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
+        <button className="closet-garment-select" type="button" onClick={onClick} aria-pressed={selected}>
+          {cardContent}
+        </button>
+        <button
+          className={`garment-favorite${item.isFavorite ? ' is-favorite' : ''}`}
+          type="button"
+          aria-label={`${item.isFavorite ? 'Remove from' : 'Add to'} favorites: ${item.name}`}
+          aria-pressed={Boolean(item.isFavorite)}
+          onClick={onToggleFavorite}
+        >
+          <Heart size={15} fill={item.isFavorite ? 'currentColor' : 'none'} />
+        </button>
+        {editMode && (
+          <div className="closet-card-actions">
+            <button className="button button-outline button-small" type="button" onClick={onEdit}>
+              <SquarePen size={14} /> Edit
+            </button>
+            <button
+              className="button button-outline button-small"
+              type="button"
+              aria-label={`Remove ${item.name} from closet`}
+              onClick={onRemove}
+            >
+              <Trash2 size={14} /> Remove
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      className={`garment-card${selected ? ' is-selected' : ''}`}
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      {cardContent}
+    </button>
+  );
+}
+
+// Posición (0 = primera sección, puede ser fraccionaria) de la bolita del navbar bajo el dedo, en el centro de la bolita.
+function navPositionAt(nav, clientX, sectionCount = SECTIONS.length) {
+  const box = nav.getBoundingClientRect();
+  const style = getComputedStyle(nav);
+  const pad = parseFloat(style.paddingLeft) || 0;
+  const gap = parseFloat(style.columnGap) || 0;
+  const count = sectionCount;
+  const itemWidth = (box.width - pad * 2 - gap * (count - 1)) / count;
+  const position = (clientX - box.left - pad - itemWidth / 2) / (itemWidth + gap);
+  return Math.min(count - 1, Math.max(0, position));
+}
+
+function FilterSelect({ label, value, options, onChange }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const selectRef = useRef(null);
+  const triggerRef = useRef(null);
+  const optionRefs = useRef([]);
+  const selectedIndex = Math.max(options.indexOf(value), 0);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    function closeOnOutsideClick(event) {
+      if (!selectRef.current?.contains(event.target)) setIsOpen(false);
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, [isOpen]);
+
+  function focusOption(index) {
+    requestAnimationFrame(() => optionRefs.current[index]?.focus());
+  }
+
+  function handleTriggerKeyDown(event) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    setIsOpen(true);
+    focusOption(selectedIndex);
+  }
+
+  function handleOptionKeyDown(event, index) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+
+    const nextIndex = event.key === 'ArrowDown'
+      ? (index + 1) % options.length
+      : event.key === 'ArrowUp'
+        ? (index - 1 + options.length) % options.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? options.length - 1
+            : null;
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    focusOption(nextIndex);
+  }
+
+  return (
+    <div
+      className="filter-select"
+      ref={selectRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
+    >
+      <button
+        ref={triggerRef}
+        className="filter-select-trigger"
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span>{value}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div className="filter-select-menu" role="listbox" aria-label={label}>
+          {options.map((option, index) => (
+            <button
+              key={option}
+              ref={(element) => { optionRefs.current[index] = element; }}
+              className="filter-select-option"
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              onClick={() => {
+                onChange(option);
+                setIsOpen(false);
+                triggerRef.current?.focus();
+              }}
+              onKeyDown={(event) => handleOptionKeyDown(event, index)}
+            >
+              <span>{option}</span>
+              {value === option && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Lista desplegable de los formularios: la de HTML la dibuja el sistema y se sale de la pantalla; esta se queda dentro,
+// con su propio scroll, y se abre hacia arriba si abajo no hay espacio.
+function FormSelect({ label, value, placeholder, options, onChange }) {
+  const [menu, setMenu] = useState(null); // { top, left, width, maxHeight } mientras está abierta
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !rootRef.current?.contains(event.target)) setMenu(null);
+    };
+    const closeOnMove = () => setMenu(null);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('resize', closeOnMove);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('resize', closeOnMove);
+    };
+  }, [menu]);
+
+  function toggle() {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    const rect = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const wanted = Math.min(options.length * 38 + 10, 260);
+    const openUp = below < Math.min(wanted, 170) && above > below;
+    const maxHeight = Math.max(110, Math.min(wanted, openUp ? above : below));
+    setMenu({ left: rect.left, width: rect.width, maxHeight, ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }) });
+  }
+
+  return (
+    <div className="form-select" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        className="form-select-trigger"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={Boolean(menu)}
+        aria-label={label}
+        onClick={toggle}
+      >
+        <span className={value ? '' : 'is-placeholder'}>{value || placeholder}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {menu && (
+        <div className="form-select-menu" role="listbox" aria-label={label} style={menu}>
+          {options.map((option) => (
+            <button
+              key={option}
+              className="form-select-option"
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              onClick={() => {
+                onChange(option);
+                setMenu(null);
+                triggerRef.current?.focus();
+              }}
+            >
+              <span>{option}</span>
+              {value === option && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileAvatar({ photo, name }) {
+  return (
+    <div className="profile-avatar" aria-label={`${name}'s profile photo`}>
+      {photo ? (
+        <img src={photo} alt="" />
+      ) : (
+        <span className="avatar-illustration" aria-hidden="true">
+          <span className="avatar-hair" />
+          <span className="avatar-face" />
+          <span className="avatar-neck" />
+          <span className="avatar-shirt" />
+        </span>
+      )}
+      
+    </div>
+  );
+}
+
+// Outfit guardado: picarlo lo viste en Studio. En modo edición (lápiz junto a "Saved outfits") picarlo lo selecciona
+// y su nombre se vuelve un campo editable.
+function SavedLookCard({ look, onClick, editing = false, draftName, onDraftName, selected = false }) {
+  return (
+    <div className={`saved-look-card${editing ? ' is-editing' : ''}${selected ? ' is-selected' : ''}`}>
+      <button
+        className="saved-look-open"
+        type="button"
+        onClick={onClick}
+        aria-pressed={editing ? selected : undefined}
+        aria-label={editing ? `Select ${look.title}` : `Wear ${look.title}`}
+      />
+      <span className="saved-look-art">
+        {look.image ? <img className="saved-look-shot" src={look.image} alt="" /> : (
+          <>
+            <span className="saved-look-person">
+              {look.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+            </span>
+            <span className="saved-look-heart"><Heart size={15} /></span>
+          </>
+        )}
+        {editing && <span className="saved-look-check" aria-hidden="true">{selected && <Check size={13} strokeWidth={3} />}</span>}
+      </span>
+      <span className="saved-look-copy">
+        {editing ? (
+          <input
+            className="saved-look-name-input"
+            aria-label={`Name of ${look.title}`}
+            value={draftName}
+            onChange={(event) => onDraftName(event.target.value)}
+          />
+        ) : <span className="saved-look-title">{look.title}</span>}
+        <span className="saved-look-detail">{look.detail}</span>
+      </span>
+      {!editing && <ChevronRight className="saved-look-arrow" size={17} />}
+    </div>
+  );
+}
+
+export default function Main() {
+  const [authUser, setAuthUser] = useState(getCurrentSession);
+  const [activeSection, setActiveSection] = useState(() => (
+    authUser?.role === 'store' ? 'marketplace' : 'studio'
+  ));
+  const [isMobileNavVisible, setIsMobileNavVisible] = useState(true);
+  const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ondressme-theme') === 'dark');
+  const [wardrobe, setWardrobe] = useState(SEED_WARDROBE);
+  const [selectedIds, setSelectedIds] = useState(SAVED_LOOKS[0].pieces);
+  const [savedLooks, setSavedLooks] = useState(SAVED_LOOKS);
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [colorFilter, setColorFilter] = useState('Color');
+  const [seasonFilter, setSeasonFilter] = useState('Season');
+  const [styleFilter, setStyleFilter] = useState('Style');
+  const [wardrobeFiltersOpen, setWardrobeFiltersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [lightingMode, setLightingMode] = useState('neutral');
+  const [lightingPickerOpen, setLightingPickerOpen] = useState(false);
+  const [mannequinResetKey, setMannequinResetKey] = useState(0);
+  const [profile, setProfile] = useState({ name: authUser?.name || 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
+  const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
+  const [profilePhoto, setProfilePhoto] = useState(null);
+  const profileCardColor = useProfileCardColor();
+  const [bannerMenu, setBannerMenu] = useState(null); // null | 'menu' | 'color'
+  const bannerActionsRef = useRef(null);
+  const [profileBanner, setProfileBanner] = useState(null);
+  const [profileBannerError, setProfileBannerError] = useState('');
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [storeProfileEditorOpen, setStoreProfileEditorOpen] = useState(false);
+  const [storeProfileDraft, setStoreProfileDraft] = useState(null);
+  const [storeProfileError, setStoreProfileError] = useState('');
+  const [colorimetryOpen, setColorimetryOpen] = useState(false);
+  const [profileScreenDirection, setProfileScreenDirection] = useState('');
+  const [profileDraft, setProfileDraft] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const colorimetry = useColorimetryResult(); // resultado del análisis de colorimetría (null hasta que se haga)
+  const [closetNotice, setClosetNotice] = useState('');
+  const [closetAddOpen, setClosetAddOpen] = useState(false);
+  const [closetDraft, setClosetDraft] = useState(EMPTY_CLOSET_DRAFT);
+  const [closetAddError, setClosetAddError] = useState('');
+  const [closetCreating, setClosetCreating] = useState(false);
+  // Maniquí SAM 3D y su clóset 3D (backend-sam3d)
+  const [avatar, setAvatar] = useState({ id: null, blob: null, shape: null, source: null });
+  const avatarUrl = useObjectUrl(avatar.blob);
+  const [avatarPhoto, setAvatarPhoto] = useState(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState('');
+  const [shapeDraft, setShapeDraft] = useState(null);
+  const [closet3d, setCloset3d] = useState([]); // prendas de la biblioteca del maniquí, tal como las da el backend
+  const [wornModels, setWornModels] = useState({}); // { garmentId: GLB }: lo que lleva puesto el maniquí
+  const [loadingGarmentId, setLoadingGarmentId] = useState(null);
+  const avatarPhotoInputRef = useRef(null);
+  const uploadMeshInputRef = useRef(null);
+  const garmentBlobCache = useRef(new Map());
+  const [closetEditMode, setClosetEditMode] = useState(false);
+  const [editingClosetItem, setEditingClosetItem] = useState(null);
+  const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
+  const [closetItemError, setClosetItemError] = useState('');
+  const [closetDeleteItem, setClosetDeleteItem] = useState(null);
+  const [savedNotice, setSavedNotice] = useState('');
+  const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
+  const [marketplaceQuery, setMarketplaceQuery] = useState('');
+  const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
+  const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
+  const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
+  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', condition: '', description: '' });
+  const [marketplacePhoto, setMarketplacePhoto] = useState('');
+  const [marketplaceNotice, setMarketplaceNotice] = useState('');
+  const [connectedMemberIds, setConnectedMemberIds] = useState([]);
+  const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
+  const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
+  const [showPlanForm, setShowPlanForm] = useState(false);
+  const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
+  const [lobbyNotice, setLobbyNotice] = useState('');
+  const uploadInputRef = useRef(null);
+  const uploadBackInputRef = useRef(null);
+  const profileAvatarInputRef = useRef(null);
+  const profilePhotoInputRef = useRef(null);
+  const profileBannerInputRef = useRef(null);
+  const marketplacePhotoInputRef = useRef(null);
+  const previousScrollYRef = useRef(0);
+  const mobileNavRef = useRef(null);
+  // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
+  const [navDrag, setNavDrag] = useState(null);
+  const navGesture = useRef(null);
+  const mobileNavOffsetRef = useRef(0);
+  const objectUrlsRef = useRef(new Set());
+  const lightingControlRef = useRef(null);
+  const studioStageRef = useRef(null);
+  const wardrobeFiltersRef = useRef(null);
+  const wardrobePullGestureRef = useRef(null);
+  const suppressWardrobeClickRef = useRef(false);
+  const wardrobeFiltersTriggerRef = useRef(null);
+  const [shareImage, setShareImage] = useState(null); // captura del maniquí para compartir (data URL)
+  const [savePrompt, setSavePrompt] = useState(null); // { image, name }: panel de guardar look
+  const [editingLooks, setEditingLooks] = useState(false); // modo edición de Saved outfits (Profile)
+  const [lookDrafts, setLookDrafts] = useState({}); // { id: nombre } mientras se edita
+  const [selectedLookIds, setSelectedLookIds] = useState([]);
+  const [confirmDeleteLooks, setConfirmDeleteLooks] = useState(false);
+  const lightingTriggerRef = useRef(null);
+  const lightingHoldTimerRef = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
+    localStorage.setItem('ondressme-theme', isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
+
+  useEffect(() => {
+    if (colorimetryOpen && activeSection === 'profile') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeSection, colorimetryOpen]);
+
+  useEffect(() => {
+    previousScrollYRef.current = window.scrollY;
+
+    function updateMobileNavVisibility() {
+      const currentScrollY = window.scrollY;
+      const mobileNav = mobileNavRef.current;
+      if (!mobileNav) return;
+
+      const maxOffset = mobileNav.offsetHeight;
+      const scrollDelta = currentScrollY - previousScrollYRef.current;
+      const nextOffset = window.innerWidth > 640 || currentScrollY <= 16
+        ? 0
+        : Math.max(0, Math.min(maxOffset, mobileNavOffsetRef.current + scrollDelta));
+
+      mobileNavOffsetRef.current = nextOffset;
+      mobileNav.style.setProperty('--mobile-nav-offset', `${nextOffset}px`);
+      setIsMobileNavVisible(nextOffset < maxOffset);
+      previousScrollYRef.current = currentScrollY;
+    }
+
+    window.addEventListener('scroll', updateMobileNavVisibility, { passive: true });
+    window.addEventListener('resize', updateMobileNavVisibility);
+    updateMobileNavVisibility();
+    return () => {
+      window.removeEventListener('scroll', updateMobileNavVisibility);
+      window.removeEventListener('resize', updateMobileNavVisibility);
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
+    objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  useEffect(() => {
+    if (!lightingPickerOpen) return undefined;
+
+    function closePickerOnOutsideClick(event) {
+      if (!lightingControlRef.current?.contains(event.target)) {
+        setLightingPickerOpen(false);
+      }
+    }
+
+    function closePickerOnEscape(event) {
+      if (event.key === 'Escape') {
+        setLightingPickerOpen(false);
+        lightingTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', closePickerOnOutsideClick);
+    document.addEventListener('keydown', closePickerOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closePickerOnOutsideClick);
+      document.removeEventListener('keydown', closePickerOnEscape);
+    };
+  }, [lightingPickerOpen]);
+
+  useEffect(() => {
+    if (!wardrobeFiltersOpen) return undefined;
+
+    function closeFiltersOnOutsideClick(event) {
+      if (!wardrobeFiltersRef.current?.contains(event.target)) setWardrobeFiltersOpen(false);
+    }
+
+    function closeFiltersOnEscape(event) {
+      if (event.key === 'Escape') {
+        setWardrobeFiltersOpen(false);
+        wardrobeFiltersTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', closeFiltersOnOutsideClick);
+    document.addEventListener('keydown', closeFiltersOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeFiltersOnOutsideClick);
+      document.removeEventListener('keydown', closeFiltersOnEscape);
+    };
+  }, [wardrobeFiltersOpen]);
+
+  const selectedGarments = useMemo(() => ({
+    shirt: wardrobe.find((item) => item.id === selectedIds.shirt),
+    pants: wardrobe.find((item) => item.id === selectedIds.pants),
+    shoes: wardrobe.find((item) => item.id === selectedIds.shoes),
+    accessory: wardrobe.find((item) => item.id === selectedIds.accessory),
+    hat: wardrobe.find((item) => item.id === selectedIds.hat),
+  }), [wardrobe, selectedIds]);
+  const sceneGarments = useMemo(() => Object.entries(wornModels).map(([id, blob]) => ({
+    id,
+    blob,
+    type: closet3d.find((item) => item.id === id)?.garment_type,
+  })), [closet3d, wornModels]);
+  const isItemSelected = (item) => (
+    item.garmentId ? Boolean(wornModels[item.garmentId]) : Object.values(selectedIds).includes(item.id)
+  );
+  const profilePreviewMeasurements = profileDraft
+    ? { ...measurements, height: Number(profileDraft.height) || measurements.height }
+    : measurements;
+
+  const filteredWardrobe = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return wardrobe.filter((item) => {
+      const matchesCategory = activeCategory === 'All'
+        || (activeCategory === 'Favorites' ? item.isFavorite : item.category === activeCategory);
+      const matchesSearch = !query || `${item.name} ${item.detail}`.toLowerCase().includes(query);
+      const matchesColor = colorFilter === 'Color' || item.colorTone === colorFilter;
+      const matchesSeason = seasonFilter === 'Season' || item.seasons?.includes(seasonFilter);
+      const matchesStyle = styleFilter === 'Style' || item.styles?.includes(styleFilter);
+      return matchesCategory && matchesSearch && matchesColor && matchesSeason && matchesStyle;
+    });
+  }, [activeCategory, colorFilter, searchQuery, seasonFilter, styleFilter, wardrobe]);
+
+  const visibleSections = authUser?.role === 'store'
+    ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
+    : SECTIONS;
+
+  function navigateTo(section) {
+    setActiveSection(section);
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
+    setEditingLooks(false); // salir de Profile cancela la edición de outfits
+    setClosetEditMode(false);
+    setWardrobeFiltersOpen(false);
+    setClosetNotice('');
+    setSavedNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleAuthentication(account) {
+    setAuthUser(account);
+    setProfile((current) => ({ ...current, name: account.name }));
+    setProfileBanner(null);
+    setProfileBannerError('');
+    setActiveSection(account.role === 'store' ? 'marketplace' : 'studio');
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
+  }
+
+  function handleSignOut() {
+    signOutDemoAccount();
+    setAuthUser(null);
+    setProfileBanner(null);
+    setProfileBannerError('');
+    setActiveSection('studio');
+    setColorimetryOpen(false);
+    setProfileScreenDirection('');
+  }
+
+  function openStoreProfileEditor() {
+    setStoreProfileDraft({ name: authUser.name, email: authUser.email, phone: authUser.phone || '' });
+    setStoreProfileError('');
+    setStoreProfileEditorOpen(true);
+  }
+
+  function saveStoreProfile(event) {
+    event.preventDefault();
+    try {
+      const account = updateAccountProfile(storeProfileDraft);
+      setAuthUser(account);
+      setProfile((current) => ({ ...current, name: account.name }));
+      setMarketplaceListings((current) => current.map((listing) => (
+        listing.sellerId === account.id
+          ? { ...listing, seller: account.name, sellerPhone: account.phone }
+          : listing
+      )));
+      setStoreProfileEditorOpen(false);
+    } catch (error) {
+      setStoreProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
+    }
+  }
+
+  // Clóset 3D: la biblioteca del maniquí pasa al clóset (con su foto); las prendas de muestra salen.
+  function syncCloset3d(items) {
+    const meta = readCloset3dMeta();
+    setCloset3d(items);
+    setWardrobe((current) => {
+      const previous = new Map(current.filter((item) => item.garmentId).map((item) => [item.garmentId, item]));
+      return closetItemsFrom(items, previous, meta);
+    });
+  }
+
+  async function wearGarment(garmentId) {
+    let blob = garmentBlobCache.current.get(garmentId);
+    if (!blob) {
+      blob = await getGarmentModel(avatar.id, garmentId);
+      garmentBlobCache.current.set(garmentId, blob);
+    }
+    setWornModels((current) => (current[garmentId] ? current : { ...current, [garmentId]: blob }));
+  }
+
+  // Vestir / quitar una prenda 3D (tanto en Studio como en My closet).
+  async function toggleWear(item) {
+    if (!avatar.id || loadingGarmentId || closetCreating) return;
+    if (wornModels[item.garmentId]) {
+      setWornModels((current) => {
+        const next = { ...current };
+        delete next[item.garmentId];
+        return next;
+      });
+      return;
+    }
+    setLoadingGarmentId(item.garmentId);
+    try {
+      await wearGarment(item.garmentId);
+    } catch (error) {
+      setClosetNotice(error.message);
+    } finally {
+      setLoadingGarmentId(null);
+    }
+  }
+
+  async function handleGenerateAvatar() {
+    if (!avatarPhoto || avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarMessage('Generating your mannequin… this can take a few minutes.');
+    try {
+      const result = await generateAvatar(avatarPhoto);
+      if (!result.avatarId) throw new Error('The 3D server needs a restart to link garments to the new mannequin.');
+      setAvatar({ id: result.avatarId, blob: result.blob, shape: result.shape, source: result.shapeSource });
+      setShapeDraft(result.shape);
+      setWornModels({});
+      garmentBlobCache.current.clear();
+      syncCloset3d(await listWardrobe(result.avatarId));
+      setAvatarMessage('Your mannequin is ready.');
+    } catch (error) {
+      setAvatarMessage(error.message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleAdjustAvatar() {
+    if (!avatar.id || !shapeDraft || avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarMessage('Applying your measurements…');
+    try {
+      const result = await adjustAvatar(avatar.id, shapeDraft);
+      setAvatar({ id: result.avatarId, blob: result.blob, shape: result.shape, source: result.shapeSource });
+      setShapeDraft(result.shape);
+      // Las prendas estaban ajustadas al cuerpo anterior.
+      setWornModels({});
+      garmentBlobCache.current.clear();
+      syncCloset3d(await listWardrobe(result.avatarId));
+      setAvatarMessage('Measurements applied.');
+    } catch (error) {
+      setAvatarMessage(error.message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  function selectGarment(item) {
+    if (item.garmentId) {
+      toggleWear(item);
+      return;
+    }
+    if (!item.type) return;
+    setSelectedIds((current) => {
+      if (current[item.type] === item.id) {
+        const next = { ...current };
+        delete next[item.type];
+        return next;
+      }
+      return { ...current, [item.type]: item.id };
+    });
+    setSavedNotice('');
+  }
+
+  function startLightingHold() {
+    if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
+    lightingHoldTimerRef.current = setTimeout(() => {
+      setLightingPickerOpen(true);
+      lightingHoldTimerRef.current = null;
+    }, 450);
+  }
+
+  function cancelLightingHold() {
+    if (!lightingHoldTimerRef.current) return;
+    clearTimeout(lightingHoldTimerRef.current);
+    lightingHoldTimerRef.current = null;
+  }
+
+  function resetWardrobeFilters() {
+    setActiveCategory('All');
+    setColorFilter('Color');
+    setSeasonFilter('Season');
+    setStyleFilter('Style');
+    setSearchQuery('');
+  }
+
+  function applySavedLook(look) {
+    resetWardrobeFilters();
+    setSelectedIds(look.pieces);
+    navigateTo('studio');
+  }
+
+  // Guardar look: primero sale el panel con el nombre (Outfit N), la captura del maniquí y las prendas puestas.
+  function openSaveLook() {
+    captureStudioStage((image) => setSavePrompt({ image, name: `Outfit ${savedLooks.length + 1}` }));
+  }
+
+  // Modo edición de Saved outfits (como la galería del iPhone): nombres editables, selección y borrar.
+  function startEditingLooks() {
+    setLookDrafts(Object.fromEntries(savedLooks.map((look) => [look.id, look.title])));
+    setSelectedLookIds([]);
+    setEditingLooks(true);
+  }
+
+  function finishEditingLooks() {
+    setSavedLooks((current) => current.map((look) => {
+      const title = lookDrafts[look.id]?.trim();
+      return title && title !== look.title ? { ...look, title } : look;
+    }));
+    setEditingLooks(false);
+    setSelectedLookIds([]);
+  }
+
+  function toggleLookSelection(id) {
+    setSelectedLookIds((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+  }
+
+  function deleteSelectedLooks() {
+    setSavedLooks((current) => current.filter((look) => !selectedLookIds.includes(look.id)));
+    setSelectedLookIds([]);
+    setConfirmDeleteLooks(false);
+  }
+
+  function saveCurrentLook(title, image) {
+    const pieceCount = Object.values(selectedGarments).filter(Boolean).length;
+    const look = {
+      id: `saved-${Date.now()}`,
+      title,
+      image,
+      detail: `Just now · ${pieceCount} ${pieceCount === 1 ? 'piece' : 'pieces'}`,
+      pieces: { ...selectedIds },
+      colors: [
+        selectedGarments.shirt?.color,
+        selectedGarments.pants?.color,
+        selectedGarments.shoes?.color,
+      ].filter(Boolean),
+    };
+    setSavedLooks((current) => [look, ...current]);
+    setSavedNotice('Look saved to your profile.');
+  }
+
+  function openProfileEditor() {
+    setProfileDraft({
+      name: profile.name,
+      email: authUser.email,
+      phone: authUser.phone || '',
+      fit: profile.fit,
+      style: profile.style,
+      height: measurements.height,
+      weight: measurements.weight,
+    });
+    setProfileError('');
+    setProfileEditorOpen(true);
+  }
+
+  function saveProfile(event) {
+    event.preventDefault();
+    const name = profileDraft.name.trim();
+    const nextMeasurements = {
+      ...measurements,
+      height: Number(profileDraft.height),
+      weight: Number(profileDraft.weight),
+    };
+    if (!name) {
+      setProfileError('Please enter your name.');
+      return;
+    }
+    if (Object.values(nextMeasurements).some((value) => !Number.isFinite(value) || value <= 0)) {
+      setProfileError('Enter a valid value for each measurement.');
+      return;
+    }
+    try {
+      const account = updateAccountProfile({
+        name,
+        email: profileDraft.email,
+        phone: profileDraft.phone,
+      });
+      setAuthUser(account);
+      setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
+      setMeasurements(nextMeasurements);
+      setMarketplaceListings((current) => current.map((listing) => (
+        listing.sellerId === account.id
+          ? { ...listing, seller: account.name, sellerPhone: account.phone }
+          : listing
+      )));
+      setProfileEditorOpen(false);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
+    }
+  }
+
+  // side: 'file' (foto frontal) o 'backFile' (foto trasera); la conversión a 3D va a necesitar las dos.
+  function handlePhotoUpload(event, side = 'file') {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (side === 'meshFile') { // zapatos: su modelo 3D en vez de fotos
+      const isModel = /\.(glb|obj)$/i.test(file.name);
+      setClosetDraft((current) => ({ ...current, meshFile: isModel ? file : null }));
+      setClosetAddError(isModel ? '' : 'Choose a GLB or OBJ 3D model.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setClosetDraft((current) => ({ ...current, [side]: null }));
+      setClosetAddError('Choose an image file to add an item.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setClosetDraft((current) => ({ ...current, [side]: null }));
+      setClosetAddError('Choose an image smaller than 15 MB.');
+      return;
+    }
+    setClosetDraft((current) => ({ ...current, [side]: file }));
+    setClosetAddError('');
+  }
+
+  // "+" del clóset: crea la prenda 3D desde sus dos fotos (o, los zapatos, desde su modelo GLB), la cose en el
+  // maniquí, la guarda en su clóset y se la pone.
+  async function addClosetItem(event) {
+    event.preventDefault();
+    const { file, backFile, meshFile, garmentType: typeLabel, size, fit, front } = closetDraft;
+    const garmentType = GARMENT_TYPE_IDS[typeLabel];
+    const shoes = garmentType === 'shoes';
+    if (!avatar.id) {
+      setClosetAddError('Create your mannequin first (Your profile → Edit profile → Your mannequin).');
+      return;
+    }
+    if (!garmentType) {
+      setClosetAddError('Choose the garment type.');
+      return;
+    }
+    if (shoes ? !meshFile : !file) {
+      setClosetAddError(shoes ? 'Upload the 3D model (GLB) of the shoes.' : 'Upload the front photo of this item.');
+      return;
+    }
+    if (!shoes && !backFile) {
+      setClosetAddError('Upload the back photo of this item.');
+      return;
+    }
+
+    setClosetCreating(true);
+    setClosetAddError('');
+    setClosetNotice('');
+    try {
+      let garmentId;
+      if (shoes) {
+        const result = await generateGarment(meshFile, avatar.id, 'shoes', 'regular');
+        garmentId = result.garmentId;
+        garmentBlobCache.current.set(garmentId, result.blob);
+      } else {
+        const result = await createGarmentFromPhotos(avatar.id, {
+          front: file,
+          back: backFile,
+          garmentType,
+          size,
+          fit: FIT_3D_OPTIONS[fit],
+          openFront: garmentType !== 'jacket' || front === 'Open',
+        });
+        garmentId = result.item.id;
+        const meta = readCloset3dMeta();
+        meta[garmentId] = {
+          image: await photoThumbnail(file),
+          name: GARMENT_3D_INFO[garmentType].name,
+          detail: `${GARMENT_3D_INFO[garmentType].category} · Size ${size} · ${fit} fit`
+            + (garmentType === 'jacket' ? ` · ${front}` : ''),
+        };
+        localStorage.setItem(CLOSET_3D_STORAGE, JSON.stringify(meta));
+        if (result.notice) setClosetNotice(result.notice);
+      }
+      const items = await listWardrobe(avatar.id);
+      resetWardrobeFilters();
+      syncCloset3d(items);
+      // La prenda nueva reemplaza a la del mismo tipo que llevaba puesta.
+      setWornModels((current) => Object.fromEntries(Object.entries(current).filter(([id]) => (
+        items.find((item) => item.id === id)?.garment_type !== garmentType
+      ))));
+      await wearGarment(garmentId);
+      setClosetNotice((current) => current || 'Your new piece is in your closet and on your mannequin.');
+      setClosetDraft(EMPTY_CLOSET_DRAFT);
+      setClosetAddOpen(false);
+    } catch (error) {
+      setClosetAddError(error.message);
+    } finally {
+      setClosetCreating(false);
+    }
+  }
+
+  function closeClosetAdd() {
+    if (closetCreating) return;
+    setClosetAddOpen(false);
+    setClosetDraft(EMPTY_CLOSET_DRAFT);
+    setClosetAddError('');
+  }
+
+  function openClosetItemEditor(item) {
+    setEditingClosetItem(item);
+    setClosetItemDraft({
+      name: item.name,
+      category: item.category,
+      fitOrSize: item.detail.split(' · ').slice(1).join(' · '),
+    });
+    setClosetItemError('');
+  }
+
+  function closeClosetItemEditor() {
+    setEditingClosetItem(null);
+    setClosetItemDraft({ name: '', category: '', fitOrSize: '' });
+    setClosetItemError('');
+  }
+
+  function saveClosetItem(event) {
+    event.preventDefault();
+    const name = closetItemDraft.name.trim();
+    const fitOrSize = closetItemDraft.fitOrSize.trim();
+    const { category } = closetItemDraft;
+    if (!editingClosetItem) return;
+    if (!name) {
+      setClosetItemError('Enter a name for this piece.');
+      return;
+    }
+    if (!CATEGORIES.includes(category) || category === 'All') {
+      setClosetItemError('Choose a category.');
+      return;
+    }
+    if (!fitOrSize) {
+      setClosetItemError('Enter the fit or size.');
+      return;
+    }
+
+    const type = category === editingClosetItem.category
+      ? editingClosetItem.type
+      : CATEGORY_ITEM_TYPES[category];
+    setWardrobe((current) => current.map((item) => (
+      item.id === editingClosetItem.id
+        ? {
+          ...item,
+          name,
+          category,
+          detail: `${category} · ${fitOrSize}`,
+          type,
+          kind: category !== item.category && item.kind !== 'photo'
+            ? CATEGORY_ART[category].kind
+            : item.kind,
+        }
+        : item
+    )));
+    setSelectedIds((current) => {
+      if (!editingClosetItem.type || editingClosetItem.type === type || current[editingClosetItem.type] !== editingClosetItem.id) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[editingClosetItem.type];
+      if (!next[type]) next[type] = editingClosetItem.id;
+      return next;
+    });
+    setClosetNotice(`Updated ${name} in your closet.`);
+    closeClosetItemEditor();
+  }
+
+  function removeClosetItem(item) {
+    setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
+    if (item.garmentId) {
+      setWornModels((current) => Object.fromEntries(
+        Object.entries(current).filter(([id]) => id !== item.garmentId),
+      ));
+    }
+    setSelectedIds((current) => Object.fromEntries(
+      Object.entries(current).filter(([, selectedId]) => selectedId !== item.id),
+    ));
+    if (item.image && objectUrlsRef.current.has(item.image)) {
+      URL.revokeObjectURL(item.image);
+      objectUrlsRef.current.delete(item.image);
+    }
+    setClosetNotice(`Removed ${item.name} from your closet.`);
+    setClosetDeleteItem(null);
+  }
+
+  function handleMarketplacePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setMarketplaceNotice('Choose an image file for your listing.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setMarketplaceNotice('Choose an image smaller than 15 MB.');
+      return;
+    }
+
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setMarketplacePhoto(image);
+    setMarketplaceNotice('');
+  }
+
+  function createMarketplaceListing(event) {
+    event.preventDefault();
+    const name = marketplaceDraft.name.trim();
+    const price = Number(marketplaceDraft.price);
+    const size = marketplaceDraft.size.trim();
+    if (!name) {
+      setMarketplaceNotice('Add an item name.');
+      return;
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      setMarketplaceNotice('Add a valid price.');
+      return;
+    }
+    if (!MARKETPLACE_CATEGORIES.includes(marketplaceDraft.category)) {
+      setMarketplaceNotice('Choose a category.');
+      return;
+    }
+    if (!MARKETPLACE_CONDITIONS.includes(marketplaceDraft.condition)) {
+      setMarketplaceNotice('Choose a condition.');
+      return;
+    }
+    if (!size) {
+      setMarketplaceNotice('Add a size.');
+      return;
+    }
+    if (!authUser.phone) {
+      setMarketplaceNotice('Add a valid phone number to your profile before publishing.');
+      return;
+    }
+    const description = marketplaceDraft.description.trim();
+    if (!description) {
+      setMarketplaceNotice('Add a description for your listing.');
+      return;
+    }
+    if (!marketplacePhoto) {
+      setMarketplaceNotice('Add a photo for your listing.');
+      return;
+    }
+
+    const artwork = CATEGORY_ART[marketplaceDraft.category];
+    const listing = {
+      id: `market-${Date.now()}`,
+      ...artwork,
+      name,
+      category: marketplaceDraft.category,
+      price,
+      size,
+      sellerId: authUser.id,
+      seller: authUser.name,
+      sellerPhone: authUser.phone,
+      description,
+      condition: marketplaceDraft.condition,
+      image: marketplacePhoto,
+    };
+    setMarketplaceListings((current) => [listing, ...current]);
+    setMarketplaceDraft({ name: '', price: '', category: '', size: '', condition: '', description: '' });
+    setMarketplacePhoto('');
+    setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
+  }
+
+  function toggleMarketplaceSaved(listingId) {
+    setSavedMarketplaceIds((current) => (
+      current.includes(listingId)
+        ? current.filter((id) => id !== listingId)
+        : [...current, listingId]
+    ));
+  }
+
+  function toggleMemberConnection(memberId) {
+    setConnectedMemberIds((current) => (
+      current.includes(memberId)
+        ? current.filter((id) => id !== memberId)
+        : [...current, memberId]
+    ));
+  }
+
+  function createSharedOutfit(event) {
+    event.preventDefault();
+    const title = planDraft.title.trim();
+    const look = savedLooks.find((savedLook) => savedLook.id === planDraft.lookId);
+    if (!title || !planDraft.date || !look) {
+      setLobbyNotice('Add a name, choose a saved look, and set a date.');
+      return;
+    }
+
+    const date = new Date(planDraft.date);
+    const dateLabel = new Intl.DateTimeFormat('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+    setSharedOutfits((current) => [{
+      id: `shared-${Date.now()}`,
+      title,
+      lookName: look.title,
+      date: dateLabel,
+      host: profile.name,
+      members: connectedMemberIds
+        .map((memberId) => COMMUNITY_MEMBERS.find((member) => member.id === memberId)?.name)
+        .filter(Boolean),
+      colors: look.colors,
+    }, ...current]);
+    setPlanDraft({ title: '', lookId: savedLooks[0]?.id || '', date: '' });
+    setLobbyNotice('Shared outfit plan created in this preview.');
+    setShowPlanForm(false);
+  }
+
+  function toggleOutfitJoin(outfitId) {
+    setJoinedOutfitIds((current) => (
+      current.includes(outfitId)
+        ? current.filter((id) => id !== outfitId)
+        : [...current, outfitId]
+    ));
+  }
+
+  function handleProfilePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setProfileError('Choose an image file for your profile photo.');
+      setProfileBannerError('Choose an image file for your profile photo.');
+      return;
+    }
+    setProfileBannerError('');
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setProfilePhoto(image);
+  }
+
+  function handleProfileBannerUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setProfileBannerError('Choose an image file for your profile banner.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setProfileBannerError('Choose a banner image smaller than 15 MB.');
+      return;
+    }
+
+    const image = URL.createObjectURL(file);
+    objectUrlsRef.current.add(image);
+    setProfileBanner(image);
+    setProfileBannerError('');
+  }
+
+  function tryRecommendedLook() {
+    resetWardrobeFilters();
+    setSelectedIds((current) => ({
+      ...current,
+      shirt: 'everyday-knit',
+      pants: 'olive-trouser',
+      shoes: 'leather-loafers',
+    }));
+    navigateTo('studio');
+  }
+
+  function chooseItemFromColors() {
+    resetWardrobeFilters();
+    navigateTo('closet');
+  }
+
+  // Barra de acciones arriba del contenido (solo My closet la usa). Sin texto de encabezado: el contenido de cada
+  // sección empieza a la misma altura bajo el header.
+  // Captura del panel del maniquí tal como se ve (ángulo, luz y fondo). El lienzo 3D se lee en el cuadro siguiente,
+  // justo después de que se dibuja (antes de que el navegador lo limpie), sobre el color de fondo del panel.
+  function captureStudioStage(onShot = setShareImage) {
+    const stage = studioStageRef.current;
+    const canvas = stage?.querySelector('canvas');
+    if (!canvas) return;
+    requestAnimationFrame(() => {
+      const stageBox = stage.getBoundingClientRect();
+      const canvasBox = canvas.getBoundingClientRect();
+      const scale = canvas.width / canvasBox.width;
+      const shot = document.createElement('canvas');
+      shot.width = Math.round(stageBox.width * scale);
+      shot.height = Math.round(stageBox.height * scale);
+      const context = shot.getContext('2d');
+      context.fillStyle = getComputedStyle(stage).backgroundColor;
+      context.fillRect(0, 0, shot.width, shot.height);
+      context.drawImage(
+        canvas,
+        (canvasBox.left - stageBox.left) * scale,
+        (canvasBox.top - stageBox.top) * scale,
+        canvasBox.width * scale,
+        canvasBox.height * scale,
+      );
+      onShot(shot.toDataURL('image/png'));
+    });
+  }
+
+  function renderPageHeading(trailing) {
+    return <div className="page-heading">{trailing}</div>;
+  }
+
+  function renderFilters() {
+    return (
+      <div className="filter-row">
+        <FilterSelect label="Color filter" value={colorFilter} options={['Color', 'Warm', 'Cool', 'Neutral']} onChange={setColorFilter} />
+        <FilterSelect label="Season filter" value={seasonFilter} options={['Season', 'Spring', 'Summer', 'Autumn', 'Winter']} onChange={setSeasonFilter} />
+        <FilterSelect label="Style filter" value={styleFilter} options={['Style', 'Relaxed', 'Classic', 'Minimal']} onChange={setStyleFilter} />
+      </div>
+    );
+  }
+
+  function startWardrobePull(event) {
+    if (event.button !== 0 || wardrobeFiltersOpen) return;
+    wardrobePullGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      isDragging: false,
+    };
+  }
+
+  function moveWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    const deltaY = gesture.startY - event.clientY;
+    const deltaX = event.clientX - gesture.startX;
+    if (deltaY <= 5 || deltaY <= Math.abs(deltaX)) return;
+
+    const controls = event.currentTarget;
+    if (!gesture.isDragging) {
+      gesture.isDragging = true;
+      controls.classList.add('is-pulling');
+      controls.setPointerCapture(event.pointerId);
+    }
+
+    const pullOffset = -Math.min(20, (deltaY - 5) * 0.25);
+    controls.style.setProperty('--wardrobe-pull-offset', `${pullOffset}px`);
+  }
+
+  function finishWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    wardrobePullGestureRef.current = null;
+    if (gesture.isDragging) {
+      suppressWardrobeClickRef.current = true;
+      window.setTimeout(() => {
+        suppressWardrobeClickRef.current = false;
+      }, 0);
+    }
+
+    const controls = wardrobeFiltersRef.current;
+    controls?.classList.remove('is-pulling');
+    controls?.style.setProperty('--wardrobe-pull-offset', '0px');
+  }
+
+  function suppressWardrobeClick(event) {
+    if (!suppressWardrobeClickRef.current) return;
+    suppressWardrobeClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function renderCategoryTabs() {
+    return (
+      <div
+        className="wardrobe-controls"
+        ref={wardrobeFiltersRef}
+        style={{ touchAction: wardrobeFiltersOpen ? 'auto' : 'pan-x' }}
+        onPointerDown={startWardrobePull}
+        onPointerMove={moveWardrobePull}
+        onPointerUp={finishWardrobePull}
+        onPointerCancel={finishWardrobePull}
+        onClickCapture={suppressWardrobeClick}
+      >
+        <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
+        <button
+          ref={wardrobeFiltersTriggerRef}
+          className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
+          type="button"
+          aria-label={wardrobeFiltersOpen ? 'Close wardrobe filters' : 'Open wardrobe filters'}
+          aria-expanded={wardrobeFiltersOpen}
+          aria-controls="wardrobe-filters-panel"
+          onClick={() => setWardrobeFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={19} />
+        </button>
+        {wardrobeFiltersOpen && (
+          <div className="wardrobe-filters-panel" id="wardrobe-filters-panel">
+            {renderFilters()}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderStudio() {
+    const top = selectedGarments.shirt;
+    const bottoms = selectedGarments.pants;
+    const shoes = selectedGarments.shoes;
+
+    return (
+      <section className="page-content studio-page" aria-labelledby="studio-heading">
+        <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
+          <div className="stage-topline">
+            <div className="stage-left-actions">
+              <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
+                <Share2 size={16} />
+              </button>
+              <div className="stage-actions">
+                <div className="lighting-control" ref={lightingControlRef}>
+                  <button
+                    className="stage-action-button"
+                    ref={lightingTriggerRef}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={lightingPickerOpen}
+                    aria-label="Lighting options"
+                    title="Lighting options"
+                    onPointerDown={startLightingHold}
+                    onPointerUp={cancelLightingHold}
+                    onPointerLeave={cancelLightingHold}
+                    onPointerCancel={cancelLightingHold}
+                    onContextMenu={(event) => event.preventDefault()}
+                    onClick={() => setLightingPickerOpen(true)}
+                  >
+                    <Sun size={16} />
+                  </button>
+                  {lightingPickerOpen && (
+                    <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
+                      {[
+                        { id: 'warm', label: 'Warm' },
+                        { id: 'cold', label: 'Cold' },
+                        { id: 'neutral', label: 'Neutral' },
+                      ].map((option, index) => (
+                        <button
+                          key={option.id}
+                          className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={lightingMode === option.id}
+                          aria-label={option.label}
+                          title={option.label}
+                          style={{ animationDelay: `${index * 45}ms` }}
+                          onClick={() => {
+                            setLightingMode(option.id);
+                            setLightingPickerOpen(false);
+                          }}
+                        >
+                          <span className="sr-only">{option.label}</span>
+                          {lightingMode === option.id && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  className="stage-action-button"
+                  type="button"
+                  aria-label="Reset pose"
+                  title="Reset pose"
+                  onClick={() => setMannequinResetKey((key) => key + 1)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              </div>
+            </div>
+            <button className="button dialog-button studio-save-button" type="button" onClick={openSaveLook}>
+              {savedNotice ? <Check size={14} /> : <Heart size={14} />}
+              {savedNotice ? 'Saved' : 'Save look'}
+            </button>
+            {savedNotice && <span className="sr-only" role="status">{savedNotice}</span>}
+          </div>
+          <div className="stage-canvas">
+            <MannequinScene
+              key={mannequinResetKey}
+              shirtColor={top?.color}
+              pantsColor={bottoms?.color}
+              shoesColor={shoes?.color}
+              accessoryColor={selectedGarments.accessory?.color}
+              hatColor={selectedGarments.hat?.color}
+              bodyMetrics={measurements}
+              lightingMode={lightingMode}
+              avatarUrl={avatarUrl}
+              garments={sceneGarments}
+            />
+          </div>
+        </div>
+
+        <div className="studio-wardrobe">
+          <div className="section-heading">
+
+          </div>
+          {renderCategoryTabs()}
+          <div className="studio-garment-grid">
+            {filteredWardrobe.map((item) => (
+              <GarmentCard
+                key={item.id}
+                item={item}
+                selected={isItemSelected(item)}
+                onClick={() => selectGarment(item)}
+              />
+            ))}
+            {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  function renderCloset() {
+    const trailing = (
+      <div className="closet-toolbar-actions">
+        <button className="button button-outline button-small" type="button" onClick={() => navigateTo('studio')}>
+          View in 3D <ArrowRight size={14} />
+        </button>
+        <div className="search-control">
+          {searchOpen && (
+            <label className="search-field">
+              <Search size={17} />
+              <input
+                autoFocus
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder="Search closet"
+              />
+            </label>
+          )}
+          <button
+            className="icon-button search-toggle"
+            type="button"
+            aria-label={searchOpen ? 'Close search' : 'Search closet'}
+            onClick={() => {
+              setSearchOpen((open) => !open);
+              setSearchQuery('');
+            }}
+          >
+            {searchOpen ? <X size={19} /> : <Search size={19} />}
+          </button>
+        </div>
+      </div>
+    );
+
+    return (
+      <>
+      <section className={`page-content closet-page${searchOpen ? ' is-search-open' : ''}`} aria-labelledby="my-closet-heading">
+        {renderPageHeading(trailing)}
+
+        {renderCategoryTabs()}
+        <div className="closet-garment-grid">
+          {filteredWardrobe.map((item) => (
+            <GarmentCard
+              key={item.id}
+              item={item}
+              selected={isItemSelected(item)}
+              closetMode
+              editMode={closetEditMode}
+              onClick={() => selectGarment(item)}
+              onEdit={() => openClosetItemEditor(item)}
+              onRemove={() => setClosetDeleteItem(item)}
+              onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
+                wardrobeItem.id === item.id
+                  ? { ...wardrobeItem, isFavorite: !wardrobeItem.isFavorite }
+                  : wardrobeItem
+              )))}
+            />
+          ))}
+          {filteredWardrobe.length === 0 && (
+            <p className="empty-state">
+              {activeCategory === 'Favorites' ? 'No favorite pieces yet.' : 'No pieces match your search.'}
+            </p>
+          )}
+        </div>
+        {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
+      </section>
+      <div className="closet-add-row">
+        <button
+          className="button button-dark closet-add-button"
+          type="button"
+          aria-label="Add item"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setClosetDraft(EMPTY_CLOSET_DRAFT);
+            setClosetAddError('');
+            setClosetAddOpen(true);
+          }}
+        >
+          <Plus size={20} />
+        </button>
+      </div>
+      {closetAddOpen && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeClosetAdd();
+        }}>
+          <section className="profile-dialog closet-add-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
+            <div className="dialog-heading">
+              <h2 id="add-closet-item-title">Add a piece to your closet</h2>
+              <button className="icon-button" type="button" onClick={closeClosetAdd} aria-label="Close add item form">
+                <X size={19} />
+              </button>
+            </div>
+            <form onSubmit={addClosetItem}>
+              <div className="form-field">
+                <span>Garment type</span>
+                <FormSelect
+                  label="Garment type"
+                  placeholder="Choose the garment type"
+                  value={closetDraft.garmentType}
+                  options={Object.keys(GARMENT_TYPE_IDS)}
+                  onChange={(garmentType) => setClosetDraft((current) => ({ ...current, garmentType }))}
+                />
+              </div>
+              {closetDraft.garmentType === 'Shoes' ? (
+                <div className="dialog-photo-pair">
+                  <div className="dialog-photo-slot">
+                    <input
+                      ref={uploadMeshInputRef}
+                      className="sr-only"
+                      type="file"
+                      accept=".glb,.obj,model/gltf-binary,model/obj"
+                      aria-label="Choose the 3D model of the shoes"
+                      onChange={(event) => handlePhotoUpload(event, 'meshFile')}
+                    />
+                    <button className="button button-outline" type="button" onClick={() => uploadMeshInputRef.current?.click()}>
+                      <Upload size={15} /> {closetDraft.meshFile ? '3D model selected' : 'Upload 3D model (GLB)'}
+                    </button>
+                    {closetDraft.meshFile && <span>{closetDraft.meshFile.name}</span>}
+                  </div>
+                </div>
+              ) : (
+              <div className="dialog-photo-pair">
+                {[
+                  { side: 'file', label: 'front', ref: uploadInputRef },
+                  { side: 'backFile', label: 'back', ref: uploadBackInputRef },
+                ].map(({ side, label, ref }) => (
+                  <div className="dialog-photo-slot" key={side}>
+                    <input
+                      ref={ref}
+                      className="sr-only"
+                      type="file"
+                      accept="image/*"
+                      aria-label={`Choose the ${label} photo of the item`}
+                      onChange={(event) => handlePhotoUpload(event, side)}
+                    />
+                    <button className="button button-outline" type="button" onClick={() => ref.current?.click()}>
+                      <Upload size={15} /> {closetDraft[side] ? `${label === 'front' ? 'Front' : 'Back'} photo selected` : `Upload ${label} photo`}
+                    </button>
+                    {closetDraft[side] && <span>{closetDraft[side].name}</span>}
+                  </div>
+                ))}
+              </div>
+              )}
+              {closetDraft.garmentType !== 'Shoes' && (
+                <>
+                  <div className="form-field">
+                    <span>Size</span>
+                    <FormSelect
+                      label="Size"
+                      placeholder="Choose a size"
+                      value={closetDraft.size}
+                      options={SIZE_OPTIONS}
+                      onChange={(size) => setClosetDraft((current) => ({ ...current, size }))}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <span>Fit</span>
+                    <FormSelect
+                      label="Fit"
+                      placeholder="Choose a fit"
+                      value={closetDraft.fit}
+                      options={Object.keys(FIT_3D_OPTIONS)}
+                      onChange={(fit) => setClosetDraft((current) => ({ ...current, fit }))}
+                    />
+                  </div>
+                </>
+              )}
+              {closetDraft.garmentType === 'Jacket' && (
+                <div className="form-field">
+                  <span>Front</span>
+                  <FormSelect
+                    label="Front"
+                    placeholder="Open or closed"
+                    value={closetDraft.front}
+                    options={JACKET_FRONT_OPTIONS}
+                    onChange={(front) => setClosetDraft((current) => ({ ...current, front }))}
+                  />
+                </div>
+              )}
+              {closetCreating && (
+                <p className="inline-notice" role="status">
+                  Creating your piece and sewing it on your mannequin… this can take several minutes.
+                </p>
+              )}
+              {closetAddError && <p className="inline-notice error-notice" role="alert">{closetAddError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={closeClosetAdd} disabled={closetCreating}>Cancel</button>
+                <button className="button dialog-button" type="submit" disabled={closetCreating}>
+                  {closetCreating ? 'Creating…' : 'Add to closet'} <Plus size={15} />
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {editingClosetItem && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeClosetItemEditor();
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-closet-item-title">
+            <div className="dialog-heading">
+              <h2 id="edit-closet-item-title">Edit closet piece</h2>
+              <button className="icon-button" type="button" onClick={closeClosetItemEditor} aria-label="Close edit item form">
+                <X size={19} />
+              </button>
+            </div>
+            <form onSubmit={saveClosetItem}>
+              <label className="form-field">Name
+                <input
+                  required
+                  value={closetItemDraft.name}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <label className="form-field">Category
+                <select
+                  required
+                  value={closetItemDraft.category}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">Fit or size
+                <input
+                  required
+                  value={closetItemDraft.fitOrSize}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, fitOrSize: event.target.value }))}
+                />
+              </label>
+              {closetItemError && <p className="inline-notice error-notice" role="alert">{closetItemError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={closeClosetItemEditor}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {closetDeleteItem && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setClosetDeleteItem(null);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-item-title">
+            <h2 id="delete-closet-item-title" className="confirm-dialog-title">
+              Remove {closetDeleteItem.name} from your closet?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setClosetDeleteItem(null)}>
+                <X size={15} /> Cancel
+              </button>
+              <button className="button confirm-delete" type="button" onClick={() => removeClosetItem(closetDeleteItem)}>
+                <Trash2 size={15} /> Remove
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      </>
+    );
+  }
+
+  function renderMarketplace() {
+    const query = marketplaceQuery.trim().toLowerCase();
+    const visibleListings = marketplaceListings.filter((listing) => (
+      `${listing.name} ${listing.category} ${listing.seller}`.toLowerCase().includes(query)
+    ));
+
+    return (
+      <>
+      <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
+        <div className="community-page-heading">
+          <div>
+            <h1 id="marketplace-heading">Marketplace</h1>
+          </div>
+          <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
+        </div>
+
+        <div className="marketplace-listings-heading">
+         
+          <label className="marketplace-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search marketplace listings"
+              placeholder="Search pieces"
+              value={marketplaceQuery}
+              onChange={(event) => setMarketplaceQuery(event.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="marketplace-grid">
+          {visibleListings.map((listing) => {
+            const isSaved = savedMarketplaceIds.includes(listing.id);
+            return (
+              <article className="marketplace-card" key={listing.id}>
+                <button
+                  className="marketplace-card-open"
+                  type="button"
+                  aria-label={`View details for ${listing.name}`}
+                  onClick={() => setSelectedMarketplaceListing(listing)}
+                >
+                  <div className="marketplace-item-art">
+                    {listing.image
+                      ? <img src={listing.image} alt="" />
+                      : <GarmentArt item={listing} />}
+                    <span className="marketplace-condition">{listing.condition}</span>
+                  </div>
+                  <div className="marketplace-card-copy">
+                    <div className="marketplace-card-title">
+                      <h3>{listing.name}</h3>
+                      <strong>${Number(listing.price).toFixed(0)}</strong>
+                    </div>
+                    <p>Category: {listing.category} <span>·</span> Size: {listing.size}</p>
+                    <div className="marketplace-seller">
+                      <span>Listed by {listing.seller}</span>
+                    </div>
+                  </div>
+                </button>
+                <button
+                  className={`marketplace-save-button${isSaved ? ' is-saved' : ''}`}
+                  type="button"
+                  aria-label={`${isSaved ? 'Remove' : 'Save'} ${listing.name}`}
+                  aria-pressed={isSaved}
+                  onClick={() => toggleMarketplaceSaved(listing.id)}
+                >
+                  <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
+                </button>
+              </article>
+            );
+          })}
+          {visibleListings.length === 0 && <p className="empty-state">No listings match your search.</p>}
+        </div>
+        <p className="community-demo-note">Preview only: listings and photos stay in this browser session.</p>
+      </section>
+      {marketplaceSellFormOpen && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMarketplaceSellFormOpen(false);
+        }}>
+          <form
+            id="marketplace-sell-form"
+            className="marketplace-sell-card marketplace-sell-dialog profile-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="marketplace-sell-title"
+            onSubmit={createMarketplaceListing}
+          >
+            <div className="marketplace-sell-heading dialog-heading">
+              <div>
+                <p className="eyebrow">{authUser.role === 'store' ? 'YOUR NEXT STORE LISTING' : 'YOUR NEXT LISTING'}</p>
+                <h2 id="marketplace-sell-title">{authUser.role === 'store' ? 'Add a piece from your collection' : 'Give a good piece a new home'}</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)} aria-label="Close listing dialog">
+                <X size={19} />
+              </button>
+            </div>
+            <div className="marketplace-sell-fields">
+              <label className="form-field">
+                Item name
+                <input
+                  type="text"
+                  required
+                  maxLength={70}
+                  value={marketplaceDraft.name}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, name: event.target.value }))}
+                  placeholder="e.g. Linen blazer"
+                />
+              </label>
+              <label className="form-field">
+                Price (USD)
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="1"
+                  value={marketplaceDraft.price}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, price: event.target.value }))}
+                  placeholder="45"
+                />
+              </label>
+              <label className="form-field">
+                Category
+                <select
+                  required
+                  value={marketplaceDraft.category}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  <option value="">Choose a category</option>
+                  {MARKETPLACE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+              <label className="form-field">
+                Size
+                <select
+                  required
+                  value={marketplaceDraft.size}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, size: event.target.value }))}
+                >
+                  <option value="">Choose a size</option>
+                  {MARKETPLACE_SIZES.map((size) => <option key={size}>{size}</option>)}
+                </select>
+              </label>
+              <label className="form-field">
+                Condition
+                <select
+                  required
+                  value={marketplaceDraft.condition}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, condition: event.target.value }))}
+                >
+                  <option value="">Choose a condition</option>
+                  {MARKETPLACE_CONDITIONS.map((condition) => <option key={condition}>{condition}</option>)}
+                </select>
+              </label>
+              <label className="form-field marketplace-description-field">
+                Description
+                <textarea
+                  required
+                  maxLength={1000}
+                  value={marketplaceDraft.description}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, description: event.target.value }))}
+                  placeholder="Share details about the piece and what makes it special."
+                />
+              </label>
+            </div>
+            <div className="marketplace-sell-actions">
+              <input
+                ref={marketplacePhotoInputRef}
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                aria-label="Choose a listing photo"
+                onChange={handleMarketplacePhotoUpload}
+              />
+              <button className="button button-outline marketplace-photo-button" type="button" onClick={() => marketplacePhotoInputRef.current?.click()}>
+                <Upload size={15} /> {marketplacePhoto ? 'Photo selected' : 'Add a photo (required)'}
+              </button>
+              {marketplacePhoto && <img className="marketplace-photo-preview" src={marketplacePhoto} alt="Listing preview" />}
+            </div>
+            <div className="dialog-actions">
+              <button className="button dialog-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)}>Cancel</button>
+              <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
+            </div>
+            {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
+          </form>
+        </div>
+      )}
+      <div className="closet-add-row">
+        <button
+          className="button button-dark closet-add-button"
+          type="button"
+          aria-label={marketplaceSellFormOpen ? 'Close listing form' : 'Publish a listing'}
+          aria-expanded={marketplaceSellFormOpen}
+          aria-haspopup="dialog"
+          aria-controls={marketplaceSellFormOpen ? 'marketplace-sell-form' : undefined}
+          onClick={() => setMarketplaceSellFormOpen((open) => !open)}
+        >
+          {marketplaceSellFormOpen ? <X size={20} /> : <Plus size={20} />}
+        </button>
+      </div>
+      </>
+    );
+  }
+
+  function renderLobby() {
+    return (
+      <section className="page-content lobby-page" aria-labelledby="lobby-heading">
+        <div className="community-page-heading">
+          <div>
+            <h1 id="lobby-heading">Lobby</h1>
+          </div>
+          <span className="community-stat"><UsersRound size={17} /> {connectedMemberIds.length} connections</span>
+        </div>
+
+        <div className="lobby-intro">
+          <div>
+            <p className="eyebrow">STYLE IS BETTER TOGETHER</p>
+            <h2>Find your people. Plan your next look.</h2>
+            <p>Connect with the community and organize outfits for whatever is next.</p>
+          </div>
+          <span className="lobby-intro-icon"><UsersRound size={27} /></span>
+        </div>
+
+        <div className="lobby-layout">
+          <section className="lobby-panel" aria-labelledby="community-members-heading">
+            <div className="lobby-panel-heading">
+              <div>
+                <h2 id="community-members-heading">People to connect with</h2>
+              </div>
+              <span>{COMMUNITY_MEMBERS.length} members</span>
+            </div>
+            <div className="community-member-list">
+              {COMMUNITY_MEMBERS.map((member) => {
+                const isConnected = connectedMemberIds.includes(member.id);
+                return (
+                  <article className="community-member-card" key={member.id}>
+                    <div className="community-member-avatar" style={{ '--member-accent': member.accent }} aria-hidden="true">
+                      {member.initials}
+                      {member.online && <span />}
+                    </div>
+                    <div className="community-member-copy">
+                      <strong>{member.name}</strong>
+                      <span>{member.role}</span>
+                      <small>{member.style}</small>
+                    </div>
+                    <button
+                      className={`button community-connect-button${isConnected ? ' is-connected' : ''}`}
+                      type="button"
+                      aria-pressed={isConnected}
+                      onClick={() => toggleMemberConnection(member.id)}
+                    >
+                      {isConnected ? <Check size={14} /> : <UserPlus size={14} />}
+                      {isConnected ? 'Connected' : 'Connect'}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
+            <div className="lobby-panel-heading">
+              <div>
+                <h2 id="shared-outfits-heading">Shared outfits</h2>
+              </div>
+              <button
+                className="button button-outline button-small shared-plan-toggle-button"
+                type="button"
+                aria-expanded={showPlanForm}
+                onClick={() => {
+                  setShowPlanForm((open) => !open);
+                  setLobbyNotice('');
+                }}
+              >
+                <span className={`shared-plan-toggle-icon${showPlanForm ? ' is-open' : ''}`} aria-hidden="true">
+                  <Plus className="shared-plan-toggle-plus" size={14} />
+                  <X className="shared-plan-toggle-x" size={14} />
+                </span>
+                <span className="shared-plan-toggle-label">
+                  {showPlanForm ? 'Cancel' : 'Plan an outfit'}
+                </span>
+              </button>
+            </div>
+            {showPlanForm && (
+              <form className="shared-plan-form" onSubmit={createSharedOutfit}>
+                <label className="form-field">
+                  Plan name
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={planDraft.title}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, title: event.target.value }))}
+                    placeholder="e.g. Dinner downtown"
+                  />
+                </label>
+                <label className="form-field">
+                  Start with a saved look
+                  <select
+                    required
+                    value={planDraft.lookId}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, lookId: event.target.value }))}
+                  >
+                    {savedLooks.map((look) => <option key={look.id} value={look.id}>{look.title}</option>)}
+                  </select>
+                </label>
+                <label className="form-field">
+                  Date and time
+                  <input
+                    type="datetime-local"
+                    required
+                    value={planDraft.date}
+                    onChange={(event) => setPlanDraft((current) => ({ ...current, date: event.target.value }))}
+                  />
+                </label>
+                <button className="button button-dark button-small" type="submit"><CalendarDays size={14} /> Create shared plan</button>
+              </form>
+            )}
+            {lobbyNotice && <p className="inline-notice" role="status">{lobbyNotice}</p>}
+            <div className="shared-plan-list">
+              {sharedOutfits.map((outfit) => {
+                const hasJoined = joinedOutfitIds.includes(outfit.id);
+                return (
+                  <article className="shared-plan-card" key={outfit.id}>
+                    <div className="shared-plan-art" aria-hidden="true">
+                      {outfit.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+                    </div>
+                    <div className="shared-plan-copy">
+                      <div className="shared-plan-title">
+                        <div>
+                          <h3>{outfit.title}</h3>
+                          <span>{outfit.lookName}</span>
+                        </div>
+                        <button
+                          className={`shared-plan-join${hasJoined ? ' is-joined' : ''}`}
+                          type="button"
+                          aria-pressed={hasJoined}
+                          onClick={() => toggleOutfitJoin(outfit.id)}
+                        >
+                          {hasJoined ? 'Joined' : 'Join'}
+                        </button>
+                      </div>
+                      <p><CalendarDays size={13} /> {outfit.date}</p>
+                      <small>Hosted by {outfit.host} · {outfit.members.length + 1} people</small>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+        <p className="community-demo-note">Preview only: connections and shared plans stay in this browser session.</p>
+      </section>
+    );
+  }
+
+  function renderColorimetry() {
+    return (
+      <section
+        className={`page-content colors-page${profileScreenDirection === 'forward' ? ' profile-slide-forward' : ''}`}
+        aria-labelledby="colorimetry-heading"
+      >
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">YOUR PROFILE</p>
+            <h1 id="colorimetry-heading">Colorimetry</h1>
+          </div>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              setProfileScreenDirection('backward');
+              setColorimetryOpen(false);
+            }}
+          >
+            <ArrowLeft size={15} /> Back to profile
+          </button>
+        </div>
+        <ColorimetryFlow
+          onTryInStudio={tryRecommendedLook}
+          onFindInCloset={chooseItemFromColors}
+        />
+      </section>
+    );
+  }
+
+  useEffect(() => {
+    if (!bannerMenu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !bannerActionsRef.current?.contains(event.target)) setBannerMenu(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [bannerMenu]);
+
+  function renderProfileBannerActions() {
+    return (
+      <div className="profile-banner-actions" ref={bannerActionsRef}>
+        <button
+          className="button button-light profile-banner-change"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(bannerMenu)}
+          onClick={() => setBannerMenu((open) => (open ? null : 'menu'))}
+        >
+          <Upload size={14} /> {profileBanner || profileCardColor ? 'Change banner' : 'Add banner'}
+        </button>
+        {bannerMenu && (
+          <div className="banner-menu" role="menu" aria-label="Banner options">
+            {bannerMenu === 'menu' ? (
+              <>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileAvatarInputRef.current?.click(); }}>
+                  <UserRound size={15} /> Upload profile photo
+                </button>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileBannerInputRef.current?.click(); }}>
+                  <Upload size={15} /> Upload banner photo
+                </button>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => setBannerMenu('color')}>
+                  <Palette size={15} /> Change color
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="banner-menu-back" type="button" onClick={() => setBannerMenu('menu')}>
+                  <ArrowLeft size={14} /> Change color
+                </button>
+                <BannerColorPicker
+                  color={profileCardColor}
+                  onChange={(hex) => { setProfileBanner(null); saveProfileCardColor(hex); }}
+                  onReset={() => saveProfileCardColor(null)}
+                />
+              </>
+            )}
+          </div>
+        )}
+        {profileBanner && (
+          <button
+            className="button button-light profile-banner-remove"
+            type="button"
+            aria-label="Remove banner"
+            title="Remove banner"
+            onClick={() => {
+              setProfileBanner(null);
+              setProfileBannerError('');
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+        <input
+          ref={profileAvatarInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile photo"
+          onChange={handleProfilePhotoUpload}
+        />
+        <input
+          ref={profileBannerInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile banner"
+          onChange={handleProfileBannerUpload}
+        />
+      </div>
+    );
+  }
+
+  function renderStoreProfile() {
+    return (
+      <section className="page-content profile-page" aria-labelledby="store-profile-heading">
+        <div
+          className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
+        >
+          <div className="profile-identity">
+            <ProfileAvatar photo={null} name={authUser.name} />
+            <div className="profile-identity-copy">
+              <span className="profile-membership">STORE ACCOUNT</span>
+              <h2 id="store-profile-heading">{authUser.name}</h2>
+              <p>{authUser.email}</p>
+              <p>{authUser.phone || 'Add a phone number to enable WhatsApp contact.'}</p>
+            </div>
+          </div>
+          <div className="profile-hero-actions">
+            {renderProfileBannerActions()}
+            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
+          </div>
+        </div>
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+        <div className="profile-content-grid">
+          <article className="profile-panel">
+            <div className="panel-heading"><h2>Store profile</h2></div>
+            <p>Your store account can publish and manage clothing listings in Marketplace.</p>
+            <button className="text-link" type="button" onClick={() => navigateTo('marketplace')}>
+              Go to Marketplace <ArrowRight size={15} />
+            </button>
+          </article>
+        </div>
+      </section>
+    );
+  }
+
+  function renderProfile() {
+    return (
+      <section
+        className={`page-content profile-page${profileScreenDirection === 'backward' ? ' profile-slide-backward' : ''}`}
+        aria-labelledby="your-profile-heading"
+      >
+        <div
+          className={`profile-hero-card profile-own-hero${profileBanner ? ' has-profile-banner' : ''}`}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
+        >
+          <button
+            className="profile-theme-button"
+            type="button"
+            onClick={() => setIsDarkMode((current) => !current)}
+            aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={isDarkMode}
+            title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <div className="profile-identity">
+            <ProfileAvatar photo={profilePhoto} name={profile.name} />
+            <div className="profile-identity-copy">
+             
+              <h2>{profile.name}</h2>
+              <p>Finding your fit, one look at a time.</p>
+            </div>
+          </div>
+          {renderProfileBannerActions()}
+        </div>
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+   <button
+          className="color-profile-link"
+          type="button"
+          onClick={() => {
+            setProfileScreenDirection('forward');
+            setColorimetryOpen(true);
+          }}
+        >
+          <span className="color-link-icon"><Palette size={19} /></span>
+          <span><strong>Your color recommendations</strong><small>{colorimetrySummary(colorimetry?.result)}</small></span>
+          <ChevronRight size={18} />
+        </button>
+        
+        <div className="saved-looks-section">
+          <div className="section-heading">
+            <div>
+              <h2>
+                Saved outfits <span className="saved-count">{savedLooks.length}</span>
+                {!editingLooks && savedLooks.length > 0 && (
+                  <button className="saved-looks-edit" type="button" onClick={startEditingLooks} aria-label="Edit saved outfits">
+                    <SquarePen size={16} />
+                  </button>
+                )}
+              </h2>
+            </div>
+            <button className="text-link" type="button" onClick={() => navigateTo('closet')}>My closet <ArrowRight size={15} /></button>
+          </div>
+          <div className="saved-look-grid">
+            {savedLooks.slice(0, 4).map((look) => (
+              <SavedLookCard
+                key={look.id}
+                look={look}
+                editing={editingLooks}
+                selected={selectedLookIds.includes(look.id)}
+                draftName={lookDrafts[look.id] ?? look.title}
+                onDraftName={(name) => setLookDrafts((current) => ({ ...current, [look.id]: name }))}
+                onClick={() => (editingLooks ? toggleLookSelection(look.id) : applySavedLook(look))}
+              />
+            ))}
+          </div>
+        </div>
+
+      </section>
+    );
+  }
+
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={handleAuthentication} />;
+  }
+
+  return (
+    <div
+      className={`app-shell${searchOpen && activeSection === 'closet' ? ' is-searching' : ''}`}
+      onClickCapture={(event) => {
+        // buscando en el closet, el header y el navbar quedan desenfocados: picarlos solo cierra la búsqueda
+        if (!(searchOpen && activeSection === 'closet') || !event.target.closest('.site-header, .mobile-nav')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setSearchOpen(false);
+        setSearchQuery('');
+      }}
+    >
+      <header className="site-header">
+        <button className="wordmark" type="button" onClick={() => navigateTo(authUser.role === 'store' ? 'marketplace' : 'studio')} aria-label="OnDressMe home">
+          <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />
+          <span className="wordmark-name">OnDressMe</span>
+        </button>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          {visibleSections.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)} aria-label={label} title={label}>
+              <Icon size={16} /><span className="desktop-nav-label">{label}</span>
+            </button>
+          ))}
+        </nav>
+        {activeSection === 'studio' && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Go to Lobby"
+            title="Lobby"
+            onClick={() => navigateTo('lobby')}
+          >
+            <UserGroup size={19} />
+          </button>
+        )}
+        {activeSection === 'lobby' && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Return to 3D view"
+            title="3D view"
+            onClick={() => navigateTo('studio')}
+          >
+            <ArrowLeft size={19} />
+          </button>
+        )}
+        {activeSection === 'closet' && (
+          <button
+            className={`icon-button header-context-action${closetEditMode ? ' is-active' : ''}`}
+            type="button"
+            aria-pressed={closetEditMode}
+            aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
+            title={closetEditMode ? 'Done' : 'Edit clothes'}
+            onClick={() => setClosetEditMode((editing) => !editing)}
+          >
+            {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
+          </button>
+        )}
+        {activeSection === 'profile' && !colorimetryOpen && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Edit profile"
+            title="Edit profile"
+            onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
+          >
+            <Settings size={19} />
+          </button>
+        )}
+        <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
+          <ProfileAvatar photo={profilePhoto} name={profile.name} />
+        </button>
+      </header>
+
+      <main className="app-main">
+        {activeSection === 'studio' && renderStudio()}
+        {activeSection === 'closet' && renderCloset()}
+        {activeSection === 'marketplace' && renderMarketplace()}
+        {activeSection === 'lobby' && renderLobby()}
+        {activeSection === 'profile' && (authUser.role === 'store'
+          ? renderStoreProfile()
+          : colorimetryOpen ? renderColorimetry() : renderProfile())}
+      </main>
+
+      <nav
+        ref={mobileNavRef}
+        className={`mobile-nav${isMobileNavVisible && !editingLooks ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
+        aria-label="Main navigation"
+        aria-hidden={!isMobileNavVisible}
+        style={{
+          '--nav-pos': navDrag ?? Math.max(0, visibleSections.findIndex(({ id }) => id === activeSection)),
+          '--nav-count': visibleSections.length,
+        }}
+        onPointerDown={(event) => {
+          navGesture.current = { id: event.pointerId, x: event.clientX, dragging: false };
+        }}
+        onPointerMove={(event) => {
+          const gesture = navGesture.current;
+          if (!gesture || gesture.id !== event.pointerId) return;
+          if (!gesture.dragging && Math.abs(event.clientX - gesture.x) < 6) return;
+          if (!gesture.dragging) {
+            gesture.dragging = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
+          setNavDrag(navPositionAt(event.currentTarget, event.clientX, visibleSections.length));
+        }}
+        onPointerUp={(event) => {
+          const gesture = navGesture.current;
+          navGesture.current = null;
+          if (!gesture?.dragging) return;
+          // al soltar, la bolita se acomoda en la sección más cercana y se abre esa sección
+          gesture.suppressClick = true;
+          navGesture.current = gesture;
+          setTimeout(() => { if (navGesture.current === gesture) navGesture.current = null; }, 0); // por si no llega el clic
+          setNavDrag(null);
+          navigateTo(visibleSections[Math.round(navPositionAt(event.currentTarget, event.clientX, visibleSections.length))].id);
+        }}
+        onPointerCancel={() => { navGesture.current = null; setNavDrag(null); }}
+        onClickCapture={(event) => {
+          // el clic que llega al soltar un arrastre no cuenta como picar una sección
+          if (navGesture.current?.suppressClick) {
+            event.preventDefault();
+            event.stopPropagation();
+            navGesture.current = null;
+          }
+        }}
+      >
+        <span className="mobile-nav-indicator" aria-hidden="true" />
+        {visibleSections.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" className={`mobile-nav-item${activeSection === id ? ' is-active' : ''}${id === 'profile' ? ' is-profile' : ''}`} onClick={() => navigateTo(id)} aria-current={activeSection === id ? 'page' : undefined}>
+            <Icon size={20} strokeWidth={activeSection === id ? 2.2 : 1.7} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {editingLooks && (
+        // en lugar del navbar: guardar cambios (check), cuántos hay seleccionados y borrar (trash)
+        <div className="look-edit-bar" role="toolbar" aria-label="Edit saved outfits">
+          <button className="look-edit-button" type="button" onClick={finishEditingLooks} aria-label="Save changes">
+            <Check size={22} />
+          </button>
+          <span className="look-edit-count" role="status">
+            {selectedLookIds.length} {selectedLookIds.length === 1 ? 'seleccionado' : 'seleccionados'}
+          </span>
+          <button
+            className="look-edit-button"
+            type="button"
+            onClick={() => setConfirmDeleteLooks(true)}
+            disabled={!selectedLookIds.length}
+            aria-label="Delete selected outfits"
+          >
+            <Trash2 size={21} />
+          </button>
+        </div>
+      )}
+
+      {confirmDeleteLooks && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setConfirmDeleteLooks(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-looks-title">
+            <h2 id="delete-looks-title" className="confirm-dialog-title">
+              ¿Seguro de borrar {selectedLookIds.length} {selectedLookIds.length === 1 ? 'outfit' : 'outfits'}?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setConfirmDeleteLooks(false)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
+                <Trash2 size={15} /> Sí, borrar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {selectedMarketplaceListing && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSelectedMarketplaceListing(null);
+        }}>
+          <section className="profile-dialog listing-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-detail-title">
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">MARKETPLACE LISTING</p>
+                <h2 id="listing-detail-title">{selectedMarketplaceListing.name}</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setSelectedMarketplaceListing(null)} aria-label="Close listing details"><X size={19} /></button>
+            </div>
+            <div className="listing-detail-layout">
+              <div className="listing-detail-image">
+                {selectedMarketplaceListing.image
+                  ? <img src={selectedMarketplaceListing.image} alt={selectedMarketplaceListing.name} />
+                  : <GarmentArt item={selectedMarketplaceListing} />}
+              </div>
+              <div className="listing-detail-copy">
+                <strong className="listing-detail-price">${Number(selectedMarketplaceListing.price).toFixed(2)}</strong>
+                <h3>Description</h3>
+                <p className="listing-detail-description">{selectedMarketplaceListing.description || 'No description provided.'}</p>
+                <dl className="listing-detail-facts">
+                  <div><dt>Category</dt><dd>{selectedMarketplaceListing.category}</dd></div>
+                  <div><dt>Size</dt><dd>{selectedMarketplaceListing.size}</dd></div>
+                  <div><dt>Condition</dt><dd>{selectedMarketplaceListing.condition}</dd></div>
+                </dl>
+                <div className="listing-seller-contact">
+                  <p className="eyebrow">SELLER / STORE</p>
+                  <strong>{selectedMarketplaceListing.seller}</strong>
+                  {selectedMarketplaceListing.sellerPhone
+                    ? (
+                      <>
+                        <a
+                          className="button button-dark"
+                          href={getWhatsAppLink(selectedMarketplaceListing.sellerPhone, selectedMarketplaceListing.name)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle size={15} /> Contact on WhatsApp
+                        </a>
+                        <span>{selectedMarketplaceListing.sellerPhone}</span>
+                      </>
+                    )
+                    : <p className="listing-contact-unavailable">WhatsApp contact isn't available for this preview listing.</p>}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {savePrompt && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSavePrompt(null);
+        }}>
+          <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="save-look-title">
+            <div className="dialog-heading">
+              <h2 id="save-look-title">Save look</h2>
+              <button className="icon-button" type="button" onClick={() => setSavePrompt(null)} aria-label="Close save look"><X size={19} /></button>
+            </div>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              saveCurrentLook(savePrompt.name.trim() || `Outfit ${savedLooks.length + 1}`, savePrompt.image);
+              setSavePrompt(null);
+            }}>
+              <label className="form-field">
+                Outfit name
+                <input
+                  type="text"
+                  autoFocus
+                  value={savePrompt.name}
+                  onFocus={(event) => event.target.select()}
+                  onChange={(event) => setSavePrompt((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <img className="share-preview save-look-preview" src={savePrompt.image} alt="Preview of your outfit" />
+              <p className="save-look-label">Pieces</p>
+              <ul className="save-look-pieces">
+                {Object.values(selectedGarments).filter(Boolean).map((item) => (
+                  <li key={item.id}>
+                    <span className="save-look-piece-art"><GarmentArt item={item} /></span>
+                    <span className="save-look-piece-name">{item.name}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={() => setSavePrompt(null)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save look <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {shareImage && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShareImage(null);
+        }}>
+          <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+            <div className="dialog-heading">
+              <h2 id="share-dialog-title">Share your look</h2>
+              <button className="icon-button" type="button" onClick={() => setShareImage(null)} aria-label="Close share preview"><X size={19} /></button>
+            </div>
+            <img className="share-preview" src={shareImage} alt="Preview of your look" />
+            <div className="dialog-actions">
+              <button className="button dialog-button" type="button" onClick={() => setShareImage(null)}>Cancel</button>
+              <a className="button dialog-button" href={shareImage} download="ondressme-look.png" onClick={() => setShareImage(null)}>
+                Download <Download size={15} />
+              </a>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {profileEditorOpen && profileDraft && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setProfileEditorOpen(false);
+        }}>
+          <section className="profile-dialog profile-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+            <div className="dialog-heading">
+              <div>
+                <h2 id="profile-dialog-title">Edit profile</h2>
+                <p className="profile-editor-subtitle">Adjust your 3D mannequin and profile information.</p>
+              </div>
+              <div className="profile-editor-header-actions">
+                <button
+                  className="button button-outline profile-editor-sign-out"
+                  type="button"
+                  onClick={() => {
+                    setProfileEditorOpen(false);
+                    handleSignOut();
+                  }}
+                >
+                  Sign out
+                </button>
+                <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+              </div>
+            </div>
+            <form className="profile-editor-form" onSubmit={saveProfile}>
+              <section className="profile-editor-section profile-editor-profile-details">
+                <div className="profile-editor-section-heading">
+                  <UserRound size={18} />
+                  <h3>Profile details</h3>
+                </div>
+                <div className="dialog-photo-row">
+                  <ProfileAvatar photo={profilePhoto} name={profile.name} />
+                  <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
+                  <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
+                </div>
+                <div className="profile-editor-account-fields">
+                  <label className="form-field">Name
+                    <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
+                  </label>
+                  <label className="form-field">Email
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      value={profileDraft.email}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, email: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label className="form-field">WhatsApp phone number
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={profileDraft.phone}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
+                      placeholder="+52 55 1234 5678"
+                      required
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <div className="profile-editor-layout">
+                <div className="profile-editor-viewer">
+                  <div className="profile-editor-viewer-heading"><Sparkles size={15} /> 3D view</div>
+                  <div className="profile-editor-canvas">
+                    <MannequinScene
+                      shirtColor={selectedGarments.shirt?.color}
+                      pantsColor={selectedGarments.pants?.color}
+                      shoesColor={selectedGarments.shoes?.color}
+                      accessoryColor={selectedGarments.accessory?.color}
+                      hatColor={selectedGarments.hat?.color}
+                      bodyMetrics={profilePreviewMeasurements}
+                      lightingMode={lightingMode}
+                      avatarUrl={avatarUrl}
+                      garments={sceneGarments}
+                    />
+                  </div>
+                  <p className="profile-editor-viewer-help">Drag the model to rotate it.</p>
+                </div>
+
+                <div className="profile-editor-panel">
+                  <section className="profile-editor-section">
+                    <div className="profile-editor-section-heading">
+                      <UserRound size={18} />
+                      <h3>Your mannequin</h3>
+                    </div>
+                    <p className="profile-editor-description">Select a full-body photo.</p>
+                    <div className="profile-editor-upload-row">
+                      <input
+                        ref={avatarPhotoInputRef}
+                        className="sr-only"
+                        type="file"
+                        accept="image/*"
+                        aria-label="Choose a full-body photo"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] || null;
+                          event.target.value = '';
+                          setAvatarPhoto(file);
+                          setAvatarMessage('');
+                        }}
+                      />
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        disabled={avatarBusy}
+                        onClick={() => avatarPhotoInputRef.current?.click()}
+                      >
+                        <Upload size={14} /> Choose file
+                      </button>
+                      <span>{avatarPhoto ? avatarPhoto.name : 'No file selected'}</span>
+                    </div>
+                    <button
+                      className="button button-dark profile-editor-generate"
+                      type="button"
+                      disabled={!avatarPhoto || avatarBusy || closetCreating}
+                      onClick={handleGenerateAvatar}
+                    >
+                      <Sparkles size={15} /> {avatarBusy ? 'Generating…' : 'Generate with SAM 3D Body'}
+                    </button>
+                    {avatarMessage && <p className="profile-editor-unavailable" role="status">{avatarMessage}</p>}
+                    <div className="profile-editor-divider" />
+                    <h4>Body measurements</h4>
+                    <p className="profile-editor-description">Measured from your photo. Adjust for anything hidden by clothing or pose.</p>
+                    <label className="form-field">Height (cm)
+                      <input type="number" min="1" step="1" value={profileDraft.height} onChange={(event) => setProfileDraft({ ...profileDraft, height: event.target.value })} required />
+                    </label>
+                    <div className="profile-editor-adjustments">
+                      {shapeDraft ? BODY_SHAPE_CONTROLS.map(({ key, label, min, max }) => (
+                        <label className="profile-editor-adjustment" key={key}>
+                          <span>{label}</span>
+                          <input
+                            type="range"
+                            min={min}
+                            max={max}
+                            step={key === 'bust' ? 0.5 : 0.01}
+                            value={shapeDraft[key]}
+                            aria-label={label}
+                            disabled={avatarBusy}
+                            onChange={(event) => setShapeDraft((current) => ({ ...current, [key]: Number(event.target.value) }))}
+                          />
+                          <output>{key === 'bust' ? shapeDraft[key].toFixed(1) : `${Math.round(shapeDraft[key] * 100)} %`}</output>
+                        </label>
+                      )) : PROFILE_BODY_ADJUSTMENTS.map(({ label, min, max, value, output }) => (
+                        <label className="profile-editor-adjustment" key={label}>
+                          <span>{label}</span>
+                          <input type="range" min={min} max={max} defaultValue={value} aria-label={label} disabled />
+                          <output>{output}</output>
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      className="button button-outline profile-editor-apply"
+                      type="button"
+                      disabled={!shapeDraft || avatarBusy || closetCreating
+                        || BODY_SHAPE_CONTROLS.every(({ key }) => shapeDraft[key] === avatar.shape?.[key])}
+                      onClick={handleAdjustAvatar}
+                    >
+                      Apply measurements
+                    </button>
+                  </section>
+
+                </div>
+              </div>
+              {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
+              <div className="dialog-actions profile-editor-actions">
+                <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {storeProfileEditorOpen && storeProfileDraft && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setStoreProfileEditorOpen(false);
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="store-profile-dialog-title">
+            <div className="dialog-heading">
+              <h2 id="store-profile-dialog-title">Edit store profile</h2>
+              <button className="icon-button" type="button" onClick={() => setStoreProfileEditorOpen(false)} aria-label="Close store profile editor"><X size={19} /></button>
+            </div>
+            <form onSubmit={saveStoreProfile}>
+              <label className="form-field">Store name
+                <input
+                  type="text"
+                  autoComplete="organization"
+                  maxLength={80}
+                  value={storeProfileDraft.name}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, name: event.target.value })}
+                  required
+                />
+              </label>
+              <label className="form-field">Phone number for WhatsApp
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  value={storeProfileDraft.phone}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, phone: event.target.value })}
+                  placeholder="+52 55 1234 5678"
+                  required
+                />
+              </label>
+              <label className="form-field">Email
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={storeProfileDraft.email}
+                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, email: event.target.value })}
+                  required
+                />
+              </label>
+              {storeProfileError && <p className="inline-notice error-notice" role="alert">{storeProfileError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={() => setStoreProfileEditorOpen(false)}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

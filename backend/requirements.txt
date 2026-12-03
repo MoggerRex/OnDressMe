@@ -1,0 +1,9 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9,<1
+redis>=5,<7
+# mediapipe depende de opencv-contrib-python; no instalar también opencv-python (ambos escriben en cv2/).
+opencv-contrib-python>=4.10,<6
+mediapipe>=0.10.14
+numpy>=2,<3
+python-dotenv>=1.0,<2

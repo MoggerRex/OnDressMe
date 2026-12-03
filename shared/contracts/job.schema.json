@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ondressme.local/contracts/job.schema.json",
+  "title": "On Dress Me job",
+  "description": "Estado público de un job asíncrono (GET /api/jobs/{job_id}). Fuente de verdad compartida por backend, workers y frontend; debe coincidir con backend/app/schemas/jobs.py.",
+  "type": "object",
+  "required": ["job_id", "kind", "status", "created_at", "updated_at"],
+  "properties": {
+    "job_id": { "type": "string", "format": "uuid" },
+    "kind": { "$ref": "#/$defs/JobKind" },
+    "status": { "$ref": "#/$defs/JobStatus" },
+    "progress": {
+      "oneOf": [{ "$ref": "#/$defs/JobProgress" }, { "type": "null" }]
+    },
+    "input": { "$ref": "#/$defs/JobInput" },
+    "result": {
+      "oneOf": [{ "$ref": "#/$defs/JobResult" }, { "type": "null" }]
+    },
+    "error": {
+      "oneOf": [{ "$ref": "#/$defs/JobError" }, { "type": "null" }]
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false,
+
+  "$defs": {
+    "JobKind": {
+      "description": "avatar: foto → avatar GLB. garment_3d: foto/malla → prenda 3D. garment_fit: prenda × avatar → GLB ajustado. outfit: recomendación de combinaciones.",
+      "enum": ["avatar", "garment_3d", "garment_fit", "outfit"]
+    },
+    "JobStatus": {
+      "enum": ["queued", "running", "completed", "failed"]
+    },
+    "AssetRef": {
+      "description": "Ruta relativa al storage central (p. ej. uploads/<job_id>.jpg). Nunca absoluta ni con '..'.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![/\\\\])(?!.*(^|[/\\\\])\\.\\.([/\\\\]|$)).+$"
+    },
+    "JobProgress": {
+      "type": "object",
+      "required": ["stage", "percent"],
+      "properties": {
+        "stage": { "type": "string", "minLength": 1, "examples": ["segmenting", "simulating", "exporting"] },
+        "percent": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "additionalProperties": false
+    },
+    "JobInput": {
+      "description": "Parámetros con los que se creó el job. Campos extra según kind (wardrobe_item_ids, preferences, garment_id, avatar_id, fit…).",
+      "type": "object",
+      "properties": {
+        "profile_id": { "type": "string", "minLength": 1 },
+        "asset_refs": { "type": "array", "items": { "$ref": "#/$defs/AssetRef" } }
+      },
+      "additionalProperties": true
+    },
+    "JobResult": {
+      "type": "object",
+      "properties": {
+        "asset_refs": { "type": "array", "items": { "$ref": "#/$defs/AssetRef" } },
+        "metrics": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "JobError": {
+      "description": "Misma forma {detail, code} que los errores HTTP de la API. code es estable y apto para i18n en el cliente.",
+      "type": "object",
+      "required": ["code", "detail"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "examples": ["not_implemented", "no_person_detected", "blender_timeout"] },
+        "detail": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "JobCreated": {
+      "description": "Respuesta 202 al crear un job.",
+      "type": "object",
+      "required": ["job_id", "status"],
+      "properties": {
+        "job_id": { "type": "string", "format": "uuid" },
+        "status": { "$ref": "#/$defs/JobStatus" }
+      },
+      "additionalProperties": false
+    },
+    "WorkerProgress": {
+      "description": "Cuerpo de POST /api/internal/jobs/{job_id}/progress (worker → backend). Pasa el job de queued a running; 409 si el job ya terminó.",
+      "$ref": "#/$defs/JobProgress"
+    },
+    "WorkerResult": {
+      "description": "Cuerpo de POST /api/internal/jobs/{job_id}/result (worker → backend). 409 si el job ya terminó.",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["completed", "failed"] },
+        "result": { "oneOf": [{ "$ref": "#/$defs/JobResult" }, { "type": "null" }] },
+        "error": { "oneOf": [{ "$ref": "#/$defs/JobError" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

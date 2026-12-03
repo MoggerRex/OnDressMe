@@ -1,0 +1,91 @@
+:root {
+  font-family: "DM Sans", "Avenir Next", Avenir, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --canvas: #f8f7f3;
+  --surface: #fffefa;
+  --line: #e8e6df;
+  --line-strong: #d8d6cc;
+  --ink: #333333;
+  --muted: #89887f;
+  --olive: #666666;
+  --olive-dark: #303030;
+  --olive-pale: #eeeeee;
+  --nav-press: #3a3a3a; /* gris de la sección activa del navbar y de los botones mientras se presionan */
+  --garment-art-bg: #f8f7f3; /* fondo de las prendas en closet, studio, colors y outfits guardados */
+  --font-body: "DM Sans", "Avenir Next", Avenir, sans-serif;
+  --font-display: "Cantata One", "Iowan Old Style", Georgia, serif;
+  --font-heading-label: "Carrois Gothic", "Avenir Next", Avenir, sans-serif;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  color: var(--ink);
+  background: var(--canvas);
+  --canvas: #171717;
+  --surface: #232323;
+  --line: #393939;
+  --line-strong: #515151;
+  --ink: #f0f0f0;
+  --muted: #b1b1b1;
+  --olive: #b0b0b0;
+  --olive-dark: #454545;
+  --olive-pale: #343434;
+  --garment-art-bg: #393939;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--canvas);
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+  -webkit-tap-highlight-color: transparent; /* sin el recuadro azul del navegador al tocar: cada botón marca su propio clic */
+}
+
+img,
+svg {
+  display: block;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #777777;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #dedede;
+  color: #303030;
+}
