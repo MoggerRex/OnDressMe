@@ -9,14 +9,15 @@ import {
   Download,
   Heart,
   MessageCircle,
-  Menu,
   Moon,
   Palette,
   Plus,
   RotateCcw,
   Search,
   Share2,
+  Settings,
   Shirt,
+  SlidersHorizontal,
   ShoppingBag,
   Sparkles,
   SquarePen,
@@ -41,12 +42,10 @@ const SECTIONS = [
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
-const COMMUNITY_SECTIONS = [
-  { id: 'lobby', label: 'Lobby', detail: 'Connect and style together', icon: UsersRound },
-];
-
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
 const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const CATEGORY_ART = {
   Tops: { kind: 'knit', color: '#9b9b72' },
@@ -54,6 +53,13 @@ const CATEGORY_ART = {
   Outerwear: { kind: 'blazer', color: '#765746' },
   Shoes: { kind: 'loafers', color: '#654632' },
   Accessories: { kind: 'hat', color: '#4d5140' },
+};
+const CATEGORY_ITEM_TYPES = {
+  Tops: 'shirt',
+  Bottoms: 'pants',
+  Outerwear: 'shirt',
+  Shoes: 'shoes',
+  Accessories: 'accessory',
 };
 
 const MARKETPLACE_SEED = [
@@ -114,6 +120,15 @@ const DEFAULT_MEASUREMENTS = {
   muscle: 34,
   complexion: 52,
 };
+
+const PROFILE_BODY_ADJUSTMENTS = [
+  { label: 'Chest and back', min: 70, max: 130, value: 100, output: '100 %' },
+  { label: 'Bust (cm)', min: 0, max: 140, value: 0, output: '0.0' },
+  { label: 'Waist', min: 70, max: 130, value: 105, output: '105 %' },
+  { label: 'Hips', min: 70, max: 130, value: 102, output: '102 %' },
+  { label: 'Arms', min: 70, max: 130, value: 109, output: '109 %' },
+  { label: 'Legs', min: 70, max: 130, value: 111, output: '111 %' },
+];
 
 function getWhatsAppLink(phone, itemName) {
   const phoneDigits = phone.replace(/\D/g, '');
@@ -185,26 +200,72 @@ function GarmentArt({ item }) {
   );
 }
 
-function GarmentCard({ item, selected, onClick, closetMode = false }) {
-  return (
-    <button
-      className={`garment-card${selected ? ' is-selected' : ''}${closetMode ? ' closet-garment-card' : ''}`}
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-    >
+function GarmentCard({
+  item,
+  selected,
+  onClick,
+  onToggleFavorite,
+  editMode = false,
+  onEdit,
+  onRemove,
+  closetMode = false,
+}) {
+  const cardContent = (
+    <>
       <span className="garment-card-art">
         <GarmentArt item={item} />
         {item.tag && <span className="garment-tag">{item.tag}</span>}
         {selected && <span className="garment-check"><Check size={14} strokeWidth={2.5} /></span>}
-        {!selected && closetMode && (
-          <span className="garment-favorite" aria-hidden="true"><Heart size={15} /></span>
-        )}
       </span>
       <span className="garment-card-copy">
         <span className="garment-card-name">{item.name}</span>
         <span className="garment-card-detail">{closetMode ? item.detail : item.category}</span>
       </span>
+    </>
+  );
+
+  if (closetMode) {
+    return (
+      <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
+        <button className="closet-garment-select" type="button" onClick={onClick} aria-pressed={selected}>
+          {cardContent}
+        </button>
+        <button
+          className={`garment-favorite${item.isFavorite ? ' is-favorite' : ''}`}
+          type="button"
+          aria-label={`${item.isFavorite ? 'Remove from' : 'Add to'} favorites: ${item.name}`}
+          aria-pressed={Boolean(item.isFavorite)}
+          onClick={onToggleFavorite}
+        >
+          <Heart size={15} fill={item.isFavorite ? 'currentColor' : 'none'} />
+        </button>
+        {editMode && (
+          <div className="closet-card-actions">
+            <button className="button button-outline button-small" type="button" onClick={onEdit}>
+              <SquarePen size={14} /> Edit
+            </button>
+            <button
+              className="button button-outline button-small"
+              type="button"
+              aria-label={`Remove ${item.name} from closet`}
+              onClick={onRemove}
+            >
+              <Trash2 size={14} /> Remove
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      className={`garment-card${selected ? ' is-selected' : ''}`}
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      {cardContent}
     </button>
   );
 }
@@ -392,6 +453,7 @@ export default function Main() {
   const [colorFilter, setColorFilter] = useState('Color');
   const [seasonFilter, setSeasonFilter] = useState('Season');
   const [styleFilter, setStyleFilter] = useState('Style');
+  const [wardrobeFiltersOpen, setWardrobeFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [lightingMode, setLightingMode] = useState('neutral');
@@ -415,14 +477,18 @@ export default function Main() {
   const [closetAddOpen, setClosetAddOpen] = useState(false);
   const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
   const [closetAddError, setClosetAddError] = useState('');
+  const [closetEditMode, setClosetEditMode] = useState(false);
+  const [editingClosetItem, setEditingClosetItem] = useState(null);
+  const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
+  const [closetItemError, setClosetItemError] = useState('');
+  const [closetDeleteItem, setClosetDeleteItem] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
-  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
   const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
   const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
-  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', description: '' });
+  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', condition: '', description: '' });
   const [marketplacePhoto, setMarketplacePhoto] = useState('');
   const [marketplaceNotice, setMarketplaceNotice] = useState('');
   const [connectedMemberIds, setConnectedMemberIds] = useState([]);
@@ -435,9 +501,6 @@ export default function Main() {
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
-  const communityMenuRef = useRef(null);
-  const communityMenuTriggerRef = useRef(null);
-  const closetGridRef = useRef(null);
   const previousScrollYRef = useRef(0);
   const mobileNavRef = useRef(null);
   // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
@@ -447,6 +510,10 @@ export default function Main() {
   const objectUrlsRef = useRef(new Set());
   const lightingControlRef = useRef(null);
   const studioStageRef = useRef(null);
+  const wardrobeFiltersRef = useRef(null);
+  const wardrobePullGestureRef = useRef(null);
+  const suppressWardrobeClickRef = useRef(false);
+  const wardrobeFiltersTriggerRef = useRef(null);
   const [shareImage, setShareImage] = useState(null); // captura del maniquí para compartir (data URL)
   const [savePrompt, setSavePrompt] = useState(null); // { image, name }: panel de guardar look
   const [editingLooks, setEditingLooks] = useState(false); // modo edición de Saved outfits (Profile)
@@ -496,28 +563,6 @@ export default function Main() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!communityMenuOpen) return undefined;
-
-    function closeMenuOnOutsideClick(event) {
-      if (!communityMenuRef.current?.contains(event.target)) setCommunityMenuOpen(false);
-    }
-
-    function closeMenuOnEscape(event) {
-      if (event.key === 'Escape') {
-        setCommunityMenuOpen(false);
-        communityMenuTriggerRef.current?.focus();
-      }
-    }
-
-    document.addEventListener('pointerdown', closeMenuOnOutsideClick);
-    document.addEventListener('keydown', closeMenuOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeMenuOnOutsideClick);
-      document.removeEventListener('keydown', closeMenuOnEscape);
-    };
-  }, [communityMenuOpen]);
-
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
     objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -547,6 +592,28 @@ export default function Main() {
     };
   }, [lightingPickerOpen]);
 
+  useEffect(() => {
+    if (!wardrobeFiltersOpen) return undefined;
+
+    function closeFiltersOnOutsideClick(event) {
+      if (!wardrobeFiltersRef.current?.contains(event.target)) setWardrobeFiltersOpen(false);
+    }
+
+    function closeFiltersOnEscape(event) {
+      if (event.key === 'Escape') {
+        setWardrobeFiltersOpen(false);
+        wardrobeFiltersTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('pointerdown', closeFiltersOnOutsideClick);
+    document.addEventListener('keydown', closeFiltersOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeFiltersOnOutsideClick);
+      document.removeEventListener('keydown', closeFiltersOnEscape);
+    };
+  }, [wardrobeFiltersOpen]);
+
   const selectedGarments = useMemo(() => ({
     shirt: wardrobe.find((item) => item.id === selectedIds.shirt),
     pants: wardrobe.find((item) => item.id === selectedIds.pants),
@@ -554,11 +621,15 @@ export default function Main() {
     accessory: wardrobe.find((item) => item.id === selectedIds.accessory),
     hat: wardrobe.find((item) => item.id === selectedIds.hat),
   }), [wardrobe, selectedIds]);
+  const profilePreviewMeasurements = profileDraft
+    ? { ...measurements, height: Number(profileDraft.height) || measurements.height }
+    : measurements;
 
   const filteredWardrobe = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return wardrobe.filter((item) => {
-      const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
+      const matchesCategory = activeCategory === 'All'
+        || (activeCategory === 'Favorites' ? item.isFavorite : item.category === activeCategory);
       const matchesSearch = !query || `${item.name} ${item.detail}`.toLowerCase().includes(query);
       const matchesColor = colorFilter === 'Color' || item.colorTone === colorFilter;
       const matchesSeason = seasonFilter === 'Season' || item.seasons?.includes(seasonFilter);
@@ -576,7 +647,8 @@ export default function Main() {
     setColorimetryOpen(false);
     setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
-    setCommunityMenuOpen(false);
+    setClosetEditMode(false);
+    setWardrobeFiltersOpen(false);
     setClosetNotice('');
     setSavedNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -600,7 +672,6 @@ export default function Main() {
     setActiveSection('studio');
     setColorimetryOpen(false);
     setProfileScreenDirection('');
-    setCommunityMenuOpen(false);
   }
 
   function openStoreProfileEditor() {
@@ -719,6 +790,7 @@ export default function Main() {
   function openProfileEditor() {
     setProfileDraft({
       name: profile.name,
+      email: authUser.email,
       phone: authUser.phone || '',
       fit: profile.fit,
       style: profile.style,
@@ -748,7 +820,7 @@ export default function Main() {
     try {
       const account = updateAccountProfile({
         name,
-        email: authUser.email,
+        email: profileDraft.email,
         phone: profileDraft.phone,
       });
       setAuthUser(account);
@@ -802,20 +874,13 @@ export default function Main() {
     resetWardrobeFilters();
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
-    const itemType = {
-      Tops: 'shirt',
-      Bottoms: 'pants',
-      Outerwear: 'shirt',
-      Shoes: 'shoes',
-      Accessories: 'accessory',
-    }[category];
     const item = {
       id: `upload-${Date.now()}`,
       name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
       detail: `${category} · ${fit} fit`,
       category,
       kind: 'photo',
-      type: itemType,
+      type: CATEGORY_ITEM_TYPES[category],
       color: '#8e8d77',
       colorTone: 'Neutral',
       seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
@@ -835,6 +900,84 @@ export default function Main() {
     setClosetAddOpen(false);
     setClosetDraft({ file: null, category: '', fit: '' });
     setClosetAddError('');
+  }
+
+  function openClosetItemEditor(item) {
+    setEditingClosetItem(item);
+    setClosetItemDraft({
+      name: item.name,
+      category: item.category,
+      fitOrSize: item.detail.split(' · ').slice(1).join(' · '),
+    });
+    setClosetItemError('');
+  }
+
+  function closeClosetItemEditor() {
+    setEditingClosetItem(null);
+    setClosetItemDraft({ name: '', category: '', fitOrSize: '' });
+    setClosetItemError('');
+  }
+
+  function saveClosetItem(event) {
+    event.preventDefault();
+    const name = closetItemDraft.name.trim();
+    const fitOrSize = closetItemDraft.fitOrSize.trim();
+    const { category } = closetItemDraft;
+    if (!editingClosetItem) return;
+    if (!name) {
+      setClosetItemError('Enter a name for this piece.');
+      return;
+    }
+    if (!CATEGORIES.includes(category) || category === 'All') {
+      setClosetItemError('Choose a category.');
+      return;
+    }
+    if (!fitOrSize) {
+      setClosetItemError('Enter the fit or size.');
+      return;
+    }
+
+    const type = category === editingClosetItem.category
+      ? editingClosetItem.type
+      : CATEGORY_ITEM_TYPES[category];
+    setWardrobe((current) => current.map((item) => (
+      item.id === editingClosetItem.id
+        ? {
+          ...item,
+          name,
+          category,
+          detail: `${category} · ${fitOrSize}`,
+          type,
+          kind: category !== item.category && item.kind !== 'photo'
+            ? CATEGORY_ART[category].kind
+            : item.kind,
+        }
+        : item
+    )));
+    setSelectedIds((current) => {
+      if (!editingClosetItem.type || editingClosetItem.type === type || current[editingClosetItem.type] !== editingClosetItem.id) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[editingClosetItem.type];
+      if (!next[type]) next[type] = editingClosetItem.id;
+      return next;
+    });
+    setClosetNotice(`Updated ${name} in your closet.`);
+    closeClosetItemEditor();
+  }
+
+  function removeClosetItem(item) {
+    setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
+    setSelectedIds((current) => Object.fromEntries(
+      Object.entries(current).filter(([, selectedId]) => selectedId !== item.id),
+    ));
+    if (item.image && objectUrlsRef.current.has(item.image)) {
+      URL.revokeObjectURL(item.image);
+      objectUrlsRef.current.delete(item.image);
+    }
+    setClosetNotice(`Removed ${item.name} from your closet.`);
+    setClosetDeleteItem(null);
   }
 
   function handleMarketplacePhotoUpload(event) {
@@ -873,6 +1016,10 @@ export default function Main() {
       setMarketplaceNotice('Choose a category.');
       return;
     }
+    if (!MARKETPLACE_CONDITIONS.includes(marketplaceDraft.condition)) {
+      setMarketplaceNotice('Choose a condition.');
+      return;
+    }
     if (!size) {
       setMarketplaceNotice('Add a size.');
       return;
@@ -903,11 +1050,11 @@ export default function Main() {
       seller: authUser.name,
       sellerPhone: authUser.phone,
       description,
-      condition: 'Just listed',
+      condition: marketplaceDraft.condition,
       image: marketplacePhoto,
     };
     setMarketplaceListings((current) => [listing, ...current]);
-    setMarketplaceDraft({ name: '', price: '', category: '', size: '', description: '' });
+    setMarketplaceDraft({ name: '', price: '', category: '', size: '', condition: '', description: '' });
     setMarketplacePhoto('');
     setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
   }
@@ -1060,21 +1207,101 @@ export default function Main() {
     );
   }
 
+  function startWardrobePull(event) {
+    if (event.button !== 0 || wardrobeFiltersOpen) return;
+    wardrobePullGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      isDragging: false,
+    };
+  }
+
+  function moveWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    const deltaY = gesture.startY - event.clientY;
+    const deltaX = event.clientX - gesture.startX;
+    if (deltaY <= 5 || deltaY <= Math.abs(deltaX)) return;
+
+    const controls = event.currentTarget;
+    if (!gesture.isDragging) {
+      gesture.isDragging = true;
+      controls.classList.add('is-pulling');
+      controls.setPointerCapture(event.pointerId);
+    }
+
+    const pullOffset = -Math.min(20, (deltaY - 5) * 0.25);
+    controls.style.setProperty('--wardrobe-pull-offset', `${pullOffset}px`);
+  }
+
+  function finishWardrobePull(event) {
+    const gesture = wardrobePullGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    wardrobePullGestureRef.current = null;
+    if (gesture.isDragging) {
+      suppressWardrobeClickRef.current = true;
+      window.setTimeout(() => {
+        suppressWardrobeClickRef.current = false;
+      }, 0);
+    }
+
+    const controls = wardrobeFiltersRef.current;
+    controls?.classList.remove('is-pulling');
+    controls?.style.setProperty('--wardrobe-pull-offset', '0px');
+  }
+
+  function suppressWardrobeClick(event) {
+    if (!suppressWardrobeClickRef.current) return;
+    suppressWardrobeClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function renderCategoryTabs() {
     return (
-      <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
-        {CATEGORIES.map((category) => (
-          <button
-            key={category}
-            className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
-            type="button"
-            role="tab"
-            aria-selected={activeCategory === category}
-            onClick={() => setActiveCategory(category)}
-          >
-            <span>{category}</span>
-          </button>
-        ))}
+      <div
+        className="wardrobe-controls"
+        ref={wardrobeFiltersRef}
+        style={{ touchAction: wardrobeFiltersOpen ? 'auto' : 'pan-x' }}
+        onPointerDown={startWardrobePull}
+        onPointerMove={moveWardrobePull}
+        onPointerUp={finishWardrobePull}
+        onPointerCancel={finishWardrobePull}
+        onClickCapture={suppressWardrobeClick}
+      >
+        <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
+          {WARDROBE_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === category}
+              onClick={() => setActiveCategory(category)}
+            >
+              <span>{category}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          ref={wardrobeFiltersTriggerRef}
+          className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
+          type="button"
+          aria-label={wardrobeFiltersOpen ? 'Close wardrobe filters' : 'Open wardrobe filters'}
+          aria-expanded={wardrobeFiltersOpen}
+          aria-controls="wardrobe-filters-panel"
+          onClick={() => setWardrobeFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={19} />
+        </button>
+        {wardrobeFiltersOpen && (
+          <div className="wardrobe-filters-panel" id="wardrobe-filters-panel">
+            {renderFilters()}
+          </div>
+        )}
       </div>
     );
   }
@@ -1088,9 +1315,68 @@ export default function Main() {
       <section className="page-content studio-page" aria-labelledby="studio-heading">
         <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
-            <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
-              <Share2 size={16} />
-            </button>
+            <div className="stage-left-actions">
+              <button type="button" className="stage-share-button" aria-label="Share your look" onClick={() => captureStudioStage()}>
+                <Share2 size={16} />
+              </button>
+              <div className="stage-actions">
+                <div className="lighting-control" ref={lightingControlRef}>
+                  <button
+                    className="stage-action-button"
+                    ref={lightingTriggerRef}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={lightingPickerOpen}
+                    aria-label="Lighting options"
+                    title="Lighting options"
+                    onPointerDown={startLightingHold}
+                    onPointerUp={cancelLightingHold}
+                    onPointerLeave={cancelLightingHold}
+                    onPointerCancel={cancelLightingHold}
+                    onContextMenu={(event) => event.preventDefault()}
+                    onClick={() => setLightingPickerOpen(true)}
+                  >
+                    <Sun size={16} />
+                  </button>
+                  {lightingPickerOpen && (
+                    <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
+                      {[
+                        { id: 'warm', label: 'Warm' },
+                        { id: 'cold', label: 'Cold' },
+                        { id: 'neutral', label: 'Neutral' },
+                      ].map((option, index) => (
+                        <button
+                          key={option.id}
+                          className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={lightingMode === option.id}
+                          aria-label={option.label}
+                          title={option.label}
+                          style={{ animationDelay: `${index * 45}ms` }}
+                          onClick={() => {
+                            setLightingMode(option.id);
+                            setLightingPickerOpen(false);
+                          }}
+                        >
+                          <span className="sr-only">{option.label}</span>
+                          {lightingMode === option.id && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  className="stage-action-button"
+                  type="button"
+                  aria-label="Reset pose"
+                  title="Reset pose"
+                  onClick={() => setMannequinResetKey((key) => key + 1)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              </div>
+            </div>
             <button className="button dialog-button studio-save-button" type="button" onClick={openSaveLook}>
               {savedNotice ? <Check size={14} /> : <Heart size={14} />}
               {savedNotice ? 'Saved' : 'Save look'}
@@ -1109,67 +1395,12 @@ export default function Main() {
               lightingMode={lightingMode}
             />
           </div>
-
-          <div className="stage-actions">
-            <button className="stage-action-button" type="button" onClick={() => closetGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
-              <Shirt size={13} /> Outfits
-            </button>
-            <div className="lighting-control" ref={lightingControlRef}>
-              <button
-                className="stage-action-button"
-                ref={lightingTriggerRef}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={lightingPickerOpen}
-                aria-label="Lighting options"
-                onPointerDown={startLightingHold}
-                onPointerUp={cancelLightingHold}
-                onPointerLeave={cancelLightingHold}
-                onPointerCancel={cancelLightingHold}
-                onContextMenu={(event) => event.preventDefault()}
-                onClick={() => setLightingPickerOpen(true)}
-              >
-                <Sun size={13} /> Lighting
-              </button>
-              {lightingPickerOpen && (
-                <div className="lighting-menu" role="menu" aria-label="Choose studio lighting">
-                  {[
-                    { id: 'warm', label: 'Warm' },
-                    { id: 'cold', label: 'Cold' },
-                    { id: 'neutral', label: 'Neutral' },
-                  ].map((option, index) => (
-                    <button
-                      key={option.id}
-                      className={`lighting-option is-${option.id}${lightingMode === option.id ? ' is-active' : ''}`}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={lightingMode === option.id}
-                      aria-label={option.label}
-                      title={option.label}
-                      style={{ animationDelay: `${index * 45}ms` }}
-                      onClick={() => {
-                        setLightingMode(option.id);
-                        setLightingPickerOpen(false);
-                      }}
-                    >
-                      <span className="sr-only">{option.label}</span>
-                      {lightingMode === option.id && <Check size={14} />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button className="stage-action-button" type="button" onClick={() => setMannequinResetKey((key) => key + 1)}>
-              <RotateCcw size={13} /> Reset pose
-            </button>
-          </div>
         </div>
 
-        <div className="studio-wardrobe" ref={closetGridRef}>
+        <div className="studio-wardrobe">
           <div className="section-heading">
 
           </div>
-          {renderFilters()}
           {renderCategoryTabs()}
           <div className="studio-garment-grid">
             {filteredWardrobe.map((item) => (
@@ -1232,7 +1463,6 @@ export default function Main() {
       <section className={`page-content closet-page${searchOpen ? ' is-search-open' : ''}`} aria-labelledby="my-closet-heading">
         {renderPageHeading(trailing)}
 
-        {renderFilters()}
         {renderCategoryTabs()}
         <div className="closet-garment-grid">
           {filteredWardrobe.map((item) => (
@@ -1241,10 +1471,22 @@ export default function Main() {
               item={item}
               selected={Object.values(selectedIds).includes(item.id)}
               closetMode
+              editMode={closetEditMode}
               onClick={() => selectGarment(item)}
+              onEdit={() => openClosetItemEditor(item)}
+              onRemove={() => setClosetDeleteItem(item)}
+              onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
+                wardrobeItem.id === item.id
+                  ? { ...wardrobeItem, isFavorite: !wardrobeItem.isFavorite }
+                  : wardrobeItem
+              )))}
             />
           ))}
-          {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match your search.</p>}
+          {filteredWardrobe.length === 0 && (
+            <p className="empty-state">
+              {activeCategory === 'Favorites' ? 'No favorite pieces yet.' : 'No pieces match your search.'}
+            </p>
+          )}
         </div>
         {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
       </section>
@@ -1319,6 +1561,71 @@ export default function Main() {
                 <button className="button dialog-button" type="submit">Add to closet <Plus size={15} /></button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+      {editingClosetItem && (
+        <div className="dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeClosetItemEditor();
+        }}>
+          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-closet-item-title">
+            <div className="dialog-heading">
+              <h2 id="edit-closet-item-title">Edit closet piece</h2>
+              <button className="icon-button" type="button" onClick={closeClosetItemEditor} aria-label="Close edit item form">
+                <X size={19} />
+              </button>
+            </div>
+            <form onSubmit={saveClosetItem}>
+              <label className="form-field">Name
+                <input
+                  required
+                  value={closetItemDraft.name}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <label className="form-field">Category
+                <select
+                  required
+                  value={closetItemDraft.category}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, category: event.target.value }))}
+                >
+                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">Fit or size
+                <input
+                  required
+                  value={closetItemDraft.fitOrSize}
+                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, fitOrSize: event.target.value }))}
+                />
+              </label>
+              {closetItemError && <p className="inline-notice error-notice" role="alert">{closetItemError}</p>}
+              <div className="dialog-actions">
+                <button className="button dialog-button" type="button" onClick={closeClosetItemEditor}>Cancel</button>
+                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {closetDeleteItem && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setClosetDeleteItem(null);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-item-title">
+            <h2 id="delete-closet-item-title" className="confirm-dialog-title">
+              Remove {closetDeleteItem.name} from your closet?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setClosetDeleteItem(null)}>
+                <X size={15} /> Cancel
+              </button>
+              <button className="button confirm-delete" type="button" onClick={() => removeClosetItem(closetDeleteItem)}>
+                <Trash2 size={15} /> Remove
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -1468,6 +1775,17 @@ export default function Main() {
                   {MARKETPLACE_SIZES.map((size) => <option key={size}>{size}</option>)}
                 </select>
               </label>
+              <label className="form-field">
+                Condition
+                <select
+                  required
+                  value={marketplaceDraft.condition}
+                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, condition: event.target.value }))}
+                >
+                  <option value="">Choose a condition</option>
+                  {MARKETPLACE_CONDITIONS.map((condition) => <option key={condition}>{condition}</option>)}
+                </select>
+              </label>
               <label className="form-field marketplace-description-field">
                 Description
                 <textarea
@@ -1475,7 +1793,7 @@ export default function Main() {
                   maxLength={1000}
                   value={marketplaceDraft.description}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, description: event.target.value }))}
-                  placeholder="Share details about the piece, its condition, and what makes it special."
+                  placeholder="Share details about the piece and what makes it special."
                 />
               </label>
             </div>
@@ -1703,50 +2021,45 @@ export default function Main() {
     );
   }
 
-  function renderProfileBanner() {
+  function renderProfileBannerActions() {
     return (
-      <>
-        <div className={`profile-banner${profileBanner ? ' has-image' : ''}`}>
-          {profileBanner && <img className="profile-banner-image" src={profileBanner} alt="" />}
-          <p className="profile-banner-empty">Add a cover image to personalize your profile.</p>
-          <div className="profile-banner-actions">
-            <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
-              <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
-            </button>
-            {profileBanner && (
-              <button
-                className="button button-light profile-banner-remove"
-                type="button"
-                aria-label="Remove banner"
-                title="Remove banner"
-                onClick={() => {
-                  setProfileBanner(null);
-                  setProfileBannerError('');
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            )}
-          </div>
-          <input
-            ref={profileBannerInputRef}
-            className="sr-only"
-            type="file"
-            accept="image/*"
-            aria-label="Upload profile banner"
-            onChange={handleProfileBannerUpload}
-          />
-        </div>
-        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
-      </>
+      <div className="profile-banner-actions">
+        <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
+          <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
+        </button>
+        {profileBanner && (
+          <button
+            className="button button-light profile-banner-remove"
+            type="button"
+            aria-label="Remove banner"
+            title="Remove banner"
+            onClick={() => {
+              setProfileBanner(null);
+              setProfileBannerError('');
+            }}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+        <input
+          ref={profileBannerInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile banner"
+          onChange={handleProfileBannerUpload}
+        />
+      </div>
     );
   }
 
   function renderStoreProfile() {
     return (
       <section className="page-content profile-page" aria-labelledby="store-profile-heading">
-        {renderProfileBanner()}
-        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
+        <div
+          className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}
+          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+        >
           <div className="profile-identity">
             <ProfileAvatar photo={null} name={authUser.name} />
             <div className="profile-identity-copy">
@@ -1757,10 +2070,11 @@ export default function Main() {
             </div>
           </div>
           <div className="profile-hero-actions">
-            <button className="button button-light" type="button" onClick={openStoreProfileEditor}>Edit profile <ChevronRight size={15} /></button>
+            {renderProfileBannerActions()}
             <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
           </div>
         </div>
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
         <div className="profile-content-grid">
           <article className="profile-panel">
             <div className="panel-heading"><h2>Store profile</h2></div>
@@ -1780,8 +2094,10 @@ export default function Main() {
         className={`page-content profile-page${profileScreenDirection === 'backward' ? ' profile-slide-backward' : ''}`}
         aria-labelledby="your-profile-heading"
       >
-        {renderProfileBanner()}
-        <div className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}>
+        <div
+          className={`profile-hero-card profile-own-hero${profileBanner ? ' has-profile-banner' : ''}`}
+          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+        >
           <button
             className="profile-theme-button"
             type="button"
@@ -1800,29 +2116,22 @@ export default function Main() {
               <p>Finding your fit, one look at a time.</p>
             </div>
           </div>
-          <div className="profile-hero-actions">
-            <button className="button button-light" type="button" onClick={openProfileEditor}>Edit profile <ChevronRight size={15} /></button>
-            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
-          </div>
+          {renderProfileBannerActions()}
         </div>
-
-        <div className="profile-content-grid">
-          <article className="profile-panel body-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>Your fit profile</h2>
-              </div>
-            </div>
-            <div className="measurement-list">
-              <div><span>Height</span><strong>{measurements.height} <small>cm</small></strong></div>
-             
-            </div>
-            <button className="text-link" type="button" onClick={openProfileEditor}>Edit measurements <ArrowRight size={15} /></button>
-          </article>
-
-          
-        </div>
-
+        {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+   <button
+          className="color-profile-link"
+          type="button"
+          onClick={() => {
+            setProfileScreenDirection('forward');
+            setColorimetryOpen(true);
+          }}
+        >
+          <span className="color-link-icon"><Palette size={19} /></span>
+          <span><strong>Your color recommendations</strong><small>{colorimetrySummary(colorimetry?.result)}</small></span>
+          <ChevronRight size={18} />
+        </button>
+        
         <div className="saved-looks-section">
           <div className="section-heading">
             <div>
@@ -1852,18 +2161,6 @@ export default function Main() {
           </div>
         </div>
 
-        <button
-          className="color-profile-link"
-          type="button"
-          onClick={() => {
-            setProfileScreenDirection('forward');
-            setColorimetryOpen(true);
-          }}
-        >
-          <span className="color-link-icon"><Palette size={19} /></span>
-          <span><strong>Your color recommendations</strong><small>{colorimetrySummary(colorimetry?.result)}</small></span>
-          <ChevronRight size={18} />
-        </button>
       </section>
     );
   }
@@ -1896,38 +2193,51 @@ export default function Main() {
             </button>
           ))}
         </nav>
-        {authUser.role !== 'store' && <div className="community-menu-wrap" ref={communityMenuRef}>
+        {activeSection === 'studio' && (
           <button
-            ref={communityMenuTriggerRef}
-            className={`icon-button community-menu-trigger${activeSection === 'lobby' ? ' is-active' : ''}`}
+            className="icon-button header-context-action"
             type="button"
-            aria-label={communityMenuOpen ? 'Close community menu' : 'Open community menu'}
-            aria-haspopup="menu"
-            aria-expanded={communityMenuOpen}
-            onClick={() => setCommunityMenuOpen((open) => !open)}
+            aria-label="Go to Lobby"
+            title="Lobby"
+            onClick={() => navigateTo('lobby')}
           >
-            {communityMenuOpen ? <X size={19} /> : <Menu size={20} />}
+            <UsersRound size={19} />
           </button>
-          {communityMenuOpen && (
-            <div className="community-menu" role="menu" aria-label="Community menu">
-              <p className="community-menu-label">COMMUNITY</p>
-              {COMMUNITY_SECTIONS.map(({ id, label, detail, icon: Icon }) => (
-                <button
-                  key={id}
-                  className="community-menu-item"
-                  type="button"
-                  role="menuitem"
-                  aria-current={activeSection === id ? 'page' : undefined}
-                  onClick={() => navigateTo(id)}
-                >
-                  <span className="community-menu-icon"><Icon size={17} /></span>
-                  <span className="community-menu-copy"><strong>{label}</strong><small>{detail}</small></span>
-                  <ChevronRight size={15} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>}
+        )}
+        {activeSection === 'lobby' && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Return to 3D view"
+            title="3D view"
+            onClick={() => navigateTo('studio')}
+          >
+            <ArrowLeft size={19} />
+          </button>
+        )}
+        {activeSection === 'closet' && (
+          <button
+            className={`icon-button header-context-action${closetEditMode ? ' is-active' : ''}`}
+            type="button"
+            aria-pressed={closetEditMode}
+            aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
+            title={closetEditMode ? 'Done' : 'Edit clothes'}
+            onClick={() => setClosetEditMode((editing) => !editing)}
+          >
+            {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
+          </button>
+        )}
+        {activeSection === 'profile' && !colorimetryOpen && (
+          <button
+            className="icon-button header-context-action"
+            type="button"
+            aria-label="Edit profile"
+            title="Edit profile"
+            onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
+          >
+            <Settings size={19} />
+          </button>
+        )}
         <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
           <ProfileAvatar photo={profilePhoto} name={profile.name} />
         </button>
@@ -2155,54 +2465,121 @@ export default function Main() {
         <div className="dialog-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setProfileEditorOpen(false);
         }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
+          <section className="profile-dialog profile-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title">
             <div className="dialog-heading">
               <div>
-                <h2 id="profile-dialog-title">Edit your profile</h2>
+                <h2 id="profile-dialog-title">Edit profile</h2>
+                <p className="profile-editor-subtitle">Adjust your 3D mannequin and profile information.</p>
               </div>
-              <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+              <div className="profile-editor-header-actions">
+                <button
+                  className="button button-outline profile-editor-sign-out"
+                  type="button"
+                  onClick={() => {
+                    setProfileEditorOpen(false);
+                    handleSignOut();
+                  }}
+                >
+                  Sign out
+                </button>
+                <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
+              </div>
             </div>
-            <form onSubmit={saveProfile}>
-              <div className="dialog-photo-row">
-                <ProfileAvatar photo={profilePhoto} name={profile.name} />
-                <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
-                <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
-              </div>
-              <label className="form-field">Name
-                <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
-              </label>
-              <label className="form-field">Phone number for WhatsApp
-                <input
-                  type="tel"
-                  autoComplete="tel"
-                  value={profileDraft.phone}
-                  onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
-                  placeholder="+52 55 1234 5678"
-                  required
-                />
-              </label>
-              <div className="form-section-label">Fit profile <span>Measurements in cm</span></div>
-              <div className="measurement-fields">
-                {[
-                  ['height', 'Height'],
-                ].map(([key, label]) => (
-                  <label className="form-field" key={key}>{label}
-                    <input type="number" min="1" step="1" value={profileDraft[key]} onChange={(event) => setProfileDraft({ ...profileDraft, [key]: event.target.value })} required />
+            <form className="profile-editor-form" onSubmit={saveProfile}>
+              <section className="profile-editor-section profile-editor-profile-details">
+                <div className="profile-editor-section-heading">
+                  <UserRound size={18} />
+                  <h3>Profile details</h3>
+                </div>
+                <div className="dialog-photo-row">
+                  <ProfileAvatar photo={profilePhoto} name={profile.name} />
+                  <button className="text-link" type="button" onClick={() => profilePhotoInputRef.current?.click()}><Upload size={14} /> Change photo</button>
+                  <input ref={profilePhotoInputRef} className="sr-only" type="file" accept="image/*" onChange={handleProfilePhotoUpload} />
+                </div>
+                <div className="profile-editor-account-fields">
+                  <label className="form-field">Name
+                    <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
                   </label>
-                ))}
+                  <label className="form-field">Email
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      value={profileDraft.email}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, email: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <label className="form-field">WhatsApp phone number
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={profileDraft.phone}
+                      onChange={(event) => setProfileDraft({ ...profileDraft, phone: event.target.value })}
+                      placeholder="+52 55 1234 5678"
+                      required
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <div className="profile-editor-layout">
+                <div className="profile-editor-viewer">
+                  <div className="profile-editor-viewer-heading"><Sparkles size={15} /> 3D view</div>
+                  <div className="profile-editor-canvas">
+                    <MannequinScene
+                      shirtColor={selectedGarments.shirt?.color}
+                      pantsColor={selectedGarments.pants?.color}
+                      shoesColor={selectedGarments.shoes?.color}
+                      accessoryColor={selectedGarments.accessory?.color}
+                      hatColor={selectedGarments.hat?.color}
+                      bodyMetrics={profilePreviewMeasurements}
+                      lightingMode={lightingMode}
+                    />
+                  </div>
+                  <p className="profile-editor-viewer-help">Drag the model to rotate it.</p>
+                </div>
+
+                <div className="profile-editor-panel">
+                  <section className="profile-editor-section">
+                    <div className="profile-editor-section-heading">
+                      <UserRound size={18} />
+                      <h3>Your mannequin</h3>
+                    </div>
+                    <p className="profile-editor-description">Select a full-body photo.</p>
+                    <div className="profile-editor-upload-row">
+                      <button className="button button-outline" type="button" disabled>
+                        <Upload size={14} /> Choose file
+                      </button>
+                      <span>No file selected</span>
+                    </div>
+                    <button className="button button-dark profile-editor-generate" type="button" disabled>
+                      <Sparkles size={15} /> Generate with SAM 3D Body
+                    </button>
+                    <p className="profile-editor-unavailable">The generator is not available yet.</p>
+                    <div className="profile-editor-divider" />
+                    <h4>Body measurements</h4>
+                    <p className="profile-editor-description">Measured from your photo. Adjust for anything hidden by clothing or pose.</p>
+                    <label className="form-field">Height (cm)
+                      <input type="number" min="1" step="1" value={profileDraft.height} onChange={(event) => setProfileDraft({ ...profileDraft, height: event.target.value })} required />
+                    </label>
+                    <div className="profile-editor-adjustments">
+                      {PROFILE_BODY_ADJUSTMENTS.map(({ label, min, max, value, output }) => (
+                        <label className="profile-editor-adjustment" key={label}>
+                          <span>{label}</span>
+                          <input type="range" min={min} max={max} defaultValue={value} aria-label={label} disabled />
+                          <output>{output}</output>
+                        </label>
+                      ))}
+                    </div>
+                    <button className="button button-outline profile-editor-apply" type="button" disabled>
+                      Apply measurements
+                    </button>
+                  </section>
+
+                </div>
               </div>
-              <label className="form-field">Preferred fit
-                <select value={profileDraft.fit} onChange={(event) => setProfileDraft({ ...profileDraft, fit: event.target.value })}>
-                  <option>Relaxed</option><option>Classic</option><option>Tailored</option>
-                </select>
-              </label>
-              <label className="form-field">Style
-                <select value={profileDraft.style} onChange={(event) => setProfileDraft({ ...profileDraft, style: event.target.value })}>
-                  <option>Quiet luxury</option><option>Modern classic</option><option>Creative minimal</option><option>Soft romantic</option>
-                </select>
-              </label>
               {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
-              <div className="dialog-actions">
+              <div className="dialog-actions profile-editor-actions">
                 <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
                 <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
               </div>
