@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,6 +27,7 @@ import {
   UserPlus,
   UserRound,
   UsersRound,
+  UserGroup,
   X,
 } from 'lucide-react';
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
@@ -34,6 +35,8 @@ import AuthScreen from '../features/auth/AuthScreen.jsx';
 import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
 import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
 import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
+import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
 
 const SECTIONS = [
   { id: 'studio', label: 'Studio', icon: Sparkles },
@@ -197,6 +200,49 @@ function GarmentArt({ item }) {
         </g>
       )}
     </svg>
+  );
+}
+
+// Fila de categorías con la píldora gris que se desliza hasta la categoría elegida (como la barra de abajo)
+function CategoryTabs({ categories, active, onSelect }) {
+  const rowRef = useRef(null);
+  const [pill, setPill] = useState(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return undefined;
+    const measure = () => {
+      const tab = row.querySelector('.category-tab.is-active');
+      if (tab) setPill({ left: tab.offsetLeft, width: tab.offsetWidth, height: tab.offsetHeight, top: tab.offsetTop });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [active, categories]);
+
+  return (
+    <div className="category-tabs" role="tablist" aria-label="Wardrobe categories" ref={rowRef}>
+      {pill && (
+        <span
+          className="category-tab-pill"
+          aria-hidden="true"
+          style={{ width: pill.width, height: pill.height, transform: `translate(${pill.left}px, ${pill.top}px)` }}
+        />
+      )}
+      {categories.map((category) => (
+        <button
+          key={category}
+          className={active === category ? 'category-tab is-active' : 'category-tab'}
+          type="button"
+          role="tab"
+          aria-selected={active === category}
+          onClick={() => onSelect(category)}
+        >
+          <span>{category}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -462,6 +508,9 @@ export default function Main() {
   const [profile, setProfile] = useState({ name: authUser?.name || 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
   const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
   const [profilePhoto, setProfilePhoto] = useState(null);
+  const profileCardColor = useProfileCardColor();
+  const [bannerMenu, setBannerMenu] = useState(null); // null | 'menu' | 'color'
+  const bannerActionsRef = useRef(null);
   const [profileBanner, setProfileBanner] = useState(null);
   const [profileBannerError, setProfileBannerError] = useState('');
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
@@ -1272,20 +1321,7 @@ export default function Main() {
         onPointerCancel={finishWardrobePull}
         onClickCapture={suppressWardrobeClick}
       >
-        <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
-          {WARDROBE_CATEGORIES.map((category) => (
-            <button
-              key={category}
-              className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
-              type="button"
-              role="tab"
-              aria-selected={activeCategory === category}
-              onClick={() => setActiveCategory(category)}
-            >
-              <span>{category}</span>
-            </button>
-          ))}
-        </div>
+        <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
           className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
@@ -1644,7 +1680,6 @@ export default function Main() {
       <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
         <div className="community-page-heading">
           <div>
-            <p className="eyebrow">COMMUNITY MARKETPLACE</p>
             <h1 id="marketplace-heading">Marketplace</h1>
           </div>
           <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
@@ -1841,7 +1876,6 @@ export default function Main() {
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
         <div className="community-page-heading">
           <div>
-            <p className="eyebrow">COMMUNITY LOBBY</p>
             <h1 id="lobby-heading">Lobby</h1>
           </div>
           <span className="community-stat"><UsersRound size={17} /> {connectedMemberIds.length} connections</span>
@@ -1860,7 +1894,6 @@ export default function Main() {
           <section className="lobby-panel" aria-labelledby="community-members-heading">
             <div className="lobby-panel-heading">
               <div>
-                <p className="eyebrow">MEET THE COMMUNITY</p>
                 <h2 id="community-members-heading">People to connect with</h2>
               </div>
               <span>{COMMUNITY_MEMBERS.length} members</span>
@@ -1897,7 +1930,6 @@ export default function Main() {
           <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
             <div className="lobby-panel-heading">
               <div>
-                <p className="eyebrow">MAKE A PLAN</p>
                 <h2 id="shared-outfits-heading">Shared outfits</h2>
               </div>
               <button
@@ -2021,12 +2053,56 @@ export default function Main() {
     );
   }
 
+  useEffect(() => {
+    if (!bannerMenu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !bannerActionsRef.current?.contains(event.target)) setBannerMenu(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [bannerMenu]);
+
   function renderProfileBannerActions() {
     return (
-      <div className="profile-banner-actions">
-        <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
-          <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
+      <div className="profile-banner-actions" ref={bannerActionsRef}>
+        <button
+          className="button button-light profile-banner-change"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(bannerMenu)}
+          onClick={() => setBannerMenu((open) => (open ? null : 'menu'))}
+        >
+          <Upload size={14} /> {profileBanner || profileCardColor ? 'Change banner' : 'Add banner'}
         </button>
+        {bannerMenu && (
+          <div className="banner-menu" role="menu" aria-label="Banner options">
+            {bannerMenu === 'menu' ? (
+              <>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileBannerInputRef.current?.click(); }}>
+                  <Upload size={15} /> Upload a photo
+                </button>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => setBannerMenu('color')}>
+                  <Palette size={15} /> Change color
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="banner-menu-back" type="button" onClick={() => setBannerMenu('menu')}>
+                  <ArrowLeft size={14} /> Change color
+                </button>
+                <BannerColorPicker
+                  color={profileCardColor}
+                  onChange={(hex) => { setProfileBanner(null); saveProfileCardColor(hex); }}
+                  onReset={() => saveProfileCardColor(null)}
+                />
+              </>
+            )}
+          </div>
+        )}
         {profileBanner && (
           <button
             className="button button-light profile-banner-remove"
@@ -2058,7 +2134,7 @@ export default function Main() {
       <section className="page-content profile-page" aria-labelledby="store-profile-heading">
         <div
           className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}
-          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
         >
           <div className="profile-identity">
             <ProfileAvatar photo={null} name={authUser.name} />
@@ -2096,7 +2172,7 @@ export default function Main() {
       >
         <div
           className={`profile-hero-card profile-own-hero${profileBanner ? ' has-profile-banner' : ''}`}
-          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
         >
           <button
             className="profile-theme-button"
@@ -2188,8 +2264,8 @@ export default function Main() {
         </button>
         <nav className="desktop-nav" aria-label="Main navigation">
           {visibleSections.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)}>
-              <Icon size={16} /> {label}
+            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)} aria-label={label} title={label}>
+              <Icon size={16} /><span className="desktop-nav-label">{label}</span>
             </button>
           ))}
         </nav>
@@ -2201,7 +2277,7 @@ export default function Main() {
             title="Lobby"
             onClick={() => navigateTo('lobby')}
           >
-            <UsersRound size={19} />
+            <UserGroup size={19} />
           </button>
         )}
         {activeSection === 'lobby' && (

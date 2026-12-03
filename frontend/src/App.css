@@ -1380,9 +1380,7 @@
   align-items: center;
   overflow: hidden;
   border-radius: 9px;
-  background:
-    radial-gradient(circle at 79% 50%, rgb(178 167 119 / 23%), transparent 25%),
-    linear-gradient(116deg, #343434 0%, #494949 60%, #595959 100%);
+  background: #424242;
   color: #f6f3e8;
 }
 
@@ -1466,8 +1464,8 @@
   height: 94px;
   border: 1px solid rgb(255 244 206 / 65%);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f5e8bd, #c8ae77 67%, #8f885e);
-  box-shadow: 0 0 45px rgb(225 208 145 / 32%);
+  background: #c8ae77;
+  box-shadow: none;
   transform: translate(-50%, -50%);
 }
 
@@ -1664,10 +1662,8 @@
   gap: 20px;
   padding: 27px 32px;
   border-radius: 8px;
-  background:
-    radial-gradient(circle at 86% 20%, rgb(230 226 203 / 12%), transparent 28%),
-    linear-gradient(112deg, #3c3c3c, #515151);
-  color: #f8f6ed;
+  background: var(--profile-card-color, #424242);
+  color: var(--profile-card-ink, #f8f6ed);
 }
 
 .profile-banner-actions {
@@ -1835,7 +1831,8 @@
 
 .profile-identity-copy p {
   margin: 0;
-  color: #d8d8d8;
+  color: var(--profile-card-ink, #d8d8d8);
+  opacity: .85;
   font-size: 11px;
 }
 
@@ -2964,7 +2961,7 @@
   margin-bottom: 18px;
   padding: 24px 27px;
   border-radius: 8px;
-  background: linear-gradient(112deg, #303030, #515151);
+  background: #424242;
   color: #f7f5ef;
 }
 
@@ -4954,3 +4951,207 @@
   pointer-events: auto;
 }
 
+
+/* Menú de escritorio: las etiquetas nunca se parten en dos líneas; en anchos medios solo la sección activa muestra su
+   texto y las demás quedan como ícono (el nombre sigue en aria-label y title) */
+.desktop-nav-item { white-space: nowrap; flex-shrink: 0; }
+
+@media (min-width: 641px) and (max-width: 860px) {
+  .desktop-nav-item { padding: 0 11px; }
+  .desktop-nav-item:not(.is-active) .desktop-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desktop-nav-item:not(.is-active) { gap: 0; }
+}
+
+/* Panel de edición del perfil: en anchos medios y chicos todo el cuadro baja en una sola columna y se desplaza completo
+   (antes seguía en dos columnas y el visor 3D y las barras quedaban diminutos) */
+@media (max-width: 900px) {
+  .profile-editor-dialog {
+    display: block;
+    height: 92vh;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .profile-editor-form {
+    display: block;
+  }
+
+  .profile-editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-editor-viewer {
+    min-height: 340px;
+  }
+
+  .profile-editor-canvas {
+    min-height: 250px;
+  }
+
+  .profile-editor-panel {
+    overflow: visible;
+    margin-top: 12px;
+    padding-right: 0;
+  }
+}
+
+/* Barras de medidas: nombre y valor arriba, la barra completa debajo, para que siempre se pueda arrastrar */
+@media (max-width: 480px) {
+  .profile-editor-adjustment {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+
+  .profile-editor-adjustment input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    height: 22px;
+  }
+
+  .profile-editor-adjustment output {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .profile-editor-adjustments {
+    gap: 12px;
+  }
+
+  .profile-editor-upload-row {
+    flex-wrap: wrap;
+  }
+
+  .profile-editor-account-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Studio en celular: el panel de ropa llega hasta el borde inferior de la página (antes quedaba una franja del fondo
+   debajo) y su contenido termina por encima de la barra flotante */
+@media (max-width: 640px) {
+  .studio-page {
+    padding-bottom: 0;
+  }
+
+  .studio-wardrobe {
+    min-height: calc(100dvh - 60px - min(110vw, 435px));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Categorías: la píldora gris se desliza entre botones en vez de aparecer de golpe */
+.category-tabs {
+  position: relative;
+}
+
+.category-tab-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--olive-dark);
+  pointer-events: none;
+  transition: transform .38s cubic-bezier(.3, .9, .3, 1), width .38s cubic-bezier(.3, .9, .3, 1);
+}
+
+.category-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.category-tab.is-active {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-tab-pill { transition: none; }
+}
+
+/* Panel de filtros: del ancho que necesitan tres menús, no de un cuadro enorme */
+.wardrobe-filters-panel {
+  width: min(190px, 100%);
+  padding: 8px;
+}
+
+/* Tarjetas de perfil y colorimetría: gris liso, sin brillos ni anillos */
+.season-orbit,
+.season-leaf {
+  display: none;
+}
+
+.season-card {
+  background: #424242;
+}
+
+/* Opciones del banner del perfil: subir foto o elegir un color con una paleta rectangular */
+.profile-banner-actions {
+  position: relative;
+}
+
+.banner-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  width: 230px;
+  max-width: calc(100vw - 48px);
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+  color: var(--ink);
+}
+
+.banner-menu-item,
+.banner-menu-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 600 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.banner-menu-item:hover,
+.banner-menu-back:hover {
+  background: var(--olive-pale);
+}
+
+.banner-menu-back {
+  margin-bottom: 4px;
+}
+
+/* Studio en celular: debajo del panel de ropa siempre sigue el color del panel (la sombra extendida hacia abajo no
+   agranda la página); antes, al hacer scroll, asomaba el fondo negro de la página */
+@media (max-width: 640px) {
+  .studio-wardrobe {
+    box-shadow: 0 70vh 0 0 var(--surface);
+  }
+}
+
+/* Al pasarse del final del scroll (rebote o brillo del navegador) se ve el fondo de la página: en Studio ese fondo es
+   el del panel de ropa, y donde se puede se desactiva el rebote */
+@media (max-width: 640px) {
+  html {
+    overscroll-behavior-y: none;
+  }
+
+  html:has(.studio-page) {
+    background-color: var(--surface) !important; /* el tema oscuro fija el fondo de :root con más especificidad */
+  }
+}
