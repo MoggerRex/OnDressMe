@@ -37,8 +37,11 @@ from services.garment_library import (
     source_fingerprint,
     texture_garment,
 )
-from services.jacket_shape import JACKET_LIFT, cuff_from_photo, hang_front, hug_neck, jacket_volume, lift_upper, puff_from_photo
+from services.jacket_shape import (
+    JACKET_LIFT, close_front, cuff_from_photo, drape, hang_front, hug_neck, jacket_volume, lift_upper, press, puff_from_photo, snug_sleeves,
+)
 from services.lower_shape import faces_down_to_the_photo_hem, restore_leg_shape
+from services.patterns.analyzer import boundary_edges, weld_ids
 from services.patterns.segmenter import PIECE_NAMES, SegmentationError
 from services.patterns.service import PIECE_COLORS
 from services.patterns.sewing import SewingError
@@ -47,11 +50,20 @@ from services.photo_texture import PhotoError, garment_mask, load_photo
 logger = logging.getLogger(__name__)
 
 FITS = ("tight", "regular", "loose")
+# A blazer is tailored: the shirt block a little bigger, no extra cloth, fitted first.
+BLAZER_BLOCK = {"chest": 53, "length": 70, "hem": 51, "shoulder": 45, "armhole": 24,
+                "neck": 14, "sleeve": 62, "cuff": 10, "angle": 35}
+BLAZER_VOLUME = {"torso": 0.0, "sleeve": -0.1, "cuff": 0.9}  # sleeves cut a little closer (narrower tears them)
+BLAZER_FITS = {"tight": ("tight", "regular")}  # any other: regular first (tight wrinkled more)
 JACKET_FITS = {"tight": ("tight", "regular")}  # any other asks for a roomy jacket: loose first
 MIN_MATCH = 0.6  # outline overlap below this is not the chosen kind of garment
 STRAY = 0.35  # metres a garment may stick out of the body's box
+CUT_ROUNDS = 12  # smoothing passes along a blazer's slanted cut
 ZIPPER_HALF = 0.045  # metres of the block's front cut away each side of the middle when worn open
-NAMES = {"jacket": "chaqueta", "tshirt": "camiseta", "tank": "sin_mangas", "longsleeve": "manga_larga",
+LAPEL_HALF = 0.075  # metres a blazer's front is cut away each side of the middle at the neckline
+LAPEL_SLIT = 0.012  # metres each side of the middle cut below a blazer's button (its fronts meet there)
+LAPEL_BUTTON = 0.5  # share of the front's height, from the top, where its V closes at the button
+NAMES = {"jacket": "chaqueta", "blazer": "saco", "tshirt": "camiseta", "tank": "sin_mangas", "longsleeve": "manga_larga",
          "pants": "pantalon", "shorts": "short"}
 
 
@@ -119,13 +131,15 @@ def _cached(body_id, source_id, kind):
     return GarmentLibraryResult(found[0], found[1], found[0]["pipeline_info"], True)
 
 
-def _open_jacket(body_mesh, body_landmarks, body_id: str, measures: dict, filename: str, fit: str, open_front: bool):
-    """A long-sleeve shirt, roomier, with the front cut open at the zipper.
+def _open_jacket(body_mesh, body_landmarks, body_id: str, measures: dict, filename: str, fit: str, open_front: bool,
+                 kind: str = "jacket"):
+    """A long-sleeve shirt, roomier, with the front cut open at the zipper (a blazer: in a V down to the button).
 
     Sewn like the long-sleeve shirt (that block sits well on the neck and arms),
     then the faces of a strip down the middle of the front are dropped.
     """
-    block = STANDARD["jacket"]
+    blazer = kind == "blazer"
+    block = BLAZER_BLOCK if blazer else STANDARD["jacket"]
     long_glb = garment_glb("longsleeve", block)
     vertices, faces, uv = _arrays(long_glb)
     centres = vertices[faces].mean(1)
@@ -143,20 +157,34 @@ def _open_jacket(body_mesh, body_landmarks, body_id: str, measures: dict, filena
         low = columns[columns >= middle_u - half][0]
         high = columns[columns <= middle_u + half][-1]
         kept = ~(front & (u >= low - 1e-6).all(1) & (u <= high + 1e-6).all(1))
+        if kind == "blazer":  # a slit below the button, widening up to the neckline: the lapels
+            top, bottom = centres[front, 1].max(), centres[front, 1].min()
+            button = top - LAPEL_BUTTON * (top - bottom)
+            rise = np.clip((centres[:, 1] - button) / (top - button), 0, 1)
+            reach = LAPEL_SLIT + (LAPEL_HALF - LAPEL_SLIT) * rise
+            kept = ~(front & (np.abs(centres[:, 0] - middle) < reach))
+    flat = vertices
+    if blazer and open_front:
+        # The pattern's edge (what the photo is cut by) put on the lapels' line exactly.
+        weld, edges, degree = _cut_edge(vertices, faces, kept)
+        on = (degree == 2)[weld]
+        rise = np.clip((vertices[on, 1] - button) / (top - button), 0, 1)
+        flat = vertices.copy()
+        flat[on, 0] = middle + np.sign(vertices[on, 0] - middle) * (LAPEL_SLIT + (LAPEL_HALF - LAPEL_SLIT) * rise)
     used, cut_faces = np.unique(faces[kept], return_inverse=True)
     cut_faces = cut_faces.reshape(-1, 3)
-    source = export_glb(vertices[used], cut_faces, uv[used])
+    source = export_glb(flat[used], cut_faces, uv[used])
     # Cut roomy from the start: the sewing drapes and folds the extra cloth.
-    volume = jacket_volume(measures.get("puff", 0) / 100, measures.get("cuff_ratio", 100) / 100)
-    source_id = source_fingerprint(source + json.dumps([fit, bool(open_front), volume, JACKET_LIFT, "jacket-v9"]).encode())
-    cached = _cached(body_id, source_id, "jacket")
+    volume = BLAZER_VOLUME if blazer else jacket_volume(measures.get("puff", 0) / 100, measures.get("cuff_ratio", 100) / 100)
+    source_id = source_fingerprint(source + json.dumps([fit, bool(open_front), volume, JACKET_LIFT, "jacket-v11", kind]).encode())
+    cached = _cached(body_id, source_id, kind)
     if cached is not None:
         return cached
     lengths = length_edits("jacket", measures)
     edits = {"front": lengths["front_left"], "back": lengths["back"]} if lengths else None
 
     failure = ""
-    for attempt in JACKET_FITS.get(fit, ("loose", "regular")):
+    for attempt in (BLAZER_FITS if blazer else JACKET_FITS).get(fit, ("regular", "loose") if blazer else ("loose", "regular")):
         try:
             sewn, metrics, pairs = sew_shirt_on_body(
                 long_glb, "chaqueta.glb", body_mesh, body_landmarks, attempt, edits, volume
@@ -171,13 +199,53 @@ def _open_jacket(body_mesh, body_landmarks, body_id: str, measures: dict, filena
         failure = "salió disparada"
     else:
         raise PhotoError(f"No se pudo coser la chaqueta ({failure}). Prueba con otro ajuste.")
+    lapels = None
+    if blazer and open_front:
+        weld, _, degree = _cut_edge(vertices, faces, kept)
+        lapels = degree > 0
     if open_front:
-        final = hug_neck(final, vertices, faces, body_mesh, body_landmarks)
+        final = hug_neck(final, vertices, faces, body_mesh, body_landmarks, lapels)
     final = lift_upper(final, body_mesh, body_landmarks)
-    if open_front:
+    if blazer and open_front:  # buttoned below the lapels, and falling straight like tailored wool
+        final = close_front(final, vertices, lapels[weld], middle, button, float(body_landmarks["neck"][0]))
+        final = drape(final, vertices, body_landmarks, middle)
+        final = snug_sleeves(final, vertices, body_mesh, body_landmarks, middle)
+    elif open_front:
         final = hang_front(final, body_landmarks)
+    if blazer:  # ironed wool, and the slanted cut (it follows the triangles) straightened
+        final = press(final, vertices, faces, body_mesh)
+        final = _smooth_cut(final, vertices, faces, kept)
     metrics.update(simulation="blender_sewn", penetration_triangle_pairs=pairs, fit=attempt, open_front=bool(open_front))
-    return _save_built(body_id, filename, "jacket", source, source_id, final[used], cut_faces, uv[used], metrics)
+    return _save_built(body_id, filename, kind, source, source_id, final[used], cut_faces, uv[used], metrics)
+
+
+def _cut_edge(source: np.ndarray, faces: np.ndarray, kept: np.ndarray):
+    """(weld ids, edges along the cut, how many of them meet at each welded point)."""
+    weld = weld_ids(source)
+    before = {tuple(e) for e in boundary_edges(weld[faces])}
+    edges = np.array([e for e in boundary_edges(weld[faces[kept]]) if tuple(e) not in before], int).reshape(-1, 2)
+    return weld, edges, np.bincount(edges.ravel(), minlength=int(weld.max()) + 1)
+
+
+def _smooth_cut(final: np.ndarray, source: np.ndarray, faces: np.ndarray, kept: np.ndarray, rounds: int = CUT_ROUNDS):
+    """The edge of a cut (faces not `kept`) evened out: each point of it moves towards its two neighbours."""
+    weld, edges, degree = _cut_edge(source, faces, kept)
+    if not len(edges):
+        return final
+    count = int(weld.max()) + 1
+    points = np.zeros((count, 3))
+    np.add.at(points, weld, final)
+    points /= np.bincount(weld, minlength=count)[:, None]
+    for _ in range(rounds):
+        total = np.zeros((count, 3))
+        np.add.at(total, edges[:, 0], points[edges[:, 1]])
+        np.add.at(total, edges[:, 1], points[edges[:, 0]])
+        inner = degree == 2  # the ends of the cut stay
+        points[inner] = 0.5 * points[inner] + 0.25 * total[inner]
+    out = final.copy()
+    moved = (degree == 2)[weld]
+    out[moved] = points[weld[moved]]
+    return out
 
 
 def _refined(glb: bytes) -> bytes:
@@ -237,22 +305,24 @@ def create_garment(
     `open_front` and `under_id` are for jackets: worn open or zipped, and over
     which garment of the wardrobe.
     """
-    if garment_type not in GARMENT_TYPES or size not in SIZES or fit not in FITS:
+    kind = "jacket" if garment_type == "blazer" else garment_type  # a blazer is cut as a jacket
+    if kind not in GARMENT_TYPES or size not in SIZES or fit not in FITS:
         raise PhotoError("Tipo de prenda, talla o ajuste no válidos.")
     mask = garment_mask(load_photo(front))
-    measures, match = measure_from_photo(garment_type, mask, size)
+    measures, match = measure_from_photo(kind, mask, size)
     if match < MIN_MATCH:
         raise PhotoError(
             "La silueta de la foto no se parece a ese tipo de prenda. Revisa el tipo "
             "elegido y que la prenda esté extendida y entera."
         )
-    if garment_type == "jacket":
+    if kind == "jacket":
         measures["puff"] = int(round(100 * puff_from_photo(mask)))
         measures["cuff_ratio"] = int(round(100 * cuff_from_photo(mask)))
     filename = f"creada_{NAMES[garment_type]}_{size}.glb"
     result = None
-    if garment_type == "jacket":
-        result = _open_jacket(body_mesh, body_landmarks, body_id, measures, filename, fit, open_front)
+    if kind == "jacket":  # a blazer is always worn open
+        result = _open_jacket(body_mesh, body_landmarks, body_id, measures, filename, fit,
+                              open_front or garment_type == "blazer", garment_type)
     elif garment_type == "tshirt":
         result = _short_sleeve_top(body_mesh, body_landmarks, body_id, measures, filename, fit)
     elif garment_type in LOWER and "profile" in measures:
@@ -270,7 +340,7 @@ def create_garment(
             "La simulación lanzó la prenda fuera del maniquí. Prueba con otro ajuste o talla."
         )
     item, previews = texture_garment(body_id, result.item["id"], front, back)
-    pieces = pattern_report(garment_type, measures)
+    pieces = pattern_report(kind, measures)
     for piece in pieces:
         piece["name"] = PIECE_NAMES[piece["id"]]
         piece["color"] = PIECE_COLORS[piece["id"]]

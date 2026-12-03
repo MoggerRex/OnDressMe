@@ -7,6 +7,7 @@ const TYPES = [
   ['tank', 'Camiseta sin mangas'],
   ['longsleeve', 'Camisa de manga larga'],
   ['jacket', 'Chaqueta'],
+  ['blazer', 'Saco de vestir'],
   ['pants', 'Pantalón'],
   ['shorts', 'Short'],
 ];

@@ -13,11 +13,12 @@ export const LAYER_PRIORITY = {
   tank: 1,
   longsleeve: 1,
   jacket: 2,
+  blazer: 2,
 };
 
 // Garments that can be worn open: what lies under them shows through the opening,
 // so the whole body above their hem is not taken as covered.
-const OPEN_TYPES = new Set(['jacket']);
+const OPEN_TYPES = new Set(['jacket', 'blazer']);
 
 const HIDDEN = 'layerHidden';
 const SAME_SPOT = 0.004; // metres: closer than this to a higher layer is hidden

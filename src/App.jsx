@@ -29,6 +29,7 @@ const garmentLabels = {
   tank: { name: 'camiseta sin mangas', article: 'una camiseta sin mangas' },
   longsleeve: { name: 'camisa manga larga', article: 'una camisa de manga larga' },
   jacket: { name: 'chaqueta', article: 'una chaqueta' },
+  blazer: { name: 'saco', article: 'un saco' },
   pants: { name: 'pantalón', article: 'un pantalón' },
   shorts: { name: 'short', article: 'un short' },
   shoes: { name: 'zapatos', article: 'un par de zapatos (o un zapato)' },

@@ -10,10 +10,12 @@ from services.patterns.analyzer import GarmentMesh, weld_ids
 from services.patterns.segmenter import Segmentation
 from services.photo_texture import (
     DINO_REPO,
+    LAPEL_DEPTH,
     PhotoError,
     cut_photos,
     garment_mask,
     load_photo,
+    _collar_notch,
     _without_lining,
     match_faces,
     render_template,
@@ -77,9 +79,38 @@ class LiningTests(unittest.TestCase):
         mask[60:400, 40:360] = True
         kept, patch = _without_lining(photo, mask, (200.0, 60.0))
         self.assertFalse(kept[120, 200])  # the lining
-        self.assertFalse(kept[70, 200])  # the back of the collar above it
+        self.assertTrue(kept[70, 200])  # the collar's cloth above it stays (the upper fronts show it)
         self.assertTrue(kept[120, 120])  # a flap
+        self.assertTrue(kept[120, 165])  # the collar beside the lining
         self.assertEqual(tuple(photo[patch[1], patch[0]]), (230, 225, 210))
+
+    def test_the_outline_runs_down_the_flaps_to_a_v_at_the_zipper(self):
+        mask = np.zeros((400, 400), bool)
+        mask[60:400, 40:360] = True
+        kept = mask.copy()
+        kept[60:150, 180:221] = False  # the lining, down to the top of the zipper
+        outline, notch = _collar_notch(mask, kept, 200.0)
+        self.assertFalse(outline[70, 200])  # the back collar seen from inside
+        self.assertFalse(outline[140, 200])  # the tip of the V, at the zipper
+        self.assertTrue(outline[140, 182])  # beside the tip: the flaps close in
+        self.assertTrue(outline[70, 120])  # the collar beyond the flaps
+        self.assertTrue(outline[200, 200])  # below the V
+        self.assertFalse((notch & outline).any())
+
+    def test_a_blazer_loses_the_lining_down_its_lapels_to_the_button(self):
+        photo = np.full((400, 400, 3), (90, 60, 45), np.uint8)
+        lining = np.array([[160, 75], [240, 75], [200, 250]])  # below the back collar
+        cv2.fillPoly(photo, [lining], (25, 25, 30))
+        mask = np.zeros((400, 400), bool)
+        mask[60:400, 40:360] = True
+        kept, _ = _without_lining(photo, mask, (200.0, 60.0), LAPEL_DEPTH)
+        self.assertFalse(kept[230, 200])  # deep down the V
+        self.assertTrue(kept[300, 200])  # below the button
+        outline, notch = _collar_notch(mask, kept, 200.0, depth=LAPEL_DEPTH)
+        self.assertFalse(outline[200, 200])
+        self.assertTrue(outline[200, 150])  # a lapel
+        self.assertTrue(outline[300, 200])
+        self.assertFalse((notch & outline).any())
 
     def test_a_collar_without_lining_is_left_alone(self):
         photo = np.full((400, 400, 3), (230, 225, 210), np.uint8)
@@ -163,6 +194,15 @@ class CutPhotoTests(unittest.TestCase):
         self.assertLess((mask & ~truth).sum(), 0.02 * truth.sum())
         self.assertGreater((mask & truth).sum(), 0.98 * truth.sum())
         self.assertFalse(mask[600, 300])  # backdrop between the legs
+
+    def test_on_the_apps_green_backdrop_the_colour_alone_is_the_garment(self):
+        photo = np.full((500, 400, 3), (0, 177, 64), np.uint8)
+        cv2.rectangle(photo, (100, 80), (300, 420), (95, 70, 55), -1)
+        photo[20:24, 20:24] = (200, 200, 200)  # a speck of the old background
+        mask = garment_mask(photo)
+        self.assertTrue(mask[100:420, 100:300].all())
+        self.assertEqual(int(mask.sum()), 200 * 340 + 201 + 340)  # cv2 rectangles include both ends
+        self.assertFalse(mask[22, 22])
 
     def test_a_photo_without_a_garment_is_refused(self):
         mesh, segmentation = tube()

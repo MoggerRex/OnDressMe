@@ -145,7 +145,8 @@ NECK_REACH = 0.07  # metres of cloth below the neckline that follow it
 NECK_RISE = 0.025  # metres the neckline climbs the neck at the back (less towards the front)
 
 
-def hug_neck(final: np.ndarray, source: np.ndarray, faces: np.ndarray, body_mesh, landmarks: dict) -> np.ndarray:
+def hug_neck(final: np.ndarray, source: np.ndarray, faces: np.ndarray, body_mesh, landmarks: dict,
+             skip: np.ndarray | None = None) -> np.ndarray:
     """The neckline of a sewn open jacket drawn in around the neck, and raised at the back.
 
     Open at the front, the neckline is no ring: nothing holds it to the neck and
@@ -175,6 +176,8 @@ def hug_neck(final: np.ndarray, source: np.ndarray, faces: np.ndarray, body_mesh
     top = flat[:, 1].max()
     # The neckline: the open edge at the top, across the neck (not the zipper's edges).
     ring = edge[(flat[edge, 1] > top - 0.12) & (np.abs(flat[edge, 0] - middle) < 0.12)]
+    if skip is not None:  # a blazer's lapels: their edges are no neckline
+        ring = ring[~skip[ring]]
     ring = ring[flat[ring, 1] >= np.percentile(flat[ring, 1], 30) - 1e-6] if len(ring) else ring
     if len(ring) < 6:
         return final
@@ -214,3 +217,121 @@ def hug_neck(final: np.ndarray, source: np.ndarray, faces: np.ndarray, body_mesh
     volume = BodyVolume(body, np.asarray(body_mesh.faces), close_gaps=False)
     points, _ = volume.push_out(points, margin=0.004, tolerance=0.001, max_push=0.03)
     return points[weld]
+
+
+PRESS_ROUNDS = 12  # smoothing passes that iron a blazer's wool after the sewing
+
+
+def press(final: np.ndarray, source: np.ndarray, faces: np.ndarray, body_mesh, rounds: int = PRESS_ROUNDS) -> np.ndarray:
+    """A tailored garment ironed: the solver's small wrinkles smoothed out, kept off the body."""
+    from services.body_volume import BodyVolume
+    from services.patterns.analyzer import weld_ids
+    from services.patterns.sewing import _smooth as _smooth_surface
+
+    weld = weld_ids(source)
+    count = int(weld.max()) + 1
+    points = np.zeros((count, 3))
+    np.add.at(points, weld, final)
+    points /= np.bincount(weld, minlength=count)[:, None]
+    points = _smooth_surface(points, weld[faces], rounds=rounds)
+    volume = BodyVolume(np.asarray(body_mesh.vertices), np.asarray(body_mesh.faces), close_gaps=False)
+    points, _ = volume.push_out(points, margin=0.006, tolerance=0.001, max_push=0.03)
+    return points[weld]
+
+
+TORSO_HALF = 0.2  # metres off the middle of the cut pattern that are the body, not the sleeves
+DRAPE_TAPER = 0.12  # metres a blazer may come back in per metre it falls (it hangs nearly straight)
+DRAPE_COLUMN = 0.025  # metres around the body within which cloth hangs from what is above it
+
+
+def drape(final: np.ndarray, rest: np.ndarray, landmarks: dict, middle: float) -> np.ndarray:
+    """A tailored body falls straight all round: from the chest, the shoulder blades and the sides.
+
+    Around the body's axis (through the neck), no point of the body of the
+    garment lies further in than the cloth above it, less DRAPE_TAPER per metre
+    of fall: the cloth bridges the waist and the small of the back instead of
+    following them, which gives the boxy, straight cut of a blazer.
+    """
+    neck = np.asarray(landmarks["neck"], float)
+    body = np.flatnonzero(np.abs(rest[:, 0] - middle) < TORSO_HALF)
+    if len(body) < 10:
+        return final
+    offset = final[body][:, [0, 2]] - neck[[0, 2]]
+    radius = np.linalg.norm(offset, axis=1)
+    angle = np.arctan2(offset[:, 1], offset[:, 0])
+    y = final[body, 1]
+    allowed = radius.copy()
+    for start in range(0, len(body), 1024):
+        part = slice(start, start + 1024)
+        turn = np.abs((angle[part, None] - angle[None] + np.pi) % (2 * np.pi) - np.pi)
+        above = (turn * radius[part, None] < DRAPE_COLUMN) & (y[None] > y[part, None])
+        reach = np.where(above, radius[None] - DRAPE_TAPER * (y[None] - y[part, None]), -np.inf)
+        allowed[part] = np.maximum(radius[part], reach.max(1))
+    out = final.copy()
+    scale = allowed / np.maximum(radius, 1e-6)
+    out[body, 0] = neck[0] + offset[:, 0] * scale
+    out[body, 2] = neck[2] + offset[:, 1] * scale
+    return out
+
+
+CLOSE_REACH = 0.1  # metres of the front, from its edge, that move to close a blazer below its button
+CLOSE_FADE = 0.08  # metres above the button over which the closing fades out (the lapels open)
+
+
+def close_front(final: np.ndarray, rest: np.ndarray, edge: np.ndarray, middle: float, button: float,
+                centre_x: float) -> np.ndarray:
+    """The two fronts of a blazer brought together below its button, where it is buttoned.
+
+    `edge` marks the points of the cut's edge; `centre_x` is the body's middle
+    after the sewing. Each front moves sideways by its edge's distance from the
+    middle at that height (measured below the button), fully at the edge and
+    fading over CLOSE_REACH; above the button it fades out over CLOSE_FADE.
+    """
+    out = final.copy()
+    for side in (-1.0, 1.0):
+        mine = (rest[:, 0] - middle) * side > 0
+        rim = np.flatnonzero(edge & mine & (rest[:, 1] <= button))
+        if len(rim) < 2:
+            continue
+        order = np.argsort(rest[rim, 1])
+        gap = (final[rim[order], 0] - centre_x) * side
+        points = np.flatnonzero(mine & (rest[:, 2] > 0) & (np.abs(rest[:, 0] - middle) < TORSO_HALF))
+        shift = np.interp(rest[points, 1], rest[rim[order], 1], gap)
+        near = np.clip(1 - (np.abs(rest[points, 0] - middle) - np.abs(rest[rim, 0] - middle).min()) / CLOSE_REACH, 0, 1)
+        low = np.clip(1 - (rest[points, 1] - button) / CLOSE_FADE, 0, 1)
+        weight = near * near * (3 - 2 * near) * low * low * (3 - 2 * low)
+        out[points, 0] -= side * np.maximum(shift, 0) * weight
+    return out
+
+
+SLEEVE_EASE = 0.015  # metres a blazer's sleeve keeps off the arm
+SLEEVE_TAKE = 0.6  # share of the rest of the gap the sleeve is taken in by
+ARM_RADIUS = 0.08  # metres around the arm's bones that are the arm
+SLEEVE_START = 0.04  # metres beyond the body of the pattern over which the sleeves get taken in fully
+
+
+def snug_sleeves(final: np.ndarray, rest: np.ndarray, body_mesh, landmarks: dict, middle: float) -> np.ndarray:
+    """A blazer's sleeves taken in close to the arms (not to the torso beside them)."""
+    from scipy.spatial import cKDTree
+
+    neck = np.asarray(landmarks["neck"], float)
+    body = np.asarray(body_mesh.vertices)
+    out = final.copy()
+    for name in ("left-shoulder", "right-shoulder"):
+        shoulder = np.asarray(landmarks[name], float)
+        side = 1.0 if shoulder[0] > neck[0] else -1.0
+        bone = [shoulder] + [np.asarray(landmarks[name.replace("shoulder", joint)], float) for joint in ("elbow", "wrist")]
+        near = np.full(len(body), np.inf)
+        for start, end in zip(bone, bone[1:]):  # the arm: body points around its bones
+            t = np.clip((body - start) @ (end - start) / max(float((end - start) @ (end - start)), 1e-9), 0, 1)
+            near = np.minimum(near, np.linalg.norm(body - (start + t[:, None] * (end - start)), axis=1))
+        arm = body[near < ARM_RADIUS]
+        sleeve = np.flatnonzero((rest[:, 0] - middle) * side > TORSO_HALF)
+        if len(arm) < 50 or not len(sleeve):
+            continue
+        distance, nearest = cKDTree(arm).query(final[sleeve])
+        towards = (final[sleeve] - arm[nearest]) / np.maximum(distance, 1e-9)[:, None]
+        taken = np.maximum(distance - SLEEVE_EASE, 0) * SLEEVE_TAKE
+        weight = np.clip(((rest[sleeve, 0] - middle) * side - TORSO_HALF) / SLEEVE_START, 0, 1)
+        out[sleeve] -= towards * (taken * weight * weight * (3 - 2 * weight))[:, None]
+    return out

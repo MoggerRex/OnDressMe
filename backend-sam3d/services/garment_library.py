@@ -315,19 +315,27 @@ def process_or_reuse_garment(
 
         sewn = None
         sewing_failure = ""
+        sewn_fit = fit
         if garment_type != "shoes" and body_landmarks:
-            try:
-                if garment_type in UPPER_GARMENT_TYPES:
-                    sewn = sew_shirt_on_body(
-                        mesh_contents, filename, body_mesh, body_landmarks, fit, edits
-                    )
-                else:
-                    sewn = sew_lower_on_body(
-                        mesh_contents, filename, body_mesh, body_landmarks, garment_type, fit, edits
-                    )
-            except (SegmentationError, SewingError) as error:
-                sewing_failure = str(error)
-                logger.warning("No se pudo coser por piezas (%s); se usa el ajuste directo.", error)
+            # A top that blows up with one fit (a longer body, say) often sews with another.
+            attempts = (fit, *(o for o in ("loose", "tight") if o != fit)) if garment_type in UPPER_GARMENT_TYPES else (fit,)
+            for sewn_fit in attempts:
+                try:
+                    if garment_type in UPPER_GARMENT_TYPES:
+                        sewn = sew_shirt_on_body(
+                            mesh_contents, filename, body_mesh, body_landmarks, sewn_fit, edits
+                        )
+                    else:
+                        sewn = sew_lower_on_body(
+                            mesh_contents, filename, body_mesh, body_landmarks, garment_type, sewn_fit, edits
+                        )
+                    sewing_failure = ""
+                    break
+                except (SegmentationError, SewingError) as error:
+                    sewing_failure = str(error)
+                    logger.warning("No se pudo coser por piezas con ajuste %s (%s).", sewn_fit, error)
+            if sewn is None and sewing_failure:
+                logger.warning("Se usa el ajuste directo.")
         if sewn is None:
             build = load_garment_mesh(
                 mesh_contents,
@@ -342,6 +350,7 @@ def process_or_reuse_garment(
             glb, metrics, penetration_pairs = sewn
             build = GarmentBuildResult(scene=None, metrics=metrics, warnings=())
             build.metrics["simulation"] = "blender_sewn"
+            build.metrics["fit"] = sewn_fit
             build.metrics["penetration_check"] = "triangle_surface_intersections"
         elif garment_type == "shoes":
             # Los zapatos son rígidos: ya quedaron ajustados a los huesos del pie.
@@ -406,7 +415,7 @@ def texture_garment(
     if found is None or source is None or found[0]["garment_type"] == "shoes":
         raise PhotoError("Esa prenda no admite fotos. Vuelve a subir su malla y simúlala.")
     item, file_path = found
-    jacket = item["garment_type"] == "jacket"
+    jacket = item["garment_type"] in ("jacket", "blazer")  # a blazer: a jacket with lapels
     upper = item["garment_type"] in UPPER_GARMENT_TYPES or jacket
     fitted = read_garment_scene(file_path.read_bytes(), file_path.name)[0]
 
@@ -428,7 +437,7 @@ def texture_garment(
     made_here = upper and item["source_filename"].startswith("creada_")
     glb, previews = photo_garment(
         sources(), fitted, jacket_pieces if jacket else segment if upper else segment_lower,
-        front, back, PIECE_COLORS, made_here and not jacket, made_here, jacket,
+        front, back, PIECE_COLORS, made_here and not jacket, made_here, jacket, item["garment_type"] == "blazer",
     )
 
     photo_id = source_fingerprint(

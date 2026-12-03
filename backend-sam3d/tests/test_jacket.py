@@ -139,3 +139,58 @@ class HangFrontTests(unittest.TestCase):
         expected = 0.12 - HANG_TAPER * (1.32 - ys[below])
         np.testing.assert_allclose(hung[below, 2], np.maximum(zs[below], expected), atol=1e-9)
         np.testing.assert_array_equal(hung[~below], points[~below])
+
+
+class SmoothCutTests(unittest.TestCase):
+    def test_a_slanted_cut_through_triangles_comes_out_straighter(self):
+        from services.garment_from_photos import _smooth_cut
+
+        rng = np.random.default_rng(0)
+        grid = np.array([[x, y, 0.0] for y in range(21) for x in range(21)], float)
+        grid[:, :2] += rng.uniform(-0.2, 0.2, (len(grid), 2))  # an uneven mesh, like the patterns
+        faces = []
+        for y in range(20):
+            for x in range(20):
+                a = y * 21 + x
+                faces += [[a, a + 1, a + 22], [a, a + 22, a + 21]]
+        faces = np.array(faces)
+        centres = grid[faces].mean(1)
+        kept = centres[:, 0] > 5 + 0.5 * centres[:, 1]  # cut along x = 5 + y / 2
+        used = np.unique(faces[kept])
+        edge = used[np.isin(used, faces[~kept])]
+        edge = edge[(grid[edge, 1] > 1) & (grid[edge, 1] < 19)]
+
+        def off(points):
+            return np.abs(points[edge, 0] - (5 + 0.5 * points[edge, 1])).mean()
+
+        smoothed = _smooth_cut(grid, grid, faces, kept)
+        self.assertLess(off(smoothed), 0.6 * off(grid))
+        away = ~np.isin(np.arange(len(grid)), faces[~kept]) | ~np.isin(np.arange(len(grid)), faces[kept])
+        self.assertTrue(np.allclose(smoothed[away], grid[away]))  # only the cut's edge moves
+
+
+class BlazerShapeTests(unittest.TestCase):
+    def test_the_body_falls_straight_past_the_small_of_the_back(self):
+        from services.jacket_shape import DRAPE_TAPER, drape
+
+        # A ring of points at each height: wide at the shoulder blades, pinched below.
+        angles = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+        radii = {1.4: 0.18, 1.2: 0.12, 1.0: 0.17}
+        final = np.array([[r * np.cos(a), y, r * np.sin(a)] for y, r in radii.items() for a in angles])
+        rest = final.copy()
+        draped = drape(final, rest, {"neck": np.array([0.0, 1.6, 0.0])}, 0.0)
+        radius = np.linalg.norm(draped[:, [0, 2]], axis=1).reshape(3, -1)
+        self.assertTrue(np.allclose(radius[1], 0.18 - DRAPE_TAPER * 0.2, atol=1e-6))  # bridged, not pinched
+        self.assertTrue(np.allclose(radius[0], 0.18))  # the top stays
+        self.assertTrue(np.allclose(draped[:, 1], final[:, 1]))  # nothing moves up or down
+
+    def test_the_fronts_meet_below_the_button_and_the_lapels_stay_open(self):
+        from services.jacket_shape import close_front
+
+        rest = np.array([[x, y, 0.1] for y in (0.1, 0.3, 0.6) for x in (-0.15, -0.05, 0.05, 0.15)])
+        edge = np.isin(np.round(np.abs(rest[:, 0]), 3), [0.05])
+        final = rest.copy()
+        closed = close_front(final, rest, edge, 0.0, 0.35, 0.0)
+        self.assertTrue(np.allclose(closed[(rest[:, 1] < 0.35) & edge, 0], 0.0))  # the edges meet
+        self.assertTrue(np.allclose(closed[rest[:, 1] > 0.5], final[rest[:, 1] > 0.5]))  # the lapels
+        self.assertTrue((np.abs(closed[:, 0]) <= np.abs(final[:, 0]) + 1e-9).all())

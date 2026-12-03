@@ -1,3 +1,5 @@
+import { onGreen } from './greenBackdrop';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 async function responseError(response) {
@@ -148,8 +150,8 @@ export function getGarmentModelUrl(avatarId, garmentId) {
 
 export async function addGarmentPhotos(avatarId, garmentId, front, back) {
   const formData = new FormData();
-  formData.append('front', front);
-  formData.append('back', back);
+  formData.append('front', await onGreen(front));
+  formData.append('back', await onGreen(back));
   let response;
   try {
     response = await fetch(
@@ -169,8 +171,8 @@ export async function addGarmentPhotos(avatarId, garmentId, front, back) {
 
 export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit, openFront = true, underId = '' }) {
   const formData = new FormData();
-  formData.append('front', front);
-  formData.append('back', back);
+  formData.append('front', await onGreen(front));
+  formData.append('back', await onGreen(back));
   formData.append('garment_type', garmentType);
   formData.append('size', size);
   formData.append('fit', fit);
