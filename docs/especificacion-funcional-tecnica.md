@@ -76,6 +76,7 @@
 | POST | `/api/auth/register` (JSON, `type` = `personal` \| `store`) | ✅ crea cuenta, perfil y consentimiento; abre sesión (2026-12-03) |
 | POST | `/api/auth/login`, `/api/auth/logout` · GET `/api/auth/me` | ✅ sesión en cookie `odm_session` HttpOnly (2026-12-03) |
 | GET | `/api/catalog` · CRUD `/api/garments` | ✅ clóset en MySQL, sin fotos ni 3D todavía (2026-12-03) |
+| — | CRUD `/api/outfits` + `PUT/GET /api/outfits/{uuid}/image` | ✅ outfits en MySQL, captura privada (2026-12-03). Guía completa: `docs/api.md` |
 | POST | `/api/avatar/jobs?profile_id=` (multipart `image`) | 🟡 encola; el worker falla siempre |
 | POST | `/api/outfits/jobs` (JSON `OutfitJobRequest`) | 🟡 encola; el worker falla siempre |
 | GET | `/api/jobs/{job_id}` | ✅ |

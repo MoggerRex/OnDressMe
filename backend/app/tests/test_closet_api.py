@@ -102,8 +102,8 @@ def test_other_people_cannot_see_my_garments(client):
 
 
 def test_delete_updates_outfits_and_listings(client, db, tmp_path):
-    original_storage = config.settings.storage_path
-    object.__setattr__(config.settings, "storage_path", tmp_path)
+    original_storage = config.settings.private_storage_path
+    object.__setattr__(config.settings, "private_storage_path", tmp_path)
     try:
         register(client)
         tee, pants = create(client), create(client, name="Pants", garment_type="pants")
@@ -136,4 +136,4 @@ def test_delete_updates_outfits_and_listings(client, db, tmp_path):
         assert outfit.deleted_at is not None
         assert len(list(db.scalars(select(OutfitGarment)))) == 2  # los enlaces se conservan para poder restaurar
     finally:
-        object.__setattr__(config.settings, "storage_path", original_storage)
+        object.__setattr__(config.settings, "private_storage_path", original_storage)

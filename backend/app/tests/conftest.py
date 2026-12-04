@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_engine, get_session
 from app.main import app
+from app.services.login_limiter import limiter
 
 
 @pytest.fixture
@@ -31,6 +32,7 @@ def db():
 
 @pytest.fixture
 def client(db):
+    limiter.clear()  # cada prueba empieza sin intentos fallidos acumulados
     return TestClient(app)
 
 

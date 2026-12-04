@@ -162,6 +162,12 @@ Una tienda manda `"type": "store"`, `name` y opcionalmente `description`, sin da
 - La lista usa `selectinload`: 8 consultas SQL sin importar cuántas prendas haya (sin problema "N+1").
 - **Aún no:** fotos y modelo 3D (falta integrar el pipeline de `Crear_Ropa_3D_Prueba`), restaurar prendas borradas, paginación.
 
+## 7. Más documentación
+
+- Uso de toda la API: [`api.md`](api.md).
+- Montar la computadora central Windows paso a paso: [`infra/README.md`](../infra/README.md) (amplía la sección 4 de esta guía).
+- Archivos privados de usuarios: `backend/private/` (`PRIVATE_STORAGE_PATH`), ignorado por git y **no** publicado en `/storage`.
+
 ## Git: integrar cambios del equipo
 
 Si `git pull` dice *"You have divergent branches"*, tú y alguien más tienen commits que el otro no tiene. Configúralo una vez:
@@ -189,6 +195,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Registro, inicio y cierre de sesión en la API, con pruebas contra MySQL (2026-12-03)
 - [ ] Conectar el frontend (proxy de Vite + `services/auth.js`): instrucciones en el README, a cargo del equipo de frontend
 - [x] API del clóset con la regla de borrado de prendas en outfits y publicaciones (2026-12-03)
+- [x] API de outfits con captura privada; límite de inicios de sesión (2026-12-03)
 - [ ] Fotos de prendas y jobs del pipeline 3D
 - [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`

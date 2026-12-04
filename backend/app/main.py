@@ -5,10 +5,15 @@ from fastapi.staticfiles import StaticFiles
 from app.api.auth import router as auth_router
 from app.api.closet import router as closet_router
 from app.api.jobs import router as jobs_router
+from app.api.outfits import router as outfits_router
 from app.api.platform import router as platform_router
 from app.core.config import settings
 
-app = FastAPI(title="On Dress Me Central API", version="0.1.0")
+app = FastAPI(
+    title="On Dress Me Central API",
+    version="0.2.0",
+    description="API central de OnDressMe. Guía de uso con ejemplos: docs/api.md en el repositorio.",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -23,6 +28,7 @@ app.mount("/storage", StaticFiles(directory=str(settings.storage_path)), name="s
 
 app.include_router(auth_router)
 app.include_router(closet_router)
+app.include_router(outfits_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
 

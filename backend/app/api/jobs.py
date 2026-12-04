@@ -14,7 +14,7 @@ from app.schemas.jobs import (
 from app.services.job_manager import JobManager
 from app.services.storage.files import save_upload
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["jobs"])
 jobs = JobManager()
 
 

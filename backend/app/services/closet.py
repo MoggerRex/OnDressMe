@@ -1,11 +1,8 @@
 """Reglas del clóset. Ver docs/diccionario-datos.md, secciones 5 a 7."""
 
-from pathlib import Path
-
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.config import settings
 from app.database.models import (
     Category,
     Garment,
@@ -28,6 +25,7 @@ from app.schemas.closet import (
     SizeOut,
     SizeRef,
 )
+from app.services import private_files
 from app.services.auth import utcnow
 
 
@@ -237,7 +235,7 @@ def delete_garment(db: Session, garment: Garment) -> dict[str, int]:
     outfits_deleted = 0
     for outfit in affected:
         # La captura mostraba esta prenda: quedó vieja. El frontend genera otra.
-        _remove_file(outfit.image_path)
+        private_files.remove(outfit.image_path)
         outfit.image_path = None
         remaining = db.scalar(
             select(func.count())
@@ -257,12 +255,3 @@ def delete_garment(db: Session, garment: Garment) -> dict[str, int]:
     db.flush()
     return {"outfits_updated": len(affected), "outfits_deleted": outfits_deleted, "listings_withdrawn": withdrawn}
 
-
-def _remove_file(relative_path: str | None) -> None:
-    """Borra un archivo del storage, sin salir nunca de la carpeta del storage."""
-    if not relative_path:
-        return
-    root = Path(settings.storage_path).resolve()
-    path = (root / relative_path).resolve()
-    if path.is_relative_to(root) and path.is_file():
-        path.unlink()

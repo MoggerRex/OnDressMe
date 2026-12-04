@@ -147,7 +147,7 @@ Un túnel público también cuenta como abrirla. Entre paréntesis, artículos d
 - [ ] Consentimiento expreso para rostro y cuerpo, guardado en `consent` (8)
 - [ ] Si se usan personas reales en pruebas o demos: su consentimiento y sus archivos fuera del repositorio (6, 8, 18). El equipo indica que los modelos actuales son personas ficticias
 - [ ] Borrado automático de fotos de rostro y cuerpo, también cuando el procesamiento falla (10, 12)
-- [ ] Archivos privados servidos solo a su dueño, con sesión iniciada (18)
+- [ ] Archivos privados servidos solo a su dueño, con sesión iniciada (18). Hecho para capturas de outfits; falta para el resto
 - [ ] Autenticación en toda la API; cada quien accede solo a sus datos (18)
 - [ ] Token de workers obligatorio y contraseñas en Redis y MySQL (18)
 - [ ] Revisar el tipo real del archivo y quitar metadatos EXIF, que pueden incluir ubicación (12, 18)
@@ -267,7 +267,7 @@ Puentes N:M: (`garment_id`, `season_id`) y (`garment_id`, `style_id`), PK compue
 | occasion_id | FK `occasion` | no | |
 | image_path | VARCHAR(255) | no | Captura del maniquí vestido ✅ |
 
-La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, así que es privada y se borra con la cuenta. Si se quita una prenda del outfit, la captura queda vieja: el backend la borra y el frontend genera otra. 🔶
+La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, así que es privada (en `backend/private/`, servida por `GET /api/outfits/{uuid}/image` solo al dueño) y se borra con la cuenta. Si se quita una prenda del outfit, la captura queda vieja: el backend la borra y el frontend genera otra. 🔶
 
 ### `outfit_garment` ✅ **creada** (migración `b95edf50d061`)
 | Columna | Tipo | Oblig. | Descripción |

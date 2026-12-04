@@ -10,6 +10,7 @@ from app.database.models import Account, Person
 from app.database.session import get_session
 from app.schemas.auth import AccountOut, LoginRequest, PersonOut, RegisterRequest, StoreOut
 from app.services import auth
+from app.services.login_limiter import limiter
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -78,7 +79,21 @@ def register(data: Annotated[RegisterRequest, Body()], response: Response, db: D
 
 @router.post("/login")
 def login(data: LoginRequest, response: Response, db: DbSession) -> AccountOut:
-    account = _run(db, lambda: auth.authenticate(db, data.email, data.password))
+    # Se revisa ANTES de verificar la contraseña: ni siquiera se gasta el cálculo de Argon2.
+    wait = limiter.retry_after(data.email)
+    if wait:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many failed attempts. Try again later.",
+            headers={"Retry-After": str(wait)},
+        )
+    try:
+        account = auth.authenticate(db, data.email, data.password)
+    except auth.AuthError as error:
+        db.rollback()
+        limiter.record_failure(data.email)
+        raise HTTPException(error.status, error.message) from error
+    limiter.reset(data.email)
     token = auth.open_session(db, account)
     db.commit()
     _set_cookie(response, token)

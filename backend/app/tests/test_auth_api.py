@@ -101,3 +101,31 @@ def test_expired_session_is_rejected(client, db):
     client.post("/api/auth/register", json=personal())
     db.execute(update(AccountSession).values(expires_at=date(2020, 1, 1)))
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_login_limit_per_email(client):
+    client.post("/api/auth/register", json=personal())
+    wrong = {"email": "ana@example.com", "password": "nope"}
+    for _ in range(5):
+        assert client.post("/api/auth/login", json=wrong).status_code == 401
+
+    # Sexto intento: bloqueado aunque la contraseña sea la correcta.
+    blocked = client.post("/api/auth/login", json=wrong | {"password": "correct horse battery"})
+    assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) > 0
+    # Otro correo no se ve afectado.
+    assert client.post("/api/auth/login", json={"email": "bob@example.com", "password": "x"}).status_code == 401
+
+
+def test_login_limiter_window_and_reset():
+    from app.services.login_limiter import LoginLimiter
+
+    now = [0.0]
+    limiter = LoginLimiter(clock=lambda: now[0])
+    for _ in range(5):
+        limiter.record_failure("a@x.com")
+    assert limiter.retry_after("a@x.com") == 15 * 60 + 1
+    now[0] = 15 * 60 + 1  # pasa la ventana: los fallos viejos ya no cuentan
+    assert limiter.retry_after("a@x.com") == 0
+    limiter.record_failure("a@x.com")
+    limiter.reset("a@x.com")  # un inicio de sesión correcto borra el conteo
+    assert limiter.retry_after("a@x.com") == 0

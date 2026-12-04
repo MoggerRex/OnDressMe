@@ -54,6 +54,8 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 | [`docs/diccionario-datos.md`](docs/diccionario-datos.md) | Cada tabla y columna, decisiones y preguntas abiertas |
 | [`docs/base-datos.md`](docs/base-datos.md) | Cómo correr MySQL con Docker (Linux y Windows) y crear tablas con Alembic |
 | [`docs/aviso-privacidad.md`](docs/aviso-privacidad.md) | Borrador del aviso de privacidad |
+| [`docs/api.md`](docs/api.md) | **Cómo usar la API**: sesión, cada endpoint, reglas y ejemplos con `curl` (también en `/docs` con la API corriendo) |
+| [`infra/README.md`](infra/README.md) | **Servidor central en Windows**: Docker, API, firewall, arranque automático y respaldos |
 
 ### Hecho
 - [x] Contrato de jobs (`shared/contracts/job.schema.json`) alineado con el backend; los workers reportan estado por la API interna
@@ -65,9 +67,13 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 ### En curso
 - [x] API de registro, inicio y cierre de sesión (`/api/auth/*`) con contraseñas Argon2id y cookie HttpOnly
 - [ ] Conectar el frontend a `/api/auth` (equipo de frontend; ver "Para el frontend" abajo)
-- [ ] Verificación de correo, recuperación de contraseña y límite de intentos
+- [ ] Verificación de correo y recuperación de contraseña
 - [x] API del clóset (`/api/catalog`, `/api/garments`) con la regla de borrado en outfits y publicaciones
-- [ ] Fotos de prendas + pipeline 3D; API de outfits, colorimetría y marketplace
+- [x] API de outfits (`/api/outfits`) con captura privada servida solo al dueño
+- [x] Límite de inicios de sesión fallidos (5 por correo cada 15 minutos)
+- [x] Guía del servidor Windows y script de respaldo (`infra/README.md`, `infra/windows/backup-mysql.ps1`)
+- [ ] Montar el servidor en `desktop-vs5lm9k` siguiendo la guía
+- [ ] Fotos de prendas + pipeline 3D; guardar colorimetría por persona; marketplace y social en la API
 - [ ] Preguntas abiertas en la sección 11 de `diccionario-datos.md`
 - [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 
@@ -148,7 +154,9 @@ Una tienda que manda `birth_date` u otro campo de persona recibe `422`.
 
 **5. Respuestas.** Éxito: `201` (registro) o `200` (login, `me`) con `{uuid, type, email, phone, email_verified, person: {uuid, username, name} | null, store: {uuid, name} | null}`. Errores: `409` correo o username ya registrado; `401` credenciales incorrectas o sin sesión; `422` datos inválidos (`detail` es una lista con el campo en `loc` y el motivo en `msg`).
 
-### Para el frontend: clóset
+### Para el frontend: clóset y outfits
+
+Referencia completa de cada endpoint: [`docs/api.md`](docs/api.md). Resumen:
 
 Requiere sesión (primero conectar el inicio de sesión, arriba). Todo con rutas relativas y `credentials: 'include'`.
 
@@ -165,6 +173,8 @@ Requiere sesión (primero conectar el inicio de sesión, arriba). Todo con rutas
 - `DELETE /api/garments/{uuid}`: responde `{"outfits_updated", "outfits_deleted", "listings_withdrawn"}` para avisar al usuario qué más cambió.
 - Errores: `401` sin sesión, `403` cuenta de tienda, `404` no existe o no es tuya, `422` dato inválido (`detail`).
 - Aún no hay fotos ni modelo 3D: `model_status` queda en `processing` (o `unsupported` para tipos sin 3D).
+- **Outfits** (`/api/outfits`): varias prendas por outfit con `layer` (0 abajo). Reemplaza `pieces: {shirt, pants…}`. Después de guardar, subir la captura del maniquí con `PUT /api/outfits/{uuid}/image` (multipart `image`) y mostrarla con `<img src="/api/outfits/{uuid}/image">`; si `has_image` es `false`, generar otra.
+- `login` puede responder `429` tras 5 intentos fallidos: mostrar "Intenta más tarde".
 
 ### Paso único después de hacer pull (2026-12-03)
 El usuario de migraciones de MySQL ahora se llama `ondressme_migrator`. Si ya habías creado MySQL en tu computadora y no tiene datos, vuelve a crearlo:

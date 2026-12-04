@@ -7,7 +7,7 @@ from app.schemas.colorimetry import ColorimetryAnswers, ColorimetryResultRequest
 from app.services.colorimetry.analyzer import analyze_face_colorimetry, analyze_photo
 from app.services.colorimetry.rules import decide
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["colorimetry"])
 
 
 def _wrap_errors(error: Exception) -> HTTPException:
