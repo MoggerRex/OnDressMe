@@ -60,9 +60,10 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 - [x] Backend starts again with MediaPipe ≥ 0.10.30; colorimetry in two steps with 12 seasonal variants
 - [x] Data dictionary agreed in most areas (draft 5)
 - [x] MySQL 8.4 in Docker with separate users for migrations and the API
+- [x] SQLAlchemy + Alembic configured in `backend/` (no tables yet)
 
 ### In progress
-- [ ] Database: answer the open questions in `data-dictionary.md`, then SQLAlchemy + Alembic and the first tables (`account`, `person`, `store`)
+- [ ] Database: first tables (`account`, `person`, `store`); remaining open questions in `data-dictionary.md` section 11
 - [ ] Frontend changes listed in section 9 of `data-dictionary.md`
 
 ### Next
@@ -76,6 +77,6 @@ The MySQL migration user was renamed to `ondressme_migrator`. If you already cre
 ```bash
 docker compose -f infra/docker-compose.yml rm -sf mysql
 docker volume rm infra_mysql-data
-# in infra/.env rename MYSQL_MIGRA_PASSWORD to MYSQL_MIGRATOR_PASSWORD
+# in infra/.env rename MYSQL_MIGRA_PASSWORD to MYSQL_MIGRATOR_PASSWORD BEFORE starting it
 docker compose -f infra/docker-compose.yml up -d --wait mysql
 ```

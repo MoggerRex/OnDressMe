@@ -11,7 +11,7 @@ Domicilio: `[PENDIENTE]` · Contacto de privacidad: `[PENDIENTE: correo del equi
 ## 2. Datos que se tratan
 - **Cuenta:** correo, contraseña (solo su hash), nombre, nombre de usuario, fecha de nacimiento, altura; teléfono, foto y banner, opcionales.
 - **Tiendas:** nombre, descripción, foto, banner y contacto.
-- **Cuerpo y rostro, que tratamos como sensibles:** foto de rostro; respuestas del cuestionario de colorimetría (venas, bronceado, pecas, canas, color de cabello, ojos y piel) y su resultado. El tono de piel puede revelar el origen étnico; foto de cuerpo, avatar 3D y sus medidas; imágenes de outfits.
+- **Cuerpo y rostro, que tratamos como sensibles:** foto de rostro; respuestas del cuestionario de colorimetría (venas, bronceado, pecas, canas, color de cabello, ojos y piel), que solo se usan durante el análisis y no se guardan, y su resultado. El tono de piel puede revelar el origen étnico; foto de cuerpo, avatar 3D y sus medidas; imágenes de outfits.
 - **Uso:** prendas, outfits, publicaciones, favoritos, amistades y planes.
 
 No se solicita el género.

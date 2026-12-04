@@ -24,7 +24,8 @@ services:
       - mysql-data:/var/lib/mysql
       - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      # Signs in as the API user: if 01-users.sh failed, the container never turns healthy.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_APP_PASSWORD\" mysql -h127.0.0.1 -uondressme_app -e 'SELECT 1' ondressme"]
       interval: 5s
       timeout: 5s
       retries: 30

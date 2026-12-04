@@ -217,7 +217,7 @@ Cada módulo indica **[Implementado]** o **[Pendiente]** por regla.
 - **[Pendiente]**
   - Guardar el resultado en la tabla `colorimetry` (ver `data-dictionary.md`): solo la variante y las puntuaciones; la paleta la sigue generando el backend.
   - Asociar el resultado a la cuenta y dejar de guardarlo en `localStorage`, porque incluye el tono de piel.
-  - Decidir si se guardan las respuestas y los colores detectados (pregunta Q2 del diccionario).
+  - Las respuestas y los colores detectados no se guardan (decidido 2026-12-03).
 
 ### 3.3 Avatar 3D
 - **[Implementado – `NoMas_3D_Object`]**

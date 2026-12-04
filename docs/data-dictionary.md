@@ -1,6 +1,6 @@
 # OnDressMe — Data dictionary
 
-> **Version:** draft 5 (2026-12-03). **There is no DDL yet:** this document is reviewed and agreed before any table is created.
+> **Version:** draft 6 (2026-12-03). **There is no DDL yet:** this document is reviewed and agreed before any table is created.
 > **Engine:** MySQL 8.4 LTS · **ORM and migrations:** SQLAlchemy 2.0 + Alembic · **Frontend reviewed:** `origin/backend` `73536bc` (includes `origin/frontend` `8b2e7a4`).
 > Setup instructions: [`database.md`](database.md). Privacy notice draft: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -73,7 +73,7 @@ account ─┬─ 1:1 person ─┬─ 1:1 avatar
 | height_cm | DECIMAL(4,1) | yes | The only place height is stored (profile, avatar and lobby) |
 | photo_path | VARCHAR(255) | no | Profile photo |
 | banner_path | VARCHAR(255) | no | Banner image ✅ |
-| banner_color_hex | CHAR(7) | no | 🔶 Plain-color banner (the frontend's new color picker). `CHECK`: not both a banner image and a color. ❓ Q1 |
+| banner_color_hex | CHAR(7) | no | Plain-color banner (the frontend's color picker) ✅. `CHECK`: not both a banner image and a color |
 
 ### `store` [uuid] — brand or business ✅
 | Column | Type | Req. | Description |
@@ -83,7 +83,7 @@ account ─┬─ 1:1 person ─┬─ 1:1 avatar
 | description | VARCHAR(500) | no | |
 | photo_path | VARCHAR(255) | no | |
 | banner_path | VARCHAR(255) | no | |
-| banner_color_hex | CHAR(7) | no | 🔶 Same rule as `person` (Q1) |
+| banner_color_hex | CHAR(7) | no | Same rule as `person` ✅ |
 
 ### `account_token` — email verification, email change, password reset 🔶
 | Column | Type | Req. | Description |
@@ -127,7 +127,7 @@ Summary of the current text of the [LFPDPPP](https://www.diputados.gob.mx/LeyesB
 | 2-VI | Sensitive data affects the most intimate sphere or carries serious risk, and **explicitly includes data that may reveal racial or ethnic origin**. The list is not exhaustive and does not name biometrics | Face, body, avatar and **skin tone** are treated as sensitive |
 | 7 | Consent can be revoked at any time | `consent.revoked_at` |
 | 8 | Sensitive data requires **express, written** consent (signature or an authentication mechanism) | A separate, unticked checkbox before each type of photo, while signed in |
-| 10, 12 | Only necessary data; delete it when no longer needed | Photos deleted after processing; no gender collected; colorimetry stores only the result (Q2) |
+| 10, 12 | Only necessary data; delete it when no longer needed | Photos deleted after processing; no gender collected; colorimetry stores only the result |
 | 14–16 | Privacy notice with the controller's identity and address, the data, purposes and ARCO rights | [Draft](aviso-privacidad.md) |
 | 19 | Notify data subjects immediately of significant security breaches | Define a procedure |
 
@@ -206,7 +206,8 @@ The six controls are the ones in `body_shape.py` ✅. If SAM 3D Body does not re
 | analyzed_at | DATETIME(6) | yes | |
 
 - The face photo is deleted after the analysis ✅. The backend already does this: it analyzes in memory and does not save it.
-- **Not stored, as a proposal:** questionnaire answers, the detected skin, hair and eye colors, and the "reasons" list. Skin tone may reveal ethnic origin (art. 2-VI), and none of it is needed to show the result. The downside is that the "what we detected" chips are only visible right after the analysis. ❓ Q2
+- **Not stored** ✅: questionnaire answers, the detected skin, hair and eye colors, and the "reasons" list. Skin tone may reveal ethnic origin (art. 2-VI), and none of it is needed to show the result. The "what we detected" chips are only visible right after the analysis.
+- Colorimetry requires an account ✅: the result always belongs to a `person`.
 - The code still returns Spanish keys (`Primavera`, `Cálido`, `Alto`). The backend will translate them to the English codes above when saving. 🔶
 
 ## 5. Garments
@@ -342,7 +343,7 @@ No messages are stored ✅. Who is online is ephemeral and lives in Redis, like 
 | Sign-up | Name, email, required phone, password, account type | Missing `username`, birth date, height and notice/consent; phone becomes optional |
 | Sign-up | No email verification or password reset | `account_token` |
 | Edit profile | "Preferred fit" and "Style" | Removed; not stored |
-| Banner | Photo **or** color picker, saved in `localStorage` | `banner_path` or `banner_color_hex` (Q1) |
+| Banner | Photo **or** color picker, saved in `localStorage` | `banner_path` or `banner_color_hex` |
 | Store profile | Name, email, phone, banner | Missing photo and description |
 | Add garment | 1 photo, category, fit | 2 photos, `garment_type`, optional size |
 | Edit garment | Name, category and one free-text "fit or size" field | Separate `fit` (list) and `size` (catalog) |
@@ -356,7 +357,7 @@ No messages are stored ✅. Who is online is ephemeral and lives in Redis, like 
 | Lobby | Each member's "role" and "style" | Not stored 🔶 (Q4) |
 | Body controls (profile) | Chest 70–130 %, bust 0–140, waist/hips/arms/legs 70–130 % | Backend ranges: chest 85–140 %, waist 80–135 %, hips 85–140 %, arms 80–170 %, legs 80–150 %, bust 0–11 cm |
 | Colorimetry | Photo + 6 questions + up to 3 confirmations; result saved in `localStorage` | `colorimetry` (one row per person) |
-| Colorimetry | Shows the photo's detected skin, hair and eye colors | Not stored (Q2) |
+| Colorimetry | Shows the photo's detected skin, hair and eye colors | Not stored; only shown right after the analysis |
 
 ## 10. Decisions log
 
@@ -364,18 +365,15 @@ No messages are stored ✅. Who is online is ephemeral and lives in Redis, like 
 |---|---|
 | 2026-12-01 | One avatar per person; no garment-fit table; normalize what is filtered; BIGINT + public UUID; soft delete; separate store; SQLAlchemy + Alembic |
 | 2026-12-02 | Gender dropped; phone optional; current avatar controls; garment crops and outfit image stored; theme in `localStorage`; personal banner; username and email changeable; MySQL 8.4 in Docker |
-| 2026-12-03 | **English identifiers**; `person` instead of `user`; colorimetry redesigned for the 12 variants; palettes stay in code (proposal) |
+| 2026-12-03 | **English identifiers**; `person` instead of `user`; colorimetry redesigned for the 12 variants; palettes stay in code (proposal); banner color stored; colorimetry answers and detected colors not stored; colorimetry requires an account |
 
 ## 11. Open questions
 
 | # | Question | Proposal |
 |---|---|---|
-| Q1 | Does the banner color go in the database? Today it is in `localStorage` | Yes: other people see the profile, unlike the theme |
-| Q2 | Do we store the questionnaire answers and detected skin, hair and eye colors? | No: store only the result (section 4) |
 | Q3 | Can a person block another? | Yes, a `block` table before the lobby opens |
 | Q4 | Is the lobby "role" kept? | No |
 | Q5 | Do friends see your 3D avatar in the lobby? | Only with separate consent, off by default |
 | Q6 | Can a listing from someone else or a store be tried on the avatar? | Later; it would need a 3D model per listing |
 | Q7 | Questionnaire for outfit preferences: which questions? (Not the colorimetry one) | No tables until defined |
-| Q8 | Can someone use colorimetry without an account? | No: once there are accounts, the result belongs to `person` |
 | Q9 | Palette colors: in code, or in a table the team edits? | In code for now |

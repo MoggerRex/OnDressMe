@@ -49,14 +49,49 @@ docker compose -f infra/docker-compose.yml exec mysql mysql -h127.0.0.1 -uondres
 
 **Careful:** `down -v` deletes **all** data, Redis included. Users are created only the first time: changing a password in `.env` afterwards does not change it in MySQL.
 
-## 2. Central computer (Windows, `desktop-vs5lm9k`)
+If `up --wait` never says *Healthy*, run `logs mysql`: the healthcheck signs in as `ondressme_app`, so it fails when `01-users.sh` did not create the users (usually a missing variable in `infra/.env`). Fix `.env` and recreate the volume.
+
+## 2. Connecting the backend
+
+`backend/.env` needs two URLs, with the passwords from `infra/.env` (template in `backend/.env.example`):
+
+| Variable | User | Used by |
+|---|---|---|
+| `DATABASE_URL` | `ondressme_app` | The API (`app/database/session.py`) |
+| `MIGRATIONS_DATABASE_URL` | `ondressme_migrator` | Alembic (`migrations/env.py`) |
+
+## 3. Migrations (Alembic)
+
+Run from `backend/` with the virtual environment active.
+
+| Step | Command |
+|---|---|
+| Write or change a model in `app/database/models/` and import it in its `__init__.py` | — |
+| Generate the migration by comparing the models with MySQL | `alembic revision --autogenerate -m "create account"` |
+| **Read** the generated file in `migrations/versions/` and fix it if needed | — |
+| See the SQL without running it | `alembic upgrade head --sql` |
+| Apply it | `alembic upgrade head` |
+| Undo the last one (development only) | `alembic downgrade -1` |
+| Where is this database? | `alembic current` |
+| Do the models and the database match? | `alembic check` |
+
+Autogenerate is a draft, not the truth. It does not detect renamed columns (it sees a drop and an add, which loses data), and it may miss changes to `CHECK` constraints or defaults.
+
+| File | Role |
+|---|---|
+| `app/database/base.py` | `Base`, constraint naming, and the shared columns `PublicUuid`, `Timestamps`, `SoftDelete` |
+| `app/database/models/` | One file per table or group of tables |
+| `app/database/session.py` | API connection; `get_session` is the FastAPI dependency |
+| `migrations/versions/` | Migrations, committed to git, applied in order |
+
+## 4. Central computer (Windows, `desktop-vs5lm9k`)
 
 The shared database, always on. It holds no test data from Linux: Alembic recreates the same tables, empty.
 
 1. Install Docker Desktop (WSL 2 backend). Enable "Start Docker Desktop when you sign in" and disable Windows sleep.
 2. Run `git pull` and add the `MYSQL_*` variables to `infra\.env`, with passwords **different** from development. Keep the Redis ones.
 3. `docker compose -f infra/docker-compose.yml up -d --wait mysql`
-4. Run the Alembic migrations on that computer.
+4. Fill `backend\.env` and run `alembic upgrade head` on that computer.
 
 `restart: unless-stopped` starts MySQL again after a reboot, as long as Docker Desktop starts.
 
@@ -81,8 +116,9 @@ Move the file out of the repository and copy it to another computer. Not automat
 ## Status
 
 - [x] MySQL 8.4 in Docker with least-privilege users, tested on Linux (2026-12-02)
-- [ ] Rename the migration user on existing Linux setups (2026-12-03, see the README)
-- [ ] SQLAlchemy + Alembic in `backend/`, and `DATABASE_URL` in `backend/.env.example`
-- [ ] First migration: `account`, `person`, `store`
+- [x] Migration user renamed to `ondressme_migrator`; healthcheck checks the users exist (2026-12-03)
+- [x] SQLAlchemy 2.1 + Alembic 1.20 + PyMySQL in `backend/`, tested against MySQL (2026-12-03)
+- [x] First migration: `account` (2026-12-03, revision `110df08f71ff`)
+- [ ] Next migrations: `person`, `store`
 - [ ] Shared database on `desktop-vs5lm9k`
 - [ ] Automated daily backup

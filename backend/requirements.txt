@@ -7,3 +7,11 @@ opencv-contrib-python>=4.10,<6
 mediapipe>=0.10.14
 numpy>=2,<3
 python-dotenv>=1.0,<2
+# Base de datos: ORM, migraciones y driver MySQL en Python puro (instala igual en Windows).
+# cryptography: requerido por PyMySQL para la autenticación caching_sha2_password de MySQL 8.4.
+sqlalchemy>=2.0,<3
+alembic>=1.13,<2
+pymysql>=1.1,<2
+cryptography>=42
+# Windows has no time zone database; Alembic needs it for timezone = UTC in alembic.ini.
+tzdata; sys_platform == "win32"

@@ -1,0 +1,48 @@
+"""Shared database pieces. No MySQL needed: these only check the Python side."""
+
+import uuid
+from unittest import mock
+
+from sqlalchemy import CheckConstraint, String
+from sqlalchemy.dialects import mysql
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import CreateTable
+
+from app.database import base
+from app.database.base import ID, Base, PublicUuid, SoftDelete, Timestamps, UuidBinary, new_uuid7
+
+
+def test_uuid_binary_round_trip():
+    value = new_uuid7()
+    column_type = UuidBinary()
+    stored = column_type.process_bind_param(value, mysql.dialect())
+    assert stored == value.bytes and len(stored) == 16
+    assert column_type.process_result_value(stored, mysql.dialect()) == value
+    assert column_type.process_bind_param(None, mysql.dialect()) is None
+
+
+def test_fallback_uuid7_for_python_before_3_14():
+    with mock.patch.object(base, "uuid", mock.Mock(wraps=uuid, spec=["UUID"])):
+        values = [new_uuid7() for _ in range(3)]
+    assert all(value.version == 7 for value in values)
+    assert values[0].bytes[:6] <= values[-1].bytes[:6]  # starts with the time
+
+
+def test_constraint_names_and_column_types():
+    class Example(PublicUuid, Timestamps, SoftDelete, Base):
+        __tablename__ = "example"
+        __table_args__ = (CheckConstraint("status IN ('a', 'b')", name="status"),)
+        id: Mapped[int] = mapped_column(ID, primary_key=True)
+        status: Mapped[str] = mapped_column(String(10))
+
+    try:
+        ddl = str(CreateTable(Example.__table__).compile(dialect=mysql.dialect()))
+        assert "uuid BINARY(16) NOT NULL" in ddl
+        assert "CONSTRAINT uq_example_uuid UNIQUE (uuid)" in ddl
+        assert "CONSTRAINT ck_example_status CHECK" in ddl
+        assert "created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)" in ddl
+        assert "ON UPDATE CURRENT_TIMESTAMP(6)" in ddl
+        assert "deleted_at DATETIME(6)," in ddl
+        assert "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" in ddl
+    finally:
+        Base.metadata.remove(Example.__table__)
