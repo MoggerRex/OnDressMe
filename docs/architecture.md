@@ -27,10 +27,8 @@ Estados permitidos: `queued`, `running`, `completed`, `failed`.
 
 ## Endpoints preparados
 
-- `GET /health`
-- `POST /api/avatar/jobs`
-- `POST /api/outfits/jobs`
-- `GET /api/jobs/{job_id}`
-- `POST /api/internal/jobs/{job_id}/result`
+La lista completa (91 endpoints) y cómo usarlos está en [`api.md`](api.md). Los de jobs:
 
-Colorimetria, perfiles y armario tienen los espacios de API preparados, pero no se inventan resultados en esta etapa.
+- `POST /api/avatar` y `PUT /api/garments/{uuid}/photos` crean jobs privados; `POST /api/outfits/jobs`, sugerencias
+- `GET /api/jobs/{job_id}` (solo el dueño)
+- Workers: `POST /api/internal/jobs/{job_id}/progress`, `GET .../inputs/{i}`, `PUT .../outputs/{nombre}`, `POST .../result` (token obligatorio)

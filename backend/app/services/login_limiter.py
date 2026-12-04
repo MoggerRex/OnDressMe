@@ -57,3 +57,5 @@ class LoginLimiter:
 
 
 limiter = LoginLimiter()
+# Solicitudes de "olvidé mi contraseña": cada solicitud cuenta, para no llenar el buzón de alguien.
+reset_limiter = LoginLimiter()

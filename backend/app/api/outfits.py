@@ -3,18 +3,18 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
-from app.api.auth import DbSession, current_person
+from app.api import files
+from app.api.auth import DbSession, Limit, Offset, current_person
 from app.database.models import Person
 from app.schemas.outfits import OutfitCreate, OutfitOut, OutfitUpdate
-from app.services import outfits, private_files
+from app.services import outfits
 from app.services.closet import ClosetError
 
 router = APIRouter(prefix="/api/outfits", tags=["outfits"])
 CurrentPerson = Annotated[Person, Depends(current_person)]
-MEDIA_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 
 
 def _run(db, action):
@@ -31,8 +31,10 @@ def _reload(db, person: Person, outfit) -> OutfitOut:
 
 
 @router.get("")
-def list_outfits(person: CurrentPerson, db: DbSession, occasion: str | None = None) -> list[OutfitOut]:
-    return [outfits.to_out(o) for o in outfits.list_outfits(db, person.id, occasion)]
+def list_outfits(
+    person: CurrentPerson, db: DbSession, occasion: str | None = None, limit: Limit = 100, offset: Offset = 0
+) -> list[OutfitOut]:
+    return [outfits.to_out(o) for o in outfits.list_outfits(db, person.id, occasion, limit, offset)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -65,18 +67,13 @@ async def upload_image(
     outfit_uuid: UUID, person: CurrentPerson, db: DbSession, image: Annotated[UploadFile, File()]
 ) -> None:
     """Sube o reemplaza la captura del maniquí vestido (PNG, JPEG o WebP)."""
-    data = await image.read()
+    data = await files.read_upload(image)
     _run(db, lambda: outfits.save_image(db, outfits.get_outfit(db, person.id, outfit_uuid), data))
     db.commit()
 
 
 @router.get("/{outfit_uuid}/image", response_class=FileResponse)
-def get_image(outfit_uuid: UUID, person: CurrentPerson, db: DbSession) -> Response:
+def get_image(outfit_uuid: UUID, person: CurrentPerson, db: DbSession) -> FileResponse:
     """Solo el dueño puede verla: muestra su cuerpo. `private` evita que la guarden cachés compartidas."""
-    outfit = _run(db, lambda: outfits.get_outfit(db, person.id, outfit_uuid))
-    path = private_files.open_path(outfit.image_path)
-    if path is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "This outfit has no image")
-    return FileResponse(
-        path, media_type=MEDIA_TYPES[path.suffix.lstrip(".")], headers={"Cache-Control": "private, max-age=300"}
-    )
+    outfit = outfits.get_outfit(db, person.id, outfit_uuid)
+    return files.send(outfit.image_path, missing="This outfit has no image")

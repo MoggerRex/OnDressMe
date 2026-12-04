@@ -1,56 +1,31 @@
 """Ciclo de vida de un job a través de la API (Redis simulado en memoria)."""
 
-import io
 import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api import jobs as jobs_api
-from app.core import config
+from app.database.session import get_session
 from app.main import app
+from app.schemas.jobs import JobInput
+from app.services.job_manager import jobs
+from app.tests.conftest import WORKER
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[3] / "shared" / "contracts" / "job.schema.json").read_text(encoding="utf-8")
 )
 
 
-class FakeRedis:
-    def __init__(self) -> None:
-        self.hashes: dict[str, dict[str, str]] = {}
-        self.lists: dict[str, list[str]] = {}
-
-    def hset(self, key, mapping):
-        self.hashes.setdefault(key, {}).update(mapping)
-
-    def hgetall(self, key):
-        return dict(self.hashes.get(key, {}))
-
-    def hdel(self, key, *fields):
-        for field in fields:
-            self.hashes.get(key, {}).pop(field, None)
-
-    def rpush(self, key, value):
-        self.lists.setdefault(key, []).append(value)
-
-
-@pytest.fixture
-def redis(monkeypatch, tmp_path):
-    fake = FakeRedis()
-    monkeypatch.setattr(jobs_api.jobs, "redis", fake)
-    # `settings` es un dataclass congelado: se sobrescribe y restaura a mano.
-    overrides = {"storage_path": tmp_path, "internal_worker_token": "secret"}
-    original = {name: getattr(config.settings, name) for name in overrides}
-    for name, value in overrides.items():
-        object.__setattr__(config.settings, name, value)
-    yield fake
-    for name, value in original.items():
-        object.__setattr__(config.settings, name, value)
+@pytest.fixture(autouse=True)
+def no_database():
+    """Estos jobs no tocan MySQL: la sesión se reemplaza por None para que corran sin base de datos."""
+    app.dependency_overrides[get_session] = lambda: None
+    yield
+    app.dependency_overrides.pop(get_session, None)
 
 
 client = TestClient(app)
-WORKER = {"X-Worker-Token": "secret"}
 
 
 def assert_matches_contract(body: dict) -> None:
@@ -59,12 +34,8 @@ def assert_matches_contract(body: dict) -> None:
 
 
 def create_avatar_job() -> str:
-    response = client.post(
-        "/api/avatar/jobs?profile_id=p1",
-        files={"image": ("body.jpg", io.BytesIO(b"fake-jpeg"), "image/jpeg")},
-    )
-    assert response.status_code == 202
-    return response.json()["job_id"]
+    """Job sin dueño ni archivos privados: el formato mínimo del contrato."""
+    return jobs.create("avatar", JobInput(profile_id="p1", asset_refs=["uploads/p1.jpg"])).job_id
 
 
 def test_avatar_job_lifecycle(redis):
@@ -72,7 +43,7 @@ def test_avatar_job_lifecycle(redis):
 
     queued = client.get(f"/api/jobs/{job_id}").json()
     assert queued["status"] == "queued"
-    assert queued["input"] == {"profile_id": "p1", "asset_refs": [f"uploads/{job_id}.jpg"]}
+    assert queued["input"] == {"profile_id": "p1", "asset_refs": ["uploads/p1.jpg"]}
     assert_matches_contract(queued)
 
     message = json.loads(redis.lists["avatar_jobs"][0])

@@ -77,12 +77,13 @@
 | POST | `/api/auth/login`, `/api/auth/logout` · GET `/api/auth/me` | ✅ sesión en cookie `odm_session` HttpOnly (2026-12-03) |
 | GET | `/api/catalog` · CRUD `/api/garments` | ✅ clóset en MySQL, sin fotos ni 3D todavía (2026-12-03) |
 | — | CRUD `/api/outfits` + `PUT/GET /api/outfits/{uuid}/image` | ✅ outfits en MySQL, captura privada (2026-12-03). Guía completa: `docs/api.md` |
-| POST | `/api/avatar/jobs?profile_id=` (multipart `image`) | 🟡 encola; el worker falla siempre |
+| — | `/api/account`, `/api/profile`, `/api/people`, `/api/stores`, `/api/consents`, `/api/colorimetry/me`, `/api/avatar`, `/api/listings`, `/api/favorites`, `/api/friends`, `/api/plans`, fotos de prendas | ✅ API completa: 91 endpoints (2026-12-03). Ver `docs/api.md` |
+| POST | `/api/avatar` (multipart `image`, con sesión y consentimiento) | 🟡 encola; falta el worker. Reemplazó a `/api/avatar/jobs`, que guardaba la foto en `/storage` (público) |
 | POST | `/api/outfits/jobs` (JSON `OutfitJobRequest`) | 🟡 encola; el worker falla siempre |
 | GET | `/api/jobs/{job_id}` | ✅ |
 | POST | `/api/internal/jobs/{job_id}/progress` (header `X-Worker-Token`) | ✅ pasa el job a `running`; 409 si ya terminó |
 | POST | `/api/internal/jobs/{job_id}/result` (header `X-Worker-Token`) | ✅ 409 si ya terminó (el token es opcional si está vacío) |
-| GET | `/api/profile/{id}`, `/api/wardrobe?profile_id=` | ⬜ responden 501 |
+| GET | `/api/profile`, `/api/garments` | ✅ reemplazaron a `/api/profile/{id}` y `/api/wardrobe` (501, eliminados) |
 
 **Observaciones:**
 - `JobManager()` se instancia al importar el módulo. Si Redis no está disponible, falla en la primera petición, no al arrancar.
@@ -345,7 +346,7 @@ POST   /profiles/me/colorimetry  (multipart image)  → síncrono, persiste   �
 GET    /profiles/me/colorimetry
 
 # Avatar
-POST   /avatars                  (multipart image) → 202 {job_id}          🟡 (hoy /api/avatar/jobs)
+POST   /avatars                  (multipart image) → 202 {job_id}          🟡 (hoy POST /api/avatar)
 GET    /avatars/me               → {avatar_id, glb_url, shape, status}
 PATCH  /avatars/{id}/shape       {factors} → 202 {job_id}                  (hoy /adjust-avatar)
 

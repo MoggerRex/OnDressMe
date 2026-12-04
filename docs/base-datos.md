@@ -196,7 +196,8 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [ ] Conectar el frontend (proxy de Vite + `services/auth.js`): instrucciones en el README, a cargo del equipo de frontend
 - [x] API del clóset con la regla de borrado de prendas en outfits y publicaciones (2026-12-03)
 - [x] API de outfits con captura privada; límite de inicios de sesión (2026-12-03)
-- [ ] Fotos de prendas y jobs del pipeline 3D
+- [x] API completa (2026-12-03): cuenta, perfil, consentimientos, colorimetría guardada, avatar, fotos de prendas, marketplace y social. Ver [`api.md`](api.md)
+- [ ] Workers GPU que implementen el contrato de jobs privados (`api.md`, sección 14)
 - [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

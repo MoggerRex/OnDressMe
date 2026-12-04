@@ -2,13 +2,15 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.models import Account, Person
 from app.database.session import get_session
+from app.schemas.account import ResetConfirm, ResetRequest, TokenIn
 from app.schemas.auth import AccountOut, LoginRequest, PersonOut, RegisterRequest, StoreOut
+from app.services import account as account_service
 from app.services import auth
 from app.services.login_limiter import limiter
 
@@ -17,6 +19,9 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 COOKIE = "odm_session"
 DbSession = Annotated[Session, Depends(get_session)]
 SessionCookie = Annotated[str | None, Cookie(alias=COOKIE)]
+# Paginación de listas: ?limit=20&offset=40 da la tercera página de 20.
+Limit = Annotated[int, Query(ge=1, le=100)]
+Offset = Annotated[int, Query(ge=0)]
 
 
 def current_account(db: DbSession, token: SessionCookie = None) -> Account:
@@ -25,6 +30,11 @@ def current_account(db: DbSession, token: SessionCookie = None) -> Account:
     if account is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     return account
+
+
+def optional_account(db: DbSession, token: SessionCookie = None) -> Account | None:
+    """Para endpoints públicos que muestran algo extra con sesión (p. ej. si una tienda es tu favorita)."""
+    return auth.account_for_token(db, token)
 
 
 def current_person(account: Annotated[Account, Depends(current_account)]) -> Person:
@@ -46,7 +56,7 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-def _out(account: Account) -> AccountOut:
+def out(account: Account) -> AccountOut:
     return AccountOut(
         uuid=account.uuid,
         type=account.type,
@@ -74,7 +84,7 @@ def register(data: Annotated[RegisterRequest, Body()], response: Response, db: D
     token = auth.open_session(db, account)
     db.commit()
     _set_cookie(response, token)
-    return _out(account)
+    return out(account)
 
 
 @router.post("/login")
@@ -97,7 +107,7 @@ def login(data: LoginRequest, response: Response, db: DbSession) -> AccountOut:
     token = auth.open_session(db, account)
     db.commit()
     _set_cookie(response, token)
-    return _out(account)
+    return out(account)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -109,4 +119,36 @@ def logout(response: Response, db: DbSession, token: SessionCookie = None) -> No
 
 @router.get("/me")
 def me(account: Annotated[Account, Depends(current_account)]) -> AccountOut:
-    return _out(account)
+    return out(account)
+
+
+# --- Enlaces que llegan por correo (no necesitan sesión) ------------------------------------------
+
+
+@router.post("/verify-email")
+def verify_email(data: TokenIn, db: DbSession) -> dict[str, bool]:
+    account_service.verify_email(db, data.token)
+    db.commit()
+    return {"email_verified": True}
+
+
+@router.post("/confirm-email-change")
+def confirm_email_change(data: TokenIn, db: DbSession) -> dict[str, str]:
+    account = account_service.confirm_email_change(db, data.token)
+    db.commit()
+    return {"email": account.email}
+
+
+@router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED)
+def request_password_reset(data: ResetRequest, db: DbSession) -> None:
+    """Siempre 202, exista o no el correo."""
+    account_service.request_password_reset(db, data.email)
+    db.commit()
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+def confirm_password_reset(data: ResetConfirm, db: DbSession) -> None:
+    """Cambia la contraseña y cierra todas las sesiones de la cuenta."""
+    account = account_service.reset_password(db, data.token, data.new_password)
+    db.commit()
+    limiter.reset(account.email)

@@ -82,6 +82,10 @@ class GarmentOut(BaseModel):
     model_status: Literal["processing", "ready", "failed", "unsupported"]
     seasons: list[str]
     styles: list[str]
+    # Recortes sin fondo y modelo 3D (solo para el dueño); None mientras no existan.
+    front_url: str | None = None
+    back_url: str | None = None
+    model_url: str | None = None
     created_at: datetime
     updated_at: datetime
 

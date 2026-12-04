@@ -290,28 +290,14 @@ def _drape_with_verdict(drape: dict | None) -> dict | None:
     return {**drape, "verdict": verdict, "preferred": verdict}
 
 
-def decide(features: dict, answers: dict | None = None) -> dict:
-    """Devuelve el resultado completo de colorimetría."""
-    answers = {k: v for k, v in (answers or {}).items() if v is not None}
-    features = features or {}
+RULES_VERSION = "2026.12"  # cambia si cambian las reglas: los resultados guardados indican con cuál se calcularon
 
-    u_votes = undertone_votes(features, answers)
-    u_score, u_weight = _weighted(u_votes)
-    d_votes = depth_votes(features, answers)
-    d_score, d_weight = _weighted(d_votes)
 
-    lean = "warm" if u_score >= 0 else "cool"
-    strength = "balanced" if abs(u_score) < BALANCED_BAND else "leaning" if abs(u_score) < LEANING_BAND else "clear"
-    neutral = strength != "clear"  # neutro: equilibrado o inclinado hacia un lado
-    undertone = "neutral" if neutral else lean
+def appearance(variant_key: str, strength: str, lean: str, u_score: float, d_score: float, chroma: float) -> dict:
+    """Paleta, colores a evitar, maquillaje y descripción a partir de la variante y las puntuaciones.
 
-    contrast, contrast_diff = contrast_level(features, answers)
-    # Tres dimensiones independientes (temperatura, profundidad, intensidad) -> la variante más cercana de las 12.
-    # La intensidad se estima con el contraste entre piel y rasgos oscuros: mucho contraste = colores vivos.
-    chroma = clamp((contrast_diff - 30.0) / 12.0) if contrast_diff is not None else 0.0
-    ranking = closest_variants(clamp(u_score * 2.0), d_score, chroma)
-    variant_key, best_dist = ranking[0]
-    margin = ranking[1][1] - best_dist
+    Lo usan decide() y los resultados guardados (que no guardan la foto ni los colores detectados).
+    """
     variant = VARIANTS[variant_key]
     season_key = variant["season"]
     season = SEASONS[season_key]
@@ -348,14 +334,56 @@ def decide(features: dict, answers: dict | None = None) -> dict:
         best_note = f"The color in your {variant['name']} palette closest to your warmth, depth and intensity. Start here when you are unsure."
         avoid_text = avoid_note(variant["name"])
 
+    makeup = dict(MAKEUP_FOUNDATION[foundation_key])
+    makeup["lips"] = lips
+    makeup["eyes"] = eyes
+    return {
+        "season": season_key,
+        "season_name": season["name"],
+        "variant": variant_key,
+        "variant_name": variant["name"],
+        "traits": {"depth": variant["depth_label"], "chroma": variant["chroma_label"]},
+        "undertone": UNDERTONE_KEY["neutral" if strength != "clear" else lean],
+        "undertone_name": undertone_name,
+        "undertone_strength": strength,
+        "depth": depth,
+        "description": description,
+        "best_color": best,
+        "best_color_note": best_note,
+        "avoid_note": avoid_text,
+        "palette": palette,
+        "avoid": avoid,
+        "makeup": makeup,
+    }
+
+
+def decide(features: dict, answers: dict | None = None) -> dict:
+    """Devuelve el resultado completo de colorimetría."""
+    answers = {k: v for k, v in (answers or {}).items() if v is not None}
+    features = features or {}
+
+    u_votes = undertone_votes(features, answers)
+    u_score, u_weight = _weighted(u_votes)
+    d_votes = depth_votes(features, answers)
+    d_score, d_weight = _weighted(d_votes)
+
+    lean = "warm" if u_score >= 0 else "cool"
+    strength = "balanced" if abs(u_score) < BALANCED_BAND else "leaning" if abs(u_score) < LEANING_BAND else "clear"
+    neutral = strength != "clear"  # neutro: equilibrado o inclinado hacia un lado
+
+    contrast, contrast_diff = contrast_level(features, answers)
+    # Tres dimensiones independientes (temperatura, profundidad, intensidad) -> la variante más cercana de las 12.
+    # La intensidad se estima con el contraste entre piel y rasgos oscuros: mucho contraste = colores vivos.
+    chroma = clamp((contrast_diff - 30.0) / 12.0) if contrast_diff is not None else 0.0
+    ranking = closest_variants(clamp(u_score * 2.0), d_score, chroma)
+    variant_key, best_dist = ranking[0]
+    margin = ranking[1][1] - best_dist
+    look = appearance(variant_key, strength, lean, u_score, d_score, chroma)
+
     confidence, confidence_label = _confidence(u_score, u_weight, strength, features, u_votes)
     if margin < 0.08 and confidence_label != "low":
         confidence = round(confidence * 0.9, 2)  # dos variantes casi empatadas
         confidence_label = "high" if confidence >= 0.65 else "medium" if confidence >= 0.4 else "low"
-
-    makeup = dict(MAKEUP_FOUNDATION[foundation_key])
-    makeup["lips"] = lips
-    makeup["eyes"] = eyes
 
     reasons = [
         {"source": v.source, "text": v.text, "leans": _leans(v.value)}
@@ -367,31 +395,16 @@ def decide(features: dict, answers: dict | None = None) -> dict:
     ]
 
     return {
-        "season": season_key,
-        "season_name": season["name"],
-        "variant": variant_key,
-        "variant_name": variant["name"],
-        "traits": {"depth": variant["depth_label"], "chroma": variant["chroma_label"]},
-        "undertone": UNDERTONE_KEY[undertone],
-        "undertone_name": undertone_name,
-        "undertone_strength": strength,
+        **look,
         "neutral": neutral,
         "balanced": strength == "balanced",
         "lean": lean,
-        "depth": depth,
         "contrast": contrast,
-        "description": description,
-        "best_color": best,
-        "best_color_note": best_note,
-        "avoid_note": avoid_text,
-        "palette": palette,
-        "avoid": avoid,
-        "makeup": makeup,
         "detected": _detected(features, answers),
         "reasons": reasons,
         "confidence": confidence,
         "confidence_label": confidence_label,
-        "scores": {"undertone": round(u_score, 3), "depth": round(d_score, 3)},
+        "scores": {"undertone": round(u_score, 3), "depth": round(d_score, 3), "chroma": round(chroma, 3)},
         "drape": _drape_with_verdict(_get(features, "skin", "drape")),
         "metrics": {
             "skin_warmth_index": float(_get(features, "skin", "hue", default=0.0)),

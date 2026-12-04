@@ -2,18 +2,9 @@
 
 import pytest
 
-from app.core import config
-from app.tests.conftest import register
+from app.tests.conftest import image, register
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-
-
-@pytest.fixture
-def private_dir(tmp_path):
-    original = config.settings.private_storage_path
-    object.__setattr__(config.settings, "private_storage_path", tmp_path)
-    yield tmp_path
-    object.__setattr__(config.settings, "private_storage_path", original)
+PNG = image()
 
 
 def garment(client, name, garment_type="tshirt"):
@@ -86,7 +77,7 @@ def test_patch_items_replaces_list_and_drops_image(client, closet, private_dir):
     changed = client.patch(url, json={"items": [{"garment": closet["tee"]}]}).json()
     assert [i["garment"]["name"] for i in changed["items"]] == ["Tee"]
     assert changed["has_image"] is False  # la captura mostraba otras prendas
-    assert not any(private_dir.rglob("*.png"))
+    assert not any(private_dir.rglob("*.webp"))
 
 
 def test_image_is_private_and_validated(client, closet, private_dir):
@@ -95,11 +86,12 @@ def test_image_is_private_and_validated(client, closet, private_dir):
     assert client.get(url).status_code == 404
     assert client.put(url, files={"image": ("x.png", b"not an image", "image/png")}).status_code == 422
     assert client.put(url, files={"image": ("../../evil.png", PNG, "image/png")}).status_code == 204
-    assert (private_dir / "outfits" / f"{outfit['uuid']}.png").exists()  # nombre elegido por el backend
+    # Nombre elegido por el backend, y siempre WebP: se vuelve a codificar, lo que quita el EXIF.
+    assert (private_dir / "outfits" / f"{outfit['uuid']}.webp").exists()
 
     response = client.get(url)
-    assert response.status_code == 200 and response.content == PNG
-    assert response.headers["content-type"] == "image/png" and "private" in response.headers["cache-control"]
+    assert response.status_code == 200 and response.content[8:12] == b"WEBP"
+    assert response.headers["content-type"] == "image/webp" and "private" in response.headers["cache-control"]
 
     client.cookies.clear()
     assert client.get(url).status_code == 401

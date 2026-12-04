@@ -28,6 +28,17 @@ class Settings:
     # solo se sirven por endpoints que revisan la sesión y el dueño.
     private_storage_path: Path = Path(os.getenv("PRIVATE_STORAGE_PATH", str(BACKEND_DIR / "private")))
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+    # Modelos 3D que suben los workers (GLB, NPZ): mucho más grandes que una foto.
+    max_model_mb: int = int(os.getenv("MAX_MODEL_MB", "200"))
+    # Correo (verificación, cambio de correo, recuperar contraseña). Sin SMTP_HOST, los correos
+    # solo se escriben en el log de la API: sirve para desarrollo, no para usuarios reales.
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user: str = os.getenv("SMTP_USER", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    mail_from: str = os.getenv("MAIL_FROM", "OnDressMe <no-reply@ondressme.local>")
+    # Dirección del frontend: los enlaces de los correos apuntan ahí (p. ej. /reset-password?token=...).
+    app_base_url: str = os.getenv("APP_BASE_URL", "http://localhost:5173").rstrip("/")
     face_detector_model: Path = Path(
         os.getenv("FACE_DETECTOR_MODEL", str(BACKEND_DIR / "models" / "blaze_face_short_range.tflite"))
     )

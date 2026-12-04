@@ -12,15 +12,16 @@ Guía paso a paso para dejar funcionando la computadora central: MySQL y Redis e
  │  Docker Desktop (dentro de WSL 2, Linux)       Python (Windows)           │
  │  ┌──────────────┐  ┌──────────────┐            ┌──────────────────────┐   │
  │  │ MySQL 8.4    │  │ Redis 7      │ ◄────────  │ API FastAPI (uvicorn)│   │
- │  │ 127.0.0.1:3307│ │ 127.0.0.1:6379│           │ :8000                │   │
- │  └──────────────┘  └──────────────┘            └──────────▲───────────┘   │
- └───────────────────────────────────────────────────────────┼───────────────┘
-                                                             │ Tailscale (100.x.x.x)
-                                    Workers GPU (avatar, prendas) y equipo de desarrollo
+ │  │ 127.0.0.1:3307│ │ IP-Tailscale │           │ :8000                │   │
+ │  └──────────────┘  └──────▲───────┘            └──────────▲───────────┘   │
+ └───────────────────────────┼───────────────────────────────┼───────────────┘
+              cola de jobs   │        fotos y resultados     │  Tailscale (100.x.x.x)
+                             └──── Workers GPU (avatar, prendas) ────┘
 ```
 
-- **MySQL y Redis** escuchan solo en `127.0.0.1`: únicamente la API, en la misma computadora, puede hablar con ellos.
-- **La API** escucha en el puerto 8000. Los workers GPU la alcanzan por Tailscale; el firewall solo deja entrar direcciones de Tailscale.
+- **MySQL** escucha solo en `127.0.0.1`: únicamente la API, en la misma computadora, puede hablar con él.
+- **Redis** escucha en la IP de Tailscale, **con contraseña**: los workers GPU toman los jobs de su cola.
+- **La API** escucha en el puerto 8000. Los workers bajan las fotos y suben los resultados por ella, con `X-Worker-Token`. El firewall solo deja entrar direcciones de Tailscale.
 - **Nada se publica a internet** salvo, durante la presentación, el túnel de Cloudflare al frontend (sección 10).
 
 ## 1. Requisitos
@@ -88,13 +89,14 @@ El archivo `.gitattributes` del repositorio hace que el script de MySQL (`infra/
    Copy-Item infra\.env.example infra\.env
    notepad infra\.env
    ```
-2. Genera **tres contraseñas nuevas**, distintas a las de tu computadora Linux. Corre esto tres veces:
+2. Genera **cuatro contraseñas nuevas**, distintas a las de tu computadora Linux. Corre esto cuatro veces:
    ```powershell
    py -c "import secrets; print(secrets.token_hex(24))"
    ```
 3. En `infra\.env` deja así las líneas (con tus contraseñas):
    ```ini
-   REDIS_BIND_IP=127.0.0.1
+   REDIS_BIND_IP=<IP-Tailscale-de-Windows>
+   REDIS_PASSWORD=<contraseña 4>
    MYSQL_BIND_IP=127.0.0.1
    MYSQL_PORT=3307
    MYSQL_ROOT_PASSWORD=<contraseña 1>
@@ -133,14 +135,14 @@ docker compose -f infra\docker-compose.yml up -d --wait mysql
    ```
    Cambia estas líneas (las contraseñas son las de `infra\.env`):
    ```ini
-   REDIS_URL=redis://127.0.0.1:6379/0
+   REDIS_URL=redis://:<contraseña 4>@<IP-Tailscale-de-Windows>:6379/0
    DATABASE_URL=mysql+pymysql://ondressme_app:<contraseña 3>@127.0.0.1:3307/ondressme?charset=utf8mb4
    MIGRATIONS_DATABASE_URL=mysql+pymysql://ondressme_migrator:<contraseña 2>@127.0.0.1:3307/ondressme?charset=utf8mb4
    INTERNAL_WORKER_TOKEN=<otra contraseña generada con secrets.token_hex(24)>
    CORS_ORIGINS=http://localhost:5173
    COOKIE_SECURE=false
    ```
-   El mismo `INTERNAL_WORKER_TOKEN` se pone en la configuración de cada worker GPU.
+   El mismo `INTERNAL_WORKER_TOKEN` va en `WORKER_TOKEN` de cada worker GPU, y el mismo `REDIS_URL` en el suyo. Sin token, los endpoints de los workers responden `503`.
 3. Crea las tablas (aplica todas las migraciones):
    ```powershell
    alembic upgrade head
@@ -168,7 +170,13 @@ Si al permitir Python en el paso anterior Windows creó reglas que abren el puer
 
 Prueba desde tu Linux: `curl http://<IP-Tailscale-de-Windows>:8000/health`.
 
-**MySQL y Redis no se abren a la red.** Se quedan en `127.0.0.1`.
+Redis, para los workers (solo Tailscale):
+```powershell
+New-NetFirewallRule -DisplayName "OnDressMe Redis (solo Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 6379 -RemoteAddress 100.64.0.0/10 -Action Allow
+```
+Cuidado: si Tailscale aún no está conectado cuando arranca Docker, Redis no puede usar esa IP y no arranca. Con `restart: unless-stopped` Docker lo reintenta; si sigue apagado, `docker compose -f infra\docker-compose.yml up -d redis` cuando Tailscale esté arriba. Prueba desde un worker: `redis-cli -u redis://:<contraseña 4>@<IP>:6379 ping` → `PONG`.
+
+**MySQL no se abre a la red.** Se queda en `127.0.0.1`.
 
 ### Opcional: usar la base de Windows desde tu Linux
 Solo si necesitas que tu API de desarrollo use la base compartida. En `infra\.env` de Windows pon `MYSQL_BIND_IP=<IP-Tailscale-de-Windows>`, recrea el contenedor (`docker compose -f infra\docker-compose.yml up -d mysql`) y agrega la regla:
@@ -244,6 +252,9 @@ Después reinicia la API (en el Programador de tareas: clic derecho → Finaliza
 | La API: `Can't connect to MySQL server` | MySQL apagado o `DATABASE_URL` incorrecta | `docker compose ... ps`; revisa puerto 3307 y contraseña |
 | La API: `Access denied for user` | Contraseña de `backend\.env` distinta a la de `infra\.env` | Cópiala de nuevo, sin espacios |
 | Los workers no llegan a la API | Firewall o API escuchando solo en 127.0.0.1 | `--host 0.0.0.0` y la regla de la sección 7 |
+| Los workers: `NOAUTH` o `invalid password` en Redis | `REDIS_URL` sin la contraseña o con otra | `redis://:<contraseña>@<IP>:6379/0` (con los dos puntos) |
+| Los workers: `503 INTERNAL_WORKER_TOKEN is not configured` | Falta el token en `backend\.env` | Ponerlo y reiniciar la API |
+| `required variable REDIS_PASSWORD is missing` | Falta en `infra\.env` | Sección 5 |
 | Después de reiniciar Windows no hay nada | Nadie inició sesión | Inicia sesión; Docker y la tarea de la API arrancan solos |
 
 ## Lista final

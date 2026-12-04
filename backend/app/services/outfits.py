@@ -3,7 +3,6 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.config import settings
 from app.database.models import Garment, Occasion, Outfit, OutfitGarment
 from app.schemas.outfits import OutfitCreate, OutfitItemIn, OutfitItemOut, OutfitOut, OutfitUpdate
 from app.services import closet, private_files
@@ -59,7 +58,9 @@ def _items(db: Session, person_id: int, items: list[OutfitItemIn]) -> list[Outfi
     return [OutfitGarment(garment=garments[item.garment], layer=item.layer) for item in items]
 
 
-def list_outfits(db: Session, person_id: int, occasion: str | None = None) -> list[Outfit]:
+def list_outfits(
+    db: Session, person_id: int, occasion: str | None = None, limit: int | None = None, offset: int = 0
+) -> list[Outfit]:
     query = (
         select(Outfit)
         .where(Outfit.person_id == person_id, Outfit.deleted_at.is_(None))
@@ -68,7 +69,7 @@ def list_outfits(db: Session, person_id: int, occasion: str | None = None) -> li
     )
     if occasion:
         query = query.join(Outfit.occasion).where(Occasion.code == occasion)
-    return list(db.scalars(query))
+    return list(db.scalars(query.limit(limit).offset(offset)))
 
 
 def get_outfit(db: Session, person_id: int, outfit_uuid) -> Outfit:
@@ -124,16 +125,9 @@ def delete_outfit(db: Session, outfit: Outfit) -> None:
 
 
 def save_image(db: Session, outfit: Outfit, data: bytes) -> None:
-    max_bytes = settings.max_upload_mb * 1024 * 1024
-    if len(data) > max_bytes:
-        raise ClosetError(413, f"Image larger than {settings.max_upload_mb} MB")
-    extension = private_files.image_extension(data)
-    if extension is None:
-        raise ClosetError(422, "Use a PNG, JPEG or WebP image")
-    # El backend elige el nombre: el del usuario nunca se usa.
-    path = f"outfits/{outfit.uuid}.{extension}"
+    # El backend elige el nombre (el del usuario nunca se usa) y guarda siempre WebP sin EXIF.
+    path = private_files.store_image(f"outfits/{outfit.uuid}", data)
     if outfit.image_path and outfit.image_path != path:
         private_files.remove(outfit.image_path)
-    private_files.save(path, data)
     outfit.image_path = path
     db.flush()

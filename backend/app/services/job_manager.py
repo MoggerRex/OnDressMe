@@ -74,3 +74,7 @@ class JobManager:
         elif status in ("completed", "failed"):
             self.redis.hdel(f"job:{job_id}", "progress")
         self.redis.hset(f"job:{job_id}", mapping=mapping)
+
+
+# Una sola instancia para toda la API (las pruebas cambian su `redis` por uno en memoria).
+jobs = JobManager()

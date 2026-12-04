@@ -58,7 +58,10 @@ class UuidBinary(TypeDecorator):
         super().__init__(length=16)
 
     def process_bind_param(self, value, dialect):
-        return None if value is None else value.bytes
+        if value is None:
+            return None
+        # También acepta texto ("01a2...-..."), p. ej. un uuid guardado en el input de un job.
+        return (value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))).bytes
 
     def process_result_value(self, value, dialect):
         return None if value is None else uuid.UUID(bytes=value)

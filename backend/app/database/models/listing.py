@@ -14,6 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import CATALOG_ID, ID, Base, PublicUuid, SoftDelete, Timestamps
 
 if TYPE_CHECKING:
+    from app.database.models.account import Account
     from app.database.models.garment_catalog import GarmentType, Size
 
 CONDITIONS = ("new_with_tags", "like_new", "very_good", "good", "fair")
@@ -55,6 +56,7 @@ class Listing(PublicUuid, Timestamps, SoftDelete, Base):
     shows_phone: Mapped[bool] = mapped_column(Boolean, server_default=false())
     shows_email: Mapped[bool] = mapped_column(Boolean, server_default=true())
 
+    account: Mapped["Account"] = relationship()  # quién vende (persona o tienda)
     garment_type: Mapped["GarmentType"] = relationship()
     size: Mapped["Size"] = relationship()
     photos: Mapped[list["ListingPhoto"]] = relationship(back_populates="listing", order_by="ListingPhoto.sort_order")

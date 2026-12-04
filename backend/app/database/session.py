@@ -21,4 +21,9 @@ def get_engine() -> Engine:
 def get_session() -> Iterator[Session]:
     """Dependencia de FastAPI: una sesión por petición. Cada endpoint llama session.commit() él mismo."""
     with Session(get_engine()) as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            # Un error a medio camino no debe dejar cambios a medias en la sesión.
+            session.rollback()
+            raise

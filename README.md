@@ -67,19 +67,21 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 ### En curso
 - [x] API de registro, inicio y cierre de sesión (`/api/auth/*`) con contraseñas Argon2id y cookie HttpOnly
 - [ ] Conectar el frontend a `/api/auth` (equipo de frontend; ver "Para el frontend" abajo)
-- [ ] Verificación de correo y recuperación de contraseña
+- [x] Verificación de correo, cambio de correo y recuperación de contraseña (falta configurar SMTP para enviarlos de verdad)
+- [x] **API completa** (91 endpoints, [`docs/api.md`](docs/api.md)): perfil, cuenta y cierre de cuenta con borrado de datos, consentimientos, colorimetría guardada, avatar, fotos de prendas, marketplace, amigos y planes
+- [x] Imágenes privadas, limpiadas (sin EXIF) y servidas solo a quien corresponde; token de workers obligatorio; contraseña en Redis
 - [x] API del clóset (`/api/catalog`, `/api/garments`) con la regla de borrado en outfits y publicaciones
 - [x] API de outfits (`/api/outfits`) con captura privada servida solo al dueño
 - [x] Límite de inicios de sesión fallidos (5 por correo cada 15 minutos)
 - [x] Guía del servidor Windows y script de respaldo (`infra/README.md`, `infra/windows/backup-mysql.ps1`)
 - [ ] Montar el servidor en `desktop-vs5lm9k` siguiendo la guía
-- [ ] Fotos de prendas + pipeline 3D; guardar colorimetría por persona; marketplace y social en la API
+- [ ] Workers GPU (avatar y prendas 3D) implementando el contrato de `docs/api.md`, sección 14
 - [ ] Preguntas abiertas en la sección 11 de `diccionario-datos.md`
 - [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 
 ### Siguiente
 - [ ] Integrar el trabajo 3D (`Crear_Ropa_3D_Prueba`) a este monorepo como workers de la cola
-- [ ] Inicio de sesión real, almacenamiento privado de archivos y la lista de cumplimiento de `diccionario-datos.md`
+- [ ] Lo que queda de la lista de cumplimiento de `diccionario-datos.md` (aviso de privacidad final, revisión legal)
 - [ ] Base compartida en `desktop-vs5lm9k` con respaldos diarios
 
 ### Para el frontend: conectar el registro y el inicio de sesión
@@ -172,9 +174,36 @@ Requiere sesión (primero conectar el inicio de sesión, arriba). Todo con rutas
 - `PATCH /api/garments/{uuid}`: mandar solo lo que cambia, p. ej. `{"is_favorite": true}`; `null` borra marca, talla o colores.
 - `DELETE /api/garments/{uuid}`: responde `{"outfits_updated", "outfits_deleted", "listings_withdrawn"}` para avisar al usuario qué más cambió.
 - Errores: `401` sin sesión, `403` cuenta de tienda, `404` no existe o no es tuya, `422` dato inválido (`detail`).
-- Aún no hay fotos ni modelo 3D: `model_status` queda en `processing` (o `unsupported` para tipos sin 3D).
+- Fotos: `PUT /api/garments/{uuid}/photos` (multipart `front` y opcional `back`). Si devuelve `job_id`, consultar `GET /api/jobs/{job_id}` y luego volver a pedir la prenda: `front_url`, `back_url` y `model_url` traen las URLs para `<img>` y Three.js.
 - **Outfits** (`/api/outfits`): varias prendas por outfit con `layer` (0 abajo). Reemplaza `pieces: {shirt, pants…}`. Después de guardar, subir la captura del maniquí con `PUT /api/outfits/{uuid}/image` (multipart `image`) y mostrarla con `<img src="/api/outfits/{uuid}/image">`; si `has_image` es `false`, generar otra.
 - `login` puede responder `429` tras 5 intentos fallidos: mostrar "Intenta más tarde".
+
+### Para el frontend: el resto de la app
+Cada pantalla y su endpoint, con detalles en [`docs/api.md`](docs/api.md):
+
+| Pantalla | Endpoints |
+|---|---|
+| Perfil y ajustes | `GET/PATCH /api/profile`, `PUT/DELETE /api/profile/photo` y `/banner`, `PATCH /api/account` (teléfono), `POST /api/account/password`, `POST /api/account/email`, `POST /api/account/sessions/revoke-others` |
+| Cerrar cuenta | `DELETE /api/account` con `{"password"}`. Avisar que borra todo y no se puede deshacer |
+| Páginas de enlaces de correo | `/verify-email`, `/confirm-email`, `/reset-password`: leer `token` de la URL y llamar a `POST /api/auth/verify-email`, `/confirm-email-change` o `/password-reset/confirm`. "Olvidé mi contraseña": `POST /api/auth/password-reset` |
+| Colorimetría | Casilla **sin marcar** de consentimiento → `POST /api/consents {"purpose": "face_photo"}`; luego `/api/colorimetry/photo` y `PUT /api/colorimetry/me` (guarda). Al volver: `GET /api/colorimetry/me`. **Ya no guardar el resultado en `localStorage`** |
+| Avatar | Casilla → `POST /api/consents {"purpose": "body_photo_avatar"}`; `POST /api/avatar` (foto) → `GET /api/jobs/{job_id}` cada 2–3 s → `GET /api/avatar` y cargar `model_url`. Ajustes: `PATCH /api/avatar` |
+| Privacidad | `GET /api/consents`, `DELETE /api/consents/{purpose}` (borra la colorimetría o el avatar) |
+| Marketplace | Feed `GET /api/listings` (público, con filtros); vender: `POST /api/listings` → `POST .../photos` → `PATCH {"status": "published"}`; `GET /api/listings/mine`; favoritos `PUT/DELETE /api/favorites/listings/{uuid}` |
+| Tiendas | `GET /api/stores`, `GET /api/stores/{uuid}`, sus publicaciones con `GET /api/listings?store=<uuid>`, favoritas con `/api/favorites/stores` |
+| Amigos | Buscar `GET /api/people?q=`, perfil `GET /api/people/{username}` (trae `relation`), `POST /api/friends/{username}`, `GET /api/friends/requests`, `.../accept`, `.../reject`, `DELETE /api/friends/{username}` |
+| Planes | `GET/POST /api/plans`, `POST /api/plans/{uuid}/respond`, invitar `POST /api/plans/{uuid}/participants` |
+
+Las imágenes se muestran con la URL que da la API (`photo_url`, `front_url`, `photos[i]`...) en `<img src>`: el navegador manda la cookie solo, por el proxy de Vite.
+
+### Paso único después de hacer pull: contraseña de Redis (2026-12-03)
+Redis ahora exige contraseña, porque los workers se conectan a él por Tailscale. `docker compose` no arranca hasta que la pongas:
+
+1. Genera una: `python -c "import secrets; print(secrets.token_hex(24))"`.
+2. En `infra/.env` agrega `REDIS_PASSWORD=<la contraseña>`.
+3. En `backend/.env` (y en el `.env` de cada worker) cambia `REDIS_URL` a `redis://:<la contraseña>@<IP>:6379/0`. Fíjate en los dos puntos antes de la contraseña.
+4. En `backend/.env` pon un `INTERNAL_WORKER_TOKEN` (otra contraseña generada igual). Ahora es obligatorio para los workers.
+5. Recrea Redis: `docker compose -f infra/docker-compose.yml up -d --wait redis`.
 
 ### Paso único después de hacer pull (2026-12-03)
 El usuario de migraciones de MySQL ahora se llama `ondressme_migrator`. Si ya habías creado MySQL en tu computadora y no tiene datos, vuelve a crearlo:

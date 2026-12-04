@@ -25,15 +25,13 @@ from app.schemas.closet import (
     SizeOut,
     SizeRef,
 )
-from app.services import private_files
+from app.services import garment_media, private_files
 from app.services.auth import utcnow
+from app.services.errors import ApiError
 
 
-class ClosetError(Exception):
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.message = message
+class ClosetError(ApiError):
+    """Error del clóset y outfits; mismo comportamiento que ApiError."""
 
 
 # Cargar los catálogos de cada prenda en pocas consultas, no una por prenda (problema "N+1").
@@ -69,6 +67,7 @@ def to_out(garment: Garment) -> GarmentOut:
         model_status=garment.model_status,
         seasons=sorted(season.code for season in garment.seasons),
         styles=sorted(style.code for style in garment.styles),
+        **garment_media.urls(garment),
         created_at=garment.created_at,
         updated_at=garment.updated_at,
     )
@@ -134,6 +133,8 @@ def list_garments(
     favorite: bool | None = None,
     season: str | None = None,
     style: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Garment]:
     query = (
         select(Garment)
@@ -153,14 +154,15 @@ def list_garments(
         query = query.where(Garment.seasons.any(Season.code == season))
     if style:
         query = query.where(Garment.styles.any(Style.code == style))
-    return list(db.scalars(query))
+    return list(db.scalars(query.limit(limit).offset(offset)))
 
 
-def get_garment(db: Session, person_id: int, garment_uuid) -> Garment:
+def get_garment(db: Session, person_id: int, garment_uuid, deleted: bool = False) -> Garment:
     # Filtra también por dueño: una prenda ajena responde 404, igual que una que no existe.
     garment = db.scalar(
         select(Garment)
-        .where(Garment.uuid == garment_uuid, Garment.person_id == person_id, Garment.deleted_at.is_(None))
+        .where(Garment.uuid == garment_uuid, Garment.person_id == person_id,
+               Garment.deleted_at.is_not(None) if deleted else Garment.deleted_at.is_(None))
         .options(*_LOAD)
     )
     if garment is None:
@@ -255,3 +257,8 @@ def delete_garment(db: Session, garment: Garment) -> dict[str, int]:
     db.flush()
     return {"outfits_updated": len(affected), "outfits_deleted": outfits_deleted, "listings_withdrawn": withdrawn}
 
+
+
+def restore_garment(garment: Garment) -> None:
+    """Deshacer el borrado. Los outfits que se borraron y las publicaciones retiradas no vuelven solos."""
+    garment.deleted_at = None

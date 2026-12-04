@@ -64,21 +64,3 @@ async def analyze_colorimetry(
         raise
     except Exception as error:
         raise _wrap_errors(error)
-
-
-@router.get("/profile/{profile_id}")
-def get_profile(profile_id: str) -> None:
-    del profile_id
-    raise HTTPException(
-        status_code=501,
-        detail="Profile persistence is reserved for a later implementation phase",
-    )
-
-
-@router.get("/wardrobe")
-def get_wardrobe(profile_id: str) -> None:
-    del profile_id
-    raise HTTPException(
-        status_code=501,
-        detail="Wardrobe persistence is reserved for a later implementation phase",
-    )

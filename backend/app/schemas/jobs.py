@@ -11,12 +11,6 @@ JobKind = Literal["avatar", "garment_3d", "garment_fit", "outfit"]
 JobStatus = Literal["queued", "running", "completed", "failed"]
 
 
-class OutfitJobRequest(BaseModel):
-    profile_id: str = Field(min_length=1)
-    wardrobe_item_ids: list[str] = Field(default_factory=list)
-    preferences: dict[str, Any] = Field(default_factory=dict)
-
-
 class JobProgress(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

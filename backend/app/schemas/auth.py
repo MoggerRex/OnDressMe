@@ -13,6 +13,31 @@ PHONE = re.compile(r"^\+[1-9]\d{7,14}$")  # E.164: +525512345678
 HEX_COLOR = re.compile(r"^#[0-9a-f]{6}$")
 
 
+def check_phone(value: str | None) -> str | None:
+    if value is None or value == "":
+        return None
+    value = re.sub(r"[\s().-]", "", value)
+    if not PHONE.match(value):
+        raise ValueError("Use international format, for example +525512345678")
+    return value
+
+
+def check_username(value: str) -> str:
+    value = value.lower()
+    if not USERNAME.match(value):
+        raise ValueError("3 to 30 characters: letters, numbers, '_' or '.'")
+    return value
+
+
+def check_hex(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.lower()
+    if not HEX_COLOR.match(value):
+        raise ValueError("Use #rrggbb")
+    return value
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -33,12 +58,7 @@ class _RegisterBase(_Strict):
     @field_validator("phone")
     @classmethod
     def _phone(cls, value: str | None) -> str | None:
-        if value is None or value == "":
-            return None
-        value = re.sub(r"[\s().-]", "", value)
-        if not PHONE.match(value):
-            raise ValueError("Use international format, for example +525512345678")
-        return value
+        return check_phone(value)
 
 
 class RegisterPersonal(_RegisterBase):
@@ -51,10 +71,7 @@ class RegisterPersonal(_RegisterBase):
     @field_validator("username")
     @classmethod
     def _username(cls, value: str) -> str:
-        value = value.lower()
-        if not USERNAME.match(value):
-            raise ValueError("3 to 30 characters: letters, numbers, '_' or '.'")
-        return value
+        return check_username(value)
 
 
 class RegisterStore(_RegisterBase):

@@ -33,7 +33,7 @@
       "enum": ["queued", "running", "completed", "failed"]
     },
     "AssetRef": {
-      "description": "Ruta relativa al storage central (p. ej. uploads/<job_id>.jpg). Nunca absoluta ni con '..'.",
+      "description": "Ruta relativa al almacenamiento del backend (p. ej. avatars/<uuid>/upload.webp). Nunca absoluta ni con '..'. Los workers no la abren directamente: la piden por la API interna.",
       "type": "string",
       "minLength": 1,
       "pattern": "^(?![/\\\\])(?!.*(^|[/\\\\])\\.\\.([/\\\\]|$)).+$"
@@ -48,7 +48,7 @@
       "additionalProperties": false
     },
     "JobInput": {
-      "description": "Parámetros con los que se creó el job. Campos extra según kind (wardrobe_item_ids, preferences, garment_id, avatar_id, fit…).",
+      "description": "Parámetros con los que se creó el job. Campos extra según kind. Jobs con storage=\"private\" (avatar, garment_3d): account, output_dir y avatar o garment; el worker baja cada asset_refs[i] con GET /api/internal/jobs/{id}/inputs/{i} y sube resultados con PUT /api/internal/jobs/{id}/outputs/{nombre} (ver docs/api.md, sección Workers).",
       "type": "object",
       "properties": {
         "profile_id": { "type": "string", "minLength": 1 },

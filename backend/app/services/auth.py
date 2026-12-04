@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.database.models import Account, AccountSession, Consent, Person, PrivacyNotice, Store
 from app.schemas.auth import RegisterPersonal, RegisterRequest
+from app.services.errors import ApiError
 
 # Parámetros por defecto de argon2-cffi: Argon2id, recomendados por OWASP.
 _hasher = PasswordHasher()
@@ -22,13 +23,8 @@ _DUMMY_HASH = _hasher.hash("not-a-real-password")
 MIN_AGE = 18
 
 
-class AuthError(Exception):
-    """Error que el endpoint traduce a una respuesta HTTP (status + mensaje)."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.message = message
+class AuthError(ApiError):
+    """Error de cuentas; mismo comportamiento que ApiError."""
 
 
 def utcnow() -> datetime:
@@ -44,16 +40,22 @@ def _age(birth: date, today: date) -> int:
     return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
 
 
-def register(db: Session, data: RegisterRequest) -> Account:
-    """Crea account + person/store + consent en una sola transacción: o todo o nada."""
-    if isinstance(data, RegisterPersonal) and _age(data.birth_date, utcnow().date()) < MIN_AGE:
-        raise AuthError(422, f"You must be at least {MIN_AGE} years old")
-
+def current_notice(db: Session) -> PrivacyNotice:
+    """El aviso de privacidad vigente: el más reciente que ya entró en vigor."""
     notice = db.scalar(
         select(PrivacyNotice).where(PrivacyNotice.effective_from <= utcnow()).order_by(PrivacyNotice.effective_from.desc())
     )
     if notice is None:
         raise AuthError(503, "No privacy notice is published yet")
+    return notice
+
+
+def register(db: Session, data: RegisterRequest) -> Account:
+    """Crea account + person/store + consent en una sola transacción: o todo o nada."""
+    if isinstance(data, RegisterPersonal) and _age(data.birth_date, utcnow().date()) < MIN_AGE:
+        raise AuthError(422, f"You must be at least {MIN_AGE} years old")
+
+    notice = current_notice(db)
 
     account = Account(type=data.type, email=data.email, password_hash=_hasher.hash(data.password), phone=data.phone)
     if isinstance(data, RegisterPersonal):
@@ -72,6 +74,22 @@ def register(db: Session, data: RegisterRequest) -> Account:
 
     db.add(Consent(account_id=account.id, privacy_notice_id=notice.id, purpose="general", granted_at=utcnow()))
     return account
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def check_password(account: Account, password: str) -> None:
+    """Para acciones delicadas con sesión iniciada (cambiar contraseña o correo, borrar la cuenta)."""
+    try:
+        _hasher.verify(account.password_hash, password)
+    except VerificationError as error:
+        raise AuthError(403, "Incorrect password") from error
+
+
+def token_hash(token: str) -> bytes:
+    return _token_hash(token)
 
 
 def authenticate(db: Session, email: str, password: str) -> Account:

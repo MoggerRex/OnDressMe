@@ -1,6 +1,7 @@
 """Contrato de outfits. Las prendas se referencian por su uuid; la ocasión por su code."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,3 +47,10 @@ class OutfitOut(BaseModel):
     items: list[OutfitItemOut]
     created_at: datetime
     updated_at: datetime
+
+
+class OutfitSuggestionRequest(_Strict):
+    """Cuerpo de POST /api/outfits/jobs: prendas a combinar (vacío = todo el clóset) y preferencias libres."""
+
+    garments: list[UUID] = Field(default_factory=list, max_length=200)
+    preferences: dict[str, Any] = Field(default_factory=dict)

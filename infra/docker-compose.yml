@@ -1,7 +1,8 @@
 services:
   redis:
     image: redis:7-alpine
-    command: redis-server --appendonly yes
+    # Contraseña obligatoria: los workers GPU se conectan a Redis por Tailscale.
+    command: redis-server --appendonly yes --requirepass "${REDIS_PASSWORD:?Falta REDIS_PASSWORD en infra/.env}"
     restart: unless-stopped
     ports:
       - "${REDIS_BIND_IP:-127.0.0.1}:6379:6379"

@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** 8 (2026-12-03). **Todas las tablas de este diccionario están creadas** (29, en 8 migraciones). Cada cambio nuevo: primero aquí, luego una migración.
+> **Versión:** 9 (2026-12-03). **Todas las tablas de este diccionario están creadas** (29, en 8 migraciones) **y tienen API** ([`api.md`](api.md)). Cada cambio nuevo: primero aquí, luego una migración.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -144,17 +144,17 @@ Resumen del texto vigente de la [LFPDPPP](https://www.diputados.gob.mx/LeyesBibl
 Un túnel público también cuenta como abrirla. Entre paréntesis, artículos de la LFPDPPP.
 
 - [ ] Aviso de privacidad integral y simplificado, con identidad y domicilio del responsable (14–16). Hay un [borrador](aviso-privacidad.md)
-- [ ] Consentimiento expreso para rostro y cuerpo, guardado en `consent` (8)
+- [x] Consentimiento expreso para rostro y cuerpo, guardado en `consent` (8): `/api/consents`; falta la casilla en el frontend
 - [ ] Si se usan personas reales en pruebas o demos: su consentimiento y sus archivos fuera del repositorio (6, 8, 18). El equipo indica que los modelos actuales son personas ficticias
-- [ ] Borrado automático de fotos de rostro y cuerpo, también cuando el procesamiento falla (10, 12)
-- [ ] Archivos privados servidos solo a su dueño, con sesión iniciada (18). Hecho para capturas de outfits; falta para el resto
-- [ ] Autenticación en toda la API; cada quien accede solo a sus datos (18)
-- [ ] Token de workers obligatorio y contraseñas en Redis y MySQL (18)
-- [ ] Revisar el tipo real del archivo y quitar metadatos EXIF, que pueden incluir ubicación (12, 18)
+- [x] Borrado automático de fotos de rostro y cuerpo, también cuando el procesamiento falla (10, 12). La de colorimetría nunca se guarda; la del avatar se borra al terminar el job
+- [x] Archivos privados servidos solo a su dueño, con sesión iniciada (18). Todos en `backend/private/`; nada de usuarios en `/storage`
+- [x] Autenticación en toda la API; cada quien accede solo a sus datos (18). Públicos solo el catálogo, el feed, las tiendas y el análisis de colorimetría sin guardar
+- [x] Token de workers obligatorio y contraseñas en Redis y MySQL (18)
+- [x] Revisar el tipo real del archivo y quitar metadatos EXIF, que pueden incluir ubicación (12, 18)
 - [ ] Responsable de solicitudes ARCO (29); respuesta en 20 días hábiles (31)
-- [ ] Borrado o anonimización de cuentas, incluidos archivos y respaldos (24 en adelante)
+- [x] Borrado o anonimización de cuentas, incluidos archivos (24 en adelante): `DELETE /api/account`. Los respaldos rotan a los 14 días
 - [ ] Procedimiento ante vulneraciones (19) y acuerdo de confidencialidad del equipo (20)
-- [ ] No guardar el resultado de colorimetría con tono de piel en el `localStorage` del navegador cuando haya cuentas (18)
+- [ ] No guardar el resultado de colorimetría con tono de piel en el `localStorage` del navegador cuando haya cuentas (18). La API ya lo guarda (`/api/colorimetry/me`); falta el cambio en el frontend
 - [ ] Revisión legal, incluidos los proveedores por los que pasan los datos (35, 36)
 
 ## 4. Avatar y colorimetría
@@ -376,6 +376,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
 | 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); marketplace creado (`SET NULL` en `listing.garment_id`, moneda solo `MXN`, primer índice explícito); social creado con índice funcional para el par de amigos; **todas las tablas del diccionario creadas**; llaves foráneas con `RESTRICT` |
+| 2026-12-03 (API) | **Cerrar la cuenta** borra el contenido y los archivos al instante (sin periodo de bloqueo) y anonimiza `account`, `person`/`store`, que se quedan porque `consent` apunta a ellos; **revocar un consentimiento** borra lo obtenido con él (`face_photo` → `colorimetry`, `body_photo_avatar` → `avatar`); toda imagen subida se vuelve a codificar como WebP (sin EXIF); las fotos de entrada de los jobs se borran al terminar aunque fallen; perfiles de personas solo con sesión, tiendas y feed públicos; el contacto de una publicación solo con sesión; quien envía una solicitud de amistad no ve el rechazo; los del plan ven la captura de los outfits elegidos para él; se agrega `Listing.account` (relación, sin cambio en la base) |
 
 ## 11. Preguntas abiertas
 
