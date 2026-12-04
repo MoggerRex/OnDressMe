@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`, `outfit`, `outfit_garment`, `listing`, `listing_photo`, `favorite_listing`, `favorite_store`.
+> **Versión:** 8 (2026-12-03). **Todas las tablas de este diccionario están creadas** (29, en 8 migraciones). Cada cambio nuevo: primero aquí, luego una migración.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -318,31 +318,31 @@ Puentes (`person_id`, `listing_id`) y (`person_id`, `store_id`), PK compuesta, c
 
 ## 8. Social
 
-### `friendship` ✅
+### `friendship` ✅ **creada** (migración `1aeefd93ef56`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | requester_id | FK `person` | sí | |
 | addressee_id | FK `person` | sí | Distinto de quien envía |
-| status | VARCHAR(10) | sí | `pending` \| `accepted` \| `rejected` |
-| responded_at | DATETIME(6) | no | |
+| status | VARCHAR(10) | sí | `pending` \| `accepted` \| `rejected`. Por defecto `pending` |
+| responded_at | DATETIME(6) | no | NULL si y solo si está `pending` (`ck_friendship_responded_at`) |
 
-Índice único sobre el par ordenado (id menor, id mayor), para que A→B y B→A no existan a la vez. Bloquear usuarios: ❓ P3.
+Índice único **funcional** `uq_friendship_pair` sobre `(LEAST(requester_id, addressee_id), GREATEST(...))`: A→B y B→A dan la misma llave, así que no pueden existir a la vez. Además, `ck_friendship_not_self` impide una solicitud a uno mismo. Ambas llaves usan `CASCADE` (sin archivos). Bloquear usuarios: ❓ P3.
 
-### `plan` [uuid] [soft delete] ✅
+### `plan` [uuid] [soft delete] ✅ **creada** (migración `1aeefd93ef56`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | host_id | FK `person` | sí | |
 | title | VARCHAR(80) | sí | |
-| outfit_id | FK `outfit` | no | Obligatorio al crear; se oculta si después se borra |
+| outfit_id | FK `outfit` | no | Obligatorio al crear (backend); `ON DELETE SET NULL` |
 | starts_at | DATETIME(6) | sí | UTC |
 
-### `plan_participant` ✅
+### `plan_participant` ✅ **creada** (migración `1aeefd93ef56`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | plan_id | FK `plan` | sí | PK compuesta con `person_id` |
 | person_id | FK `person` | sí | Debe ser amigo del anfitrión (lo revisa el backend) |
-| outfit_id | FK `outfit` | no | Qué va a usar 🔶 |
-| status | VARCHAR(10) | sí | `invited` \| `accepted` \| `declined` |
+| outfit_id | FK `outfit` | no | Qué va a usar 🔶. `ON DELETE SET NULL` |
+| status | VARCHAR(10) | sí | `invited` \| `accepted` \| `declined`. Por defecto `invited` |
 
 No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, como los jobs.
 
@@ -375,7 +375,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); marketplace creado (`SET NULL` en `listing.garment_id`, moneda solo `MXN`, primer índice explícito); llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); marketplace creado (`SET NULL` en `listing.garment_id`, moneda solo `MXN`, primer índice explícito); social creado con índice funcional para el par de amigos; **todas las tablas del diccionario creadas**; llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 

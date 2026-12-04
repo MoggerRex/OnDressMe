@@ -7,7 +7,7 @@ Correr desde backend/:  alembic upgrade head
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import Column, create_engine, pool
 
 import app.database.models  # noqa: F401  registra todas las tablas en Base.metadata
 from app.core.config import settings
@@ -17,9 +17,23 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+def include_object(obj, name, type_, reflected, compare_to):
+    """Omite la comparación de índices funcionales (p. ej. uq_friendship_pair).
+
+    Alembic no sabe leerlos de vuelta desde MySQL y propondría borrarlos y recrearlos en cada migración.
+    Solo se omiten cuando existen en ambos lados (compare_to): si falta en la base, sí se crea.
+    """
+    if type_ == "index" and compare_to is not None:
+        model_index = compare_to if reflected else obj
+        if any(not isinstance(expr, Column) for expr in model_index.expressions):
+            return False
+    return True
+
+
 COMPARE = {
     "target_metadata": Base.metadata,
     "render_item": render_item,
+    "include_object": include_object,
     "compare_type": True,  # detectar también cambios de tipo, p. ej. VARCHAR(80) -> VARCHAR(120)
 }
 

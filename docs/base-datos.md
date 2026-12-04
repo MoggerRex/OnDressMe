@@ -79,6 +79,8 @@ Autogenerate solo crea estructura. Los **datos iniciales** de un catálogo se ag
 
 **Índices:** cada llave foránea, `unique` y PK ya crea su índice. Agrega uno a mano (`Index(...)` en `__table_args__`) solo para una consulta frecuente que filtra u ordena por columnas sin índice, y confírmalo con `EXPLAIN SELECT ...` (columna `key`).
 
+**Índices funcionales** (sobre una expresión, como `uq_friendship_pair`): Alembic no sabe leerlos de vuelta desde MySQL, así que `migrations/env.py` omite compararlos cuando ya existen. Si cambias uno, escribe la migración a mano.
+
 Alembic guarda en la tabla `alembic_version` la última migración aplicada; así cada computadora sabe cuáles le faltan.
 
 **Si una migración falla a la mitad:** MySQL no deshace los `CREATE TABLE` que sí alcanzaron a correr y Alembic no la marca como aplicada, así que reintentar falla con *"Table already exists"*. Revisa el error original, borra a mano las tablas que quedaron (si están vacías), corrige y vuelve a correr. Pasó con `size.system` el 2026-12-03.
@@ -143,6 +145,8 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Quinta migración: catálogos de prendas (`category`, `garment_type`, `size`, `season`, `style`, `occasion`), `garment` y sus puentes (2026-12-03, revisión `f44d6477fdba`)
 - [x] Sexta migración: `outfit` y `outfit_garment` (2026-12-03, revisión `b95edf50d061`)
 - [x] Séptima migración: `listing`, `listing_photo`, `favorite_listing`, `favorite_store` (2026-12-03, revisión `622aadd06181`)
-- [ ] Siguientes: social (`friendship`, `plan`, `plan_participant`)
+- [x] Octava migración: `friendship`, `plan`, `plan_participant` (2026-12-03, revisión `1aeefd93ef56`). **Esquema completo: 29 tablas**
+- [ ] Regla de borrado de prendas en outfits y publicaciones (con la API del clóset)
+- [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

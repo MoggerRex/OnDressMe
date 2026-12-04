@@ -17,3 +17,4 @@ from app.database.models.garment import Garment  # noqa: F401
 from app.database.models.outfit import Outfit, OutfitGarment  # noqa: F401
 from app.database.models.listing import Listing, ListingPhoto  # noqa: F401
 from app.database.models.favorite import FavoriteListing, FavoriteStore  # noqa: F401
+from app.database.models.social import Friendship, Plan, PlanParticipant  # noqa: F401
