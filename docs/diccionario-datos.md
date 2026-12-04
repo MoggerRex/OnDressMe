@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -88,17 +88,17 @@ El índice único de `email` ya ignora mayúsculas y acentos (`utf8mb4_0900_ai_c
 | banner_path | VARCHAR(255) | no | |
 | banner_color_hex | CHAR(7) | no | Misma regla que `person` ✅ |
 
-### `account_token` — verificar correo, cambiar correo, recuperar contraseña 🔶
+### `account_token` — verificar correo, cambiar correo, recuperar contraseña ✅ **creada** (migración `5b3daaeeb39b`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | |
 | type | VARCHAR(20) | sí | `verify_email` \| `change_email` \| `reset_password` |
-| new_email | VARCHAR(254) | no | Solo para `change_email`. `account.email` conserva el anterior hasta verificar el nuevo |
+| new_email | VARCHAR(254) | no | Obligatorio en `change_email` y prohibido en los demás (`ck_account_token_new_email`). `account.email` conserva el anterior hasta verificar el nuevo |
 | token_hash | BINARY(32) | sí | Único. SHA-256 del token: una filtración de la base no sirve para entrar |
 | expires_at | DATETIME(6) | sí | |
 | used_at | DATETIME(6) | no | Un solo uso |
 
-### `account_session` — sesiones abiertas 🔶
+### `account_session` — sesiones abiertas ✅ **creada** (migración `5b3daaeeb39b`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | |
@@ -106,21 +106,23 @@ El índice único de `email` ya ignora mayúsculas y acentos (`utf8mb4_0900_ai_c
 | expires_at | DATETIME(6) | sí | |
 | revoked_at | DATETIME(6) | no | Permite "cerrar sesión en todos los dispositivos" |
 
-### `privacy_notice` — versiones publicadas 🔶
+### `privacy_notice` — versiones publicadas ✅ **creada** (migración `5b3daaeeb39b`). `id` SMALLINT, como los catálogos
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | version | VARCHAR(20) | sí | Único |
 | document_path | VARCHAR(255) | sí | |
 | effective_from | DATETIME(6) | sí | |
 
-### `consent` — prueba de aceptación 🔶
+### `consent` — prueba de aceptación ✅ **creada** (migración `5b3daaeeb39b`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | |
 | privacy_notice_id | FK `privacy_notice` | sí | Qué versión se aceptó |
 | purpose | VARCHAR(30) | sí | `general` \| `face_photo` \| `body_photo_avatar` |
 | granted_at | DATETIME(6) | sí | |
-| revoked_at | DATETIME(6) | no | |
+| revoked_at | DATETIME(6) | no | Posterior a `granted_at` (`ck_consent_revoked_after_granted`) |
+
+Las filas de `consent` son evidencia legal: no se borran ni se editan, salvo `revoked_at`. Aceptar de nuevo crea otra fila.
 
 ### Notas legales (México)
 Resumen del texto vigente de la [LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf) (última reforma DOF 14-11-2025). **No es asesoría legal: un abogado debe revisarlo antes de abrir la plataforma.**
@@ -368,7 +370,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person` y `store` creadas; llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice` y `consent` creadas; llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 

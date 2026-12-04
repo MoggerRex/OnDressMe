@@ -132,6 +132,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] SQLAlchemy 2.1 + Alembic 1.20 + PyMySQL en `backend/`, probado contra MySQL (2026-12-03)
 - [x] Primera migración: `account` (2026-12-03, revisión `110df08f71ff`)
 - [x] Segunda migración: `person` y `store` (2026-12-03, revisión `c49ce004a8d5`)
-- [ ] Siguientes: `account_token`, `account_session`, `privacy_notice`, `consent`
+- [x] Tercera migración: `account_token`, `account_session`, `privacy_notice`, `consent` (2026-12-03, revisión `5b3daaeeb39b`)
+- [ ] Siguientes: avatar y colorimetría (`avatar`, `color_season`, `color_variant`, `colorimetry`)
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

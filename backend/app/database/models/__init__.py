@@ -5,3 +5,7 @@ Al agregar un archivo en esta carpeta, agrega su import abajo.
 from app.database.models.account import Account  # noqa: F401
 from app.database.models.person import Person  # noqa: F401
 from app.database.models.store import Store  # noqa: F401
+from app.database.models.account_token import AccountToken  # noqa: F401
+from app.database.models.account_session import AccountSession  # noqa: F401
+from app.database.models.privacy_notice import PrivacyNotice  # noqa: F401
+from app.database.models.consent import Consent  # noqa: F401
