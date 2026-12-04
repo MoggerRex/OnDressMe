@@ -1,4 +1,4 @@
-"""Connection to MySQL for the API. It signs in as ondressme_app, which cannot alter tables."""
+"""Conexión de la API a MySQL. Entra como ondressme_app, que no puede modificar tablas."""
 
 from collections.abc import Iterator
 from functools import lru_cache
@@ -11,14 +11,14 @@ from app.core.config import settings
 
 @lru_cache
 def get_engine() -> Engine:
-    # Created on first use, so the API and the tests still start without a database.
+    # Se crea al primer uso, así la API y las pruebas arrancan aunque no haya base de datos.
     if not settings.database_url:
-        raise RuntimeError("DATABASE_URL is missing in backend/.env (see docs/database.md)")
-    # pre_ping: test each connection before use; MySQL closes idle ones after 8 hours.
+        raise RuntimeError("DATABASE_URL falta en backend/.env (ver docs/base-datos.md)")
+    # pre_ping: prueba cada conexión antes de usarla; MySQL cierra las inactivas tras 8 horas.
     return create_engine(settings.database_url, pool_pre_ping=True)
 
 
 def get_session() -> Iterator[Session]:
-    """FastAPI dependency: one session per request. Endpoints call session.commit() themselves."""
+    """Dependencia de FastAPI: una sesión por petición. Cada endpoint llama session.commit() él mismo."""
     with Session(get_engine()) as session:
         yield session

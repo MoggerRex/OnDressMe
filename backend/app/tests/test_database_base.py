@@ -1,4 +1,4 @@
-"""Shared database pieces. No MySQL needed: these only check the Python side."""
+"""Piezas compartidas de la base. No necesitan MySQL: solo revisan el lado de Python."""
 
 import uuid
 from unittest import mock
@@ -25,7 +25,7 @@ def test_fallback_uuid7_for_python_before_3_14():
     with mock.patch.object(base, "uuid", mock.Mock(wraps=uuid, spec=["UUID"])):
         values = [new_uuid7() for _ in range(3)]
     assert all(value.version == 7 for value in values)
-    assert values[0].bytes[:6] <= values[-1].bytes[:6]  # starts with the time
+    assert values[0].bytes[:6] <= values[-1].bytes[:6]  # empieza con la hora
 
 
 def test_constraint_names_and_column_types():

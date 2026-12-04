@@ -1,4 +1,4 @@
-"""`account`: how someone signs in. See docs/data-dictionary.md, section 3."""
+"""`account`: cómo inicia sesión alguien. Ver docs/diccionario-datos.md, sección 3."""
 
 from datetime import datetime
 
@@ -13,16 +13,16 @@ ACCOUNT_TYPES = ("personal", "store")
 class Account(PublicUuid, Timestamps, SoftDelete, Base):
     __tablename__ = "account"
     __table_args__ = (
-        # The name "type" becomes ck_account_type through the naming convention in base.py.
+        # El nombre "type" se vuelve ck_account_type por la convención de nombres de base.py.
         CheckConstraint(f"type IN {ACCOUNT_TYPES}", name="type"),
     )
 
     id: Mapped[int] = mapped_column(ID, primary_key=True)
     type: Mapped[str] = mapped_column(String(10))
-    # The backend saves it lowercase. The unique index also ignores case (utf8mb4_0900_ai_ci).
+    # El backend lo guarda en minúsculas. El índice único además ignora mayúsculas (utf8mb4_0900_ai_ci).
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    # Argon2id hash, never the password itself.
+    # Hash Argon2id, nunca la contraseña.
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(UTC_DATETIME)
-    # Format +525512345678 (E.164: at most 15 digits plus "+").
+    # Formato +525512345678 (E.164: máximo 15 dígitos más "+").
     phone: Mapped[str | None] = mapped_column(String(16))

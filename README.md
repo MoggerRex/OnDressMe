@@ -44,39 +44,39 @@ y estados, pero no almacena fotografias ni archivos 3D.
 
 Los workers fallan explicitamente los trabajos hasta que se integre el procesamiento real. No generan resultados simulados.
 
-## Project status (English)
+## Estado del proyecto
 
-> From 2026-12-03 English is the team's default language. Database names and new documents are in English; older documents are still in Spanish.
+> Desde 2026-12-03: documentación en español; nombres de la base de datos (tablas, columnas, valores) en inglés.
 
-| Document | Contents |
+| Documento | Contenido |
 |---|---|
-| [`docs/especificacion-funcional-tecnica.md`](docs/especificacion-funcional-tecnica.md) | Audit of every branch, gaps and roadmap (Spanish) |
-| [`docs/data-dictionary.md`](docs/data-dictionary.md) | Every table and column, decisions and open questions |
-| [`docs/database.md`](docs/database.md) | How to run MySQL with Docker on Linux and Windows |
-| [`docs/aviso-privacidad.md`](docs/aviso-privacidad.md) | Privacy notice draft (Spanish, for Mexican users) |
+| [`docs/especificacion-funcional-tecnica.md`](docs/especificacion-funcional-tecnica.md) | Auditoría de las ramas, huecos y hoja de ruta |
+| [`docs/diccionario-datos.md`](docs/diccionario-datos.md) | Cada tabla y columna, decisiones y preguntas abiertas |
+| [`docs/base-datos.md`](docs/base-datos.md) | Cómo correr MySQL con Docker (Linux y Windows) y crear tablas con Alembic |
+| [`docs/aviso-privacidad.md`](docs/aviso-privacidad.md) | Borrador del aviso de privacidad |
 
-### Done
-- [x] Job contract (`shared/contracts/job.schema.json`) aligned with the backend; workers report status through the internal API
-- [x] Backend starts again with MediaPipe ≥ 0.10.30; colorimetry in two steps with 12 seasonal variants
-- [x] Data dictionary agreed in most areas (draft 5)
-- [x] MySQL 8.4 in Docker with separate users for migrations and the API
-- [x] SQLAlchemy + Alembic configured in `backend/` (no tables yet)
+### Hecho
+- [x] Contrato de jobs (`shared/contracts/job.schema.json`) alineado con el backend; los workers reportan estado por la API interna
+- [x] El backend arranca con MediaPipe ≥ 0.10.30; colorimetría en dos pasos con 12 variantes estacionales
+- [x] Diccionario de datos acordado en la mayoría de las áreas
+- [x] MySQL 8.4 en Docker con usuarios separados para migraciones y API
+- [x] SQLAlchemy + Alembic en `backend/`; tabla `account` creada
 
-### In progress
-- [ ] Database: first tables (`account`, `person`, `store`); remaining open questions in `data-dictionary.md` section 11
-- [ ] Frontend changes listed in section 9 of `data-dictionary.md`
+### En curso
+- [ ] Base de datos: tablas `person` y `store`; preguntas abiertas en la sección 11 de `diccionario-datos.md`
+- [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 
-### Next
-- [ ] Merge the 3D work (`Crear_Ropa_3D_Prueba`) into this monorepo as queue workers
-- [ ] Real sign-in, private file storage and the compliance checklist in `data-dictionary.md`
-- [ ] Shared database on `desktop-vs5lm9k` with daily backups
+### Siguiente
+- [ ] Integrar el trabajo 3D (`Crear_Ropa_3D_Prueba`) a este monorepo como workers de la cola
+- [ ] Inicio de sesión real, almacenamiento privado de archivos y la lista de cumplimiento de `diccionario-datos.md`
+- [ ] Base compartida en `desktop-vs5lm9k` con respaldos diarios
 
-### One-time step after pulling (2026-12-03)
-The MySQL migration user was renamed to `ondressme_migrator`. If you already created MySQL on your computer, it has no data yet, so recreate it:
+### Paso único después de hacer pull (2026-12-03)
+El usuario de migraciones de MySQL ahora se llama `ondressme_migrator`. Si ya habías creado MySQL en tu computadora y no tiene datos, vuelve a crearlo:
 
 ```bash
 docker compose -f infra/docker-compose.yml rm -sf mysql
 docker volume rm infra_mysql-data
-# in infra/.env rename MYSQL_MIGRA_PASSWORD to MYSQL_MIGRATOR_PASSWORD BEFORE starting it
+# en infra/.env renombra MYSQL_MIGRA_PASSWORD a MYSQL_MIGRATOR_PASSWORD ANTES de iniciarlo
 docker compose -f infra/docker-compose.yml up -d --wait mysql
 ```

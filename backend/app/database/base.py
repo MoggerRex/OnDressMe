@@ -1,7 +1,7 @@
-"""Base for every table and the columns many tables share.
+"""Base de todas las tablas y columnas que comparten muchas de ellas.
 
-The conventions come from docs/data-dictionary.md, section 1. Every model inherits from `Base`,
-plus the mixins it needs:
+Las convenciones vienen de docs/diccionario-datos.md, sección 1. Cada modelo hereda de `Base`
+y de los mixins que necesite:
 
     class Garment(PublicUuid, Timestamps, SoftDelete, Base): ...
 """
@@ -14,8 +14,8 @@ from sqlalchemy.dialects.mysql import BIGINT, BINARY, DATETIME, SMALLINT
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
-# Explicit constraint names, so a later migration can find and change them.
-# MySQL always calls the primary key PRIMARY, so "pk" only matters for other engines.
+# Nombres explícitos de restricciones, para que una migración posterior pueda encontrarlas y cambiarlas.
+# MySQL siempre llama PRIMARY a la llave primaria; "pk" solo importa en otros motores.
 NAMING_CONVENTION = {
     "pk": "pk_%(table_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
@@ -24,10 +24,10 @@ NAMING_CONVENTION = {
     "ck": "ck_%(table_name)s_%(constraint_name)s",
 }
 
-# Column types for keys: `id` and every foreign key that points to it must match exactly.
+# Tipos para llaves: `id` y toda llave foránea que apunte a él deben coincidir exactamente.
 ID = BIGINT(unsigned=True)
 CATALOG_ID = SMALLINT(unsigned=True)
-UTC_DATETIME = DATETIME(fsp=6)  # microseconds; the server runs in UTC (docker-compose.yml)
+UTC_DATETIME = DATETIME(fsp=6)  # microsegundos; el servidor corre en UTC (docker-compose.yml)
 
 
 class Base(DeclarativeBase):
@@ -35,7 +35,7 @@ class Base(DeclarativeBase):
 
 
 def new_uuid7() -> uuid.UUID:
-    """UUIDv7: starts with the time, so new rows land at the end of the index instead of at random."""
+    """UUIDv7: empieza con la hora, así las filas nuevas van al final del índice y no en lugares al azar."""
     if hasattr(uuid, "uuid7"):  # Python 3.14+
         return uuid.uuid7()
     import os
@@ -43,13 +43,13 @@ def new_uuid7() -> uuid.UUID:
 
     milliseconds = time.time_ns() // 1_000_000
     value = bytearray(milliseconds.to_bytes(6, "big") + os.urandom(10))
-    value[6] = 0x70 | (value[6] & 0x0F)  # version 7
-    value[8] = 0x80 | (value[8] & 0x3F)  # RFC 4122 variant
+    value[6] = 0x70 | (value[6] & 0x0F)  # versión 7
+    value[8] = 0x80 | (value[8] & 0x3F)  # variante RFC 4122
     return uuid.UUID(bytes=bytes(value))
 
 
 class UuidBinary(TypeDecorator):
-    """Stores a uuid.UUID as BINARY(16): 16 bytes instead of 36 characters."""
+    """Guarda un uuid.UUID como BINARY(16): 16 bytes en lugar de 36 caracteres."""
 
     impl = BINARY
     cache_ok = True
@@ -65,13 +65,13 @@ class UuidBinary(TypeDecorator):
 
 
 class PublicUuid:
-    """[uuid] tables: the identifier the API shows. `id` never leaves the backend."""
+    """Tablas [uuid]: el identificador que muestra la API. `id` nunca sale del backend."""
 
     uuid: Mapped[uuid.UUID] = mapped_column(UuidBinary(), unique=True, default=new_uuid7)
 
 
 class Timestamps:
-    """MySQL fills both columns itself, so they are right even for rows changed outside the API."""
+    """MySQL llena ambas columnas, así son correctas incluso si una fila se cambia fuera de la API."""
 
     created_at: Mapped[datetime] = mapped_column(UTC_DATETIME, server_default=text("CURRENT_TIMESTAMP(6)"))
     updated_at: Mapped[datetime] = mapped_column(
@@ -80,15 +80,15 @@ class Timestamps:
 
 
 class SoftDelete:
-    """[soft delete] tables: NULL = active."""
+    """Tablas [soft delete]: NULL = activo."""
 
     deleted_at: Mapped[datetime | None] = mapped_column(UTC_DATETIME)
 
 
 def render_item(type_, obj, autogen_context):
-    """Alembic: write UuidBinary in migrations as a plain MySQL type.
+    """Alembic: escribe UuidBinary en las migraciones como un tipo normal de MySQL.
 
-    Migrations must not import app code: if UuidBinary is renamed one day, old migrations would break.
+    Las migraciones no deben importar código de la app: si un día se renombra UuidBinary, las viejas fallarían.
     """
     if type_ == "type" and isinstance(obj, UuidBinary):
         autogen_context.imports.add("from sqlalchemy.dialects import mysql")

@@ -1,6 +1,6 @@
 # Aviso de privacidad — OnDressMe (BORRADOR)
 
-> Borrador para una presentación académica. **No está en vigor** y no lo ha revisado un abogado. Describe el funcionamiento **previsto**: parte de lo que promete todavía no está programado (ver la lista de cumplimiento en [`data-dictionary.md`](data-dictionary.md)). No debe mostrarse a usuarios reales como si ya se cumpliera.
+> Borrador para una presentación académica. **No está en vigor** y no lo ha revisado un abogado. Describe el funcionamiento **previsto**: parte de lo que promete todavía no está programado (ver la lista de cumplimiento en [`diccionario-datos.md`](diccionario-datos.md)). No debe mostrarse a usuarios reales como si ya se cumpliera.
 
 **Versión:** 0.2 · **Fecha:** 2026-12-03
 

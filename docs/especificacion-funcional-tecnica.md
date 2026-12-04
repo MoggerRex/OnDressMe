@@ -27,7 +27,7 @@
 3. **La generación de prendas desde fotos ya existe** en `Crear_Ropa_3D_Prueba` (sección 1.6): foto de frente y espalda → patrón paramétrico → costura en Blender → textura, sin InstantMesh ni Garment3DGen. Cubre cinco tipos de prenda. Todavía no está integrada en el monorepo. `/generate-garment` sigue rechazando imágenes sueltas con HTTP 422.
 4. **El avatar 3D funciona**, e incluye un módulo específico de complexión para cuerpos voluminosos o poco comunes: `services/body_shape.py` y `POST /adjust-avatar`. Existe en `NoMas_3D_Object` y `Crear_Ropa_3D_Prueba`; `NoMas_3D_ObjectLeo` no lo tenía en el commit auditado.
 5. **El clóset virtual 3D de Leo** (`src/features/closet/room/`) es puramente de frontend. Carga GLB/OBJ locales en memoria, las cuelga de barras con un "drapeado" procedural por corte (playera manga corta / manga larga) y **no llama a ningún backend** (el propio código lo dice en `ClosetPage.jsx`).
-6. **No hay base de datos todavía.** El diseño está en [`data-dictionary.md`](data-dictionary.md). Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
+6. **No hay base de datos todavía.** El diseño está en [`diccionario-datos.md`](diccionario-datos.md). Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
 7. **Los workers del monorepo son stubs** que marcan todos los jobs como `failed` a propósito (`workers/avatar/worker.py`, `workers/outfits/worker.py`). El código real del avatar vive en el servidor 3D y no está conectado a la cola.
 
 ---
@@ -50,7 +50,7 @@
 | Clóset | Editar y borrar prendas; filtro de favoritas |
 | Perfil | Banner con foto o color; controles de complexión (con rangos distintos a los del backend) |
 
-**Desconexiones:** las diferencias con los datos acordados están en la sección 9 del [diccionario de datos](data-dictionary.md).
+**Desconexiones:** las diferencias con los datos acordados están en la sección 9 del [diccionario de datos](diccionario-datos.md).
 
 ### 1.2 `backend` — API central (FastAPI + Redis)
 
@@ -215,7 +215,7 @@ Cada módulo indica **[Implementado]** o **[Pendiente]** por regla.
 - **[Implementado – frontend]** `ColorimetryFlow.jsx`: pide la foto mientras se contesta el cuestionario, muestra consejos durante el análisis y guarda el resultado en `localStorage`. Desde el resultado se puede probar un look en Studio o buscar prendas en el clóset, y el color del banner puede salir de la paleta.
 - **Limitaciones:** los colores de las paletas son aproximados y la calibración se hizo con pocas fotos. Las claves del contrato siguen en español (`Primavera`, `Cálido`).
 - **[Pendiente]**
-  - Guardar el resultado en la tabla `colorimetry` (ver `data-dictionary.md`): solo la variante y las puntuaciones; la paleta la sigue generando el backend.
+  - Guardar el resultado en la tabla `colorimetry` (ver `diccionario-datos.md`): solo la variante y las puntuaciones; la paleta la sigue generando el backend.
   - Asociar el resultado a la cuenta y dejar de guardarlo en `localStorage`, porque incluye el tono de piel.
   - Las respuestas y los colores detectados no se guardan (decidido 2026-12-03).
 
@@ -422,7 +422,7 @@ storage/
 
 ### 4.5 Base de datos MySQL
 
-El diseño tabla por tabla está en **[`data-dictionary.md`](data-dictionary.md)**, que es la fuente de verdad. No se escribe DDL hasta acordarlo.
+El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos.md)**, que es la fuente de verdad. No se escribe DDL hasta acordarlo.
 
 **Decisiones (2026-12-02):**
 
@@ -447,8 +447,8 @@ El diseño tabla por tabla está en **[`data-dictionary.md`](data-dictionary.md)
 
 **Archivos 3D (estimación, no medición):** 30 usuarios × 30 prendas × 2–10 MB ≈ 1.8–9 GB. Puede superar el volumen de 5 GB de Railway Hobby, así que los archivos no deben compartir ese volumen.
 
-**Decisión (2026-12-02):** MySQL 8.4 LTS en Docker. **Desde 2026-12-03, tablas, columnas y documentación de la BD en inglés.** La serie 8.0 terminó su soporte en abril de 2026.
-- **Puesta en marcha:** [`database.md`](database.md).
+**Decisión (2026-12-02):** MySQL 8.4 LTS en Docker. **Desde 2026-12-03: nombres de tablas, columnas y valores en inglés; documentación en español.** La serie 8.0 terminó su soporte en abril de 2026.
+- **Puesta en marcha:** [`base-datos.md`](base-datos.md).
 - **Desarrollo:** un contenedor en la computadora de cada quien que programe, con datos ficticios.
 - **Compartida:** otro contenedor en la computadora central Windows, junto a la API y el storage, con respaldo diario copiado a otra máquina.
 - **Acceso público:** por ahora no se usará un servicio de despliegue. Se planea Cloudflare Tunnel hacia el frontend y la API; MySQL, Redis y `/api/internal` no se publican. Railway queda como alternativa futura.
@@ -464,7 +464,7 @@ El diseño tabla por tabla está en **[`data-dictionary.md`](data-dictionary.md)
 3. No hay storage compartido entre el nodo central y los nodos GPU (los GLB del clóset viven en el nodo GPU).
 4. El frontend principal no usa avatares GLB, prendas reales, jobs (`getJob` sin usar) ni el clóset 3D.
 5. La creación de prendas desde fotos existe en `Crear_Ropa_3D_Prueba`, pero no está integrada y cubre cinco tipos.
-6. No hay BD ni autenticación real (la del frontend es demo). El diseño está en `data-dictionary.md`.
+6. No hay BD ni autenticación real (la del frontend es demo). El diseño está en `diccionario-datos.md`.
 7. ✅ Resuelto: `job.schema.json` y `schemas/jobs.py` están alineados.
 
 ### 5.2 Riesgos técnicos
@@ -495,7 +495,7 @@ El diseño tabla por tabla está en **[`data-dictionary.md`](data-dictionary.md)
 3. **Endpoints asíncronos en el nodo central:**
    - `/avatars`, `/garments/{id}/fits` y `/jobs/{id}/events`, con progreso.
    - Timeout en Blender y *visibility timeout* en Redis.
-4. **BD MySQL** + autenticación — **en curso, adelantada**: ✅ MySQL 8.4 en Docker (Linux) → acordar `data-dictionary.md` → SQLAlchemy + Alembic → MySQL compartido en `desktop-vs5lm9k`.
+4. **BD MySQL** + autenticación — **en curso, adelantada**: ✅ MySQL 8.4 en Docker (Linux) → ✅ SQLAlchemy + Alembic → ✅ `account` → resto de tablas según `diccionario-datos.md` → MySQL compartido en `desktop-vs5lm9k`.
 5. **Unificar el frontend:**
    - Portar el visor GLB de `NoMas_3D_Object` y el cuarto 3D de `NoMas_3D_ObjectLeo` a `frontend/src/features/`.
    - Conectar el onboarding (cuerpo y prenda) a los jobs.

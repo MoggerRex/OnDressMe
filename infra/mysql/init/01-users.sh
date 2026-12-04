@@ -1,10 +1,10 @@
 #!/bin/bash
-# Runs ONCE, when the mysql-data volume is empty.
-#   ondressme_migrator: creates and alters tables (Alembic).
-#   ondressme_app:      only reads and writes rows (the API).
+# Se ejecuta UNA vez, cuando el volumen mysql-data está vacío.
+#   ondressme_migrator: crea y modifica tablas (Alembic).
+#   ondressme_app:      solo lee y escribe filas (la API).
 set -euo pipefail
-: "${MYSQL_MIGRATOR_PASSWORD:?MYSQL_MIGRATOR_PASSWORD is missing in infra/.env}"
-: "${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD is missing in infra/.env}"
+: "${MYSQL_MIGRATOR_PASSWORD:?MYSQL_MIGRATOR_PASSWORD falta en infra/.env}"
+: "${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD falta en infra/.env}"
 
 MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot <<SQL
 CREATE USER 'ondressme_migrator'@'%' IDENTIFIED BY '${MYSQL_MIGRATOR_PASSWORD}';

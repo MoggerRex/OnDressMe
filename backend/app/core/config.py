@@ -14,7 +14,7 @@ class Settings:
     host: str = os.getenv("API_HOST", "0.0.0.0")
     port: int = int(os.getenv("API_PORT", "8000"))
     redis_url: str = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
-    # The API signs in as ondressme_app; Alembic as ondressme_migrator (docs/database.md).
+    # The API signs in as ondressme_app; Alembic as ondressme_migrator (docs/base-datos.md).
     database_url: str = os.getenv("DATABASE_URL", "")
     migrations_database_url: str = os.getenv("MIGRATIONS_DATABASE_URL", "")
     storage_path: Path = Path(os.getenv("STORAGE_PATH", "./storage"))

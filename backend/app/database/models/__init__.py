@@ -1,5 +1,5 @@
-"""Every model is imported here, so Alembic sees all the tables.
+"""Aquí se importa cada modelo, para que Alembic vea todas las tablas.
 
-When you add a file in this folder, add its import below.
+Al agregar un archivo en esta carpeta, agrega su import abajo.
 """
 from app.database.models.account import Account  # noqa: F401
