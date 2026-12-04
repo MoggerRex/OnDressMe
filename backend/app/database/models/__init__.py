@@ -15,3 +15,5 @@ from app.database.models.colorimetry import Colorimetry  # noqa: F401
 from app.database.models.garment_catalog import Category, GarmentType, Occasion, Season, Size, Style  # noqa: F401
 from app.database.models.garment import Garment  # noqa: F401
 from app.database.models.outfit import Outfit, OutfitGarment  # noqa: F401
+from app.database.models.listing import Listing, ListingPhoto  # noqa: F401
+from app.database.models.favorite import FavoriteListing, FavoriteStore  # noqa: F401

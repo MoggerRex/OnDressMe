@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`, `outfit`, `outfit_garment`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`, `outfit`, `outfit_garment`, `listing`, `listing_photo`, `favorite_listing`, `favorite_store`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -20,7 +20,7 @@
 - **Los archivos nunca van en la base de datos.** Las columnas `*_path` (`VARCHAR(255)`) guardan una ruta relativa a la carpeta de almacenamiento **del servidor**, no del dispositivo del usuario. Ejemplo: `people/<uuid>/photo.webp`. El backend elige el nombre del archivo; nunca se usa el nombre original.
 - **Listas de valores:** si el equipo administra la lista, es una tabla catálogo. Si el código depende de los valores (estados), es `VARCHAR` + `CHECK`.
 - **Preferencias de interfaz** (tema claro/oscuro): en el `localStorage` del navegador, no en la base de datos.
-- **Borrado entre tablas:** las llaves foráneas usan `RESTRICT` (el valor por defecto de MySQL): no se puede borrar una fila mientras otra apunte a ella. Borrar una cuenta es un proceso del backend que quita primero los datos dependientes y sus archivos, para que no queden archivos huérfanos en el storage. Excepción: en las tablas puente, la llave hacia la fila "dueña" usa `CASCADE` (no tienen archivos).
+- **Borrado entre tablas:** las llaves foráneas usan `RESTRICT` (el valor por defecto de MySQL): no se puede borrar una fila mientras otra apunte a ella. Borrar una cuenta es un proceso del backend que quita primero los datos dependientes y sus archivos, para que no queden archivos huérfanos en el storage. Excepción: en las tablas puente, la llave hacia la fila "dueña" usa `CASCADE` (no tienen archivos). Y `listing.garment_id` usa `SET NULL`: la publicación sobrevive como registro aunque la prenda se borre.
 
 "Oblig." = la columna es `NOT NULL`.
 
@@ -282,11 +282,11 @@ La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, 
 
 ## 7. Marketplace
 
-### `listing` [uuid] [soft delete] ✅
+### `listing` [uuid] [soft delete] ✅ **creada** (migración `622aadd06181`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | Vendedor: persona o tienda |
-| garment_id | FK `garment` | no | Prenda del clóset del vendedor. NULL para artículo nuevo de tienda |
+| garment_id | FK `garment` | no | Prenda del clóset del vendedor. NULL para artículo nuevo de tienda. `ON DELETE SET NULL` |
 | title | VARCHAR(80) | sí | |
 | description | VARCHAR(1000) | sí | |
 | garment_type_id | FK `garment_type` | sí | |
@@ -294,25 +294,27 @@ La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, 
 | brand | VARCHAR(80) | no | |
 | item_condition | VARCHAR(15) | sí | `new_with_tags` \| `like_new` \| `very_good` \| `good` \| `fair` (las cinco del frontend). No `condition`: es palabra clave de SQL |
 | price | DECIMAL(10,2) | sí | Mayor que 0. Nunca `FLOAT` para dinero |
-| currency | CHAR(3) | sí | Por defecto `MXN` 🔶 |
-| status | VARCHAR(10) | sí | `draft` \| `published` \| `sold` \| `withdrawn` |
-| shows_phone | BOOLEAN | sí | |
-| shows_email | BOOLEAN | sí | `CHECK`: al menos uno de los dos es verdadero |
+| currency | CHAR(3) | sí | Por defecto `MXN`. `CHECK`: solo `MXN` por ahora; agregar otra moneda es una migración |
+| status | VARCHAR(10) | sí | `draft` \| `published` \| `sold` \| `withdrawn`. Por defecto `draft` |
+| shows_phone | BOOLEAN | sí | Por defecto falso |
+| shows_email | BOOLEAN | sí | Por defecto verdadero. `CHECK`: al menos uno de los dos es verdadero (`ck_listing_has_contact`) |
+
+**Índice** `ix_listing_status_created_at` (status, created_at): acelera el feed "publicadas, las más nuevas primero". `EXPLAIN` confirma que MySQL lo usa.
 
 - Los datos de contacto se leen de `account`: un teléfono nuevo actualiza todas las publicaciones. Si se muestra el teléfono, el backend exige que exista.
 - Título, tipo, talla y marca se copian de la prenda **a propósito**: una publicación es una foto del momento y no debe cambiar al editar el clóset.
 - Si se borra la prenda, su publicación pasa a `withdrawn`. 🔶
 - Pagos, envíos y chat quedan fuera de la plataforma ✅.
 
-### `listing_photo` 🔶
+### `listing_photo` ✅ **creada** (migración `622aadd06181`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
-| listing_id | FK `listing` | sí | |
+| listing_id | FK `listing` | sí | `RESTRICT`: el backend borra el archivo antes que la fila |
 | photo_path | VARCHAR(255) | sí | Se conserva: los compradores necesitan verla |
 | sort_order | TINYINT UNSIGNED | sí | Único por publicación; la primera es la portada |
 
-### `favorite_listing` y `favorite_store` ✅
-Puentes (`person_id`, `listing_id`) y (`person_id`, `store_id`), con `created_at`. Las prendas propias usan `garment.is_favorite`. Dos tablas en lugar de una genérica "tipo + id", para que la base pueda revisar las llaves foráneas.
+### `favorite_listing` y `favorite_store` ✅ **creada** (migración `622aadd06181`)
+Puentes (`person_id`, `listing_id`) y (`person_id`, `store_id`), PK compuesta, con `created_at` (sin `updated_at`), ambas llaves con `CASCADE`. Las prendas propias usan `garment.is_favorite`. Dos tablas en lugar de una genérica "tipo + id", para que la base pueda revisar las llaves foráneas.
 
 ## 8. Social
 
@@ -373,7 +375,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); marketplace creado (`SET NULL` en `listing.garment_id`, moneda solo `MXN`, primer índice explícito); llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 
