@@ -64,7 +64,7 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 
 ### En curso
 - [x] API de registro, inicio y cierre de sesión (`/api/auth/*`) con contraseñas Argon2id y cookie HttpOnly
-- [ ] Conectar el frontend a `/api/auth` (proxy de Vite; detalles en `docs/base-datos.md` §5)
+- [ ] Conectar el frontend a `/api/auth` (equipo de frontend; ver "Para el frontend" abajo)
 - [ ] Verificación de correo, recuperación de contraseña y límite de intentos
 - [ ] API del clóset, outfits, colorimetría y marketplace sobre la base
 - [ ] Preguntas abiertas en la sección 11 de `diccionario-datos.md`
@@ -74,6 +74,78 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 - [ ] Integrar el trabajo 3D (`Crear_Ropa_3D_Prueba`) a este monorepo como workers de la cola
 - [ ] Inicio de sesión real, almacenamiento privado de archivos y la lista de cumplimiento de `diccionario-datos.md`
 - [ ] Base compartida en `desktop-vs5lm9k` con respaldos diarios
+
+### Para el frontend: conectar el registro y el inicio de sesión
+
+El backend ya tiene `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` y `/api/auth/me` (2026-12-03). El frontend sigue en modo demo (`src/services/auth.js` guarda cuentas en `sessionStorage`). Pasos:
+
+**1. Proxy en `frontend/vite.config.js`.** La sesión viaja en una cookie `HttpOnly` que el navegador solo envía si el frontend y la API parecen el mismo sitio. Hoy el frontend llama a `http://100.82.214.123:8000` desde `localhost:5173`, que son sitios distintos, así que la cookie nunca llegaría. Con el proxy, el navegador solo habla con Vite y Vite reenvía `/api` al backend:
+
+```js
+import { defineConfig, loadEnv } from 'vite'
+// ...los imports actuales
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: 5173,
+      strictPort: true,
+      allowedHosts: ['.trycloudflare.com'],
+      proxy: {
+        // Todo /api excepto /api/internal (solo para los workers; nunca debe salir por el túnel).
+        '^/api/(?!internal)': { target: env.API_PROXY_TARGET || 'http://127.0.0.1:8000', changeOrigin: true },
+      },
+    },
+  }
+})
+```
+
+En `frontend/.env`: `API_PROXY_TARGET=http://<IP-del-backend>:8000` y **quitar** `VITE_API_BASE_URL`. Ventaja extra: con un solo túnel de Cloudflare (al puerto 5173) se publica todo.
+
+**2. Rutas relativas.** En `src/services/api.js` y `colorimetryApi.js`, cambiar `import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'` por `import.meta.env.VITE_API_BASE_URL ?? ''`, para llamar a `/api/...` en el mismo origen.
+
+**3. Reemplazar `src/services/auth.js`** por llamadas reales. La cookie la maneja el navegador; JavaScript no la ve ni la guarda.
+
+```js
+async function request(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  })
+  if (response.status === 204) return null
+  const body = await response.json()
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Check the highlighted fields.')
+  return body
+}
+
+export const registerAccount = (data) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(data) })
+export const login = (email, password) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+export const logout = () => request('/api/auth/logout', { method: 'POST' })
+// Al cargar la app: si responde 401 no hay sesión.
+export const getCurrentAccount = () => request('/api/auth/me').catch(() => null)
+```
+
+**4. Campos del formulario de registro:**
+
+| Campo | Cuenta personal | Tienda | Reglas |
+|---|---|---|---|
+| `type` | `"personal"` | `"store"` | |
+| `email` | sí | sí | Se guarda en minúsculas |
+| `password` | sí | sí | 8 a 128 caracteres |
+| `phone` | opcional | opcional | Internacional: `+525512345678` (acepta espacios y guiones) |
+| `accept_privacy_notice` | sí | sí | Casilla **sin marcar por defecto**; debe ser `true` |
+| `username` | sí | — | 3 a 30: letras, números, `_` o `.` |
+| `name` | sí | sí | Máximo 80 |
+| `birth_date` | sí | — | `"2000-05-01"`; mínimo 18 años |
+| `height_cm` | sí | — | 100 a 250, un decimal |
+| `description` | — | opcional | Máximo 500 |
+
+Una tienda que manda `birth_date` u otro campo de persona recibe `422`.
+
+**5. Respuestas.** Éxito: `201` (registro) o `200` (login, `me`) con `{uuid, type, email, phone, email_verified, person: {uuid, username, name} | null, store: {uuid, name} | null}`. Errores: `409` correo o username ya registrado; `401` credenciales incorrectas o sin sesión; `422` datos inválidos (`detail` es una lista con el campo en `loc` y el motivo en `msg`).
 
 ### Paso único después de hacer pull (2026-12-03)
 El usuario de migraciones de MySQL ahora se llama `ondressme_migrator`. Si ya habías creado MySQL en tu computadora y no tiene datos, vuelve a crearlo:

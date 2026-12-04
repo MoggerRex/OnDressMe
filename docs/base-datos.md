@@ -143,9 +143,7 @@ Una tienda manda `"type": "store"`, `name` y opcionalmente `description`, sin da
 - **Endpoints privados nuevos:** `account: Annotated[Account, Depends(current_account)]` (en `app/api/auth.py`) devuelve la cuenta o responde `401`.
 - **Pruebas:** `test_auth_api.py` corre contra MySQL dentro de una transacción que se deshace al final; si MySQL está apagado, se omiten.
 
-**Pendiente para conectarlo al frontend:**
-1. El navegador solo envía la cookie si frontend y API parecen el mismo sitio. Hoy el frontend llama a `http://100.82.214.123:8000` desde `localhost:5173`, que son sitios distintos. Solución: un *proxy* en `vite.config.js` que reenvíe `/api` al backend (excepto `/api/internal`) y llamar con rutas relativas (`/api/auth/login`) y `credentials: 'include'`. También deja un solo túnel de Cloudflare.
-2. Cambiar `services/auth.js` (modo demo) por llamadas a estos endpoints y agregar los campos que faltan al formulario.
+**Conectar el frontend:** instrucciones paso a paso en el README, sección "Para el frontend: conectar el registro y el inicio de sesión". Le toca al equipo de frontend.
 
 **Pendiente en el backend:** verificar correo y recuperar contraseña (requieren enviar correos), límite de intentos de inicio de sesión, cambiar correo y contraseña, borrar cuenta.
 
@@ -174,7 +172,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Octava migración: `friendship`, `plan`, `plan_participant` (2026-12-03, revisión `1aeefd93ef56`). **Esquema completo: 29 tablas**
 - [x] Migración de datos: aviso de privacidad v0.2 (revisión `0c70ee75e8ff`)
 - [x] Registro, inicio y cierre de sesión en la API, con pruebas contra MySQL (2026-12-03)
-- [ ] Conectar el frontend (proxy de Vite + `services/auth.js`), ver §5
+- [ ] Conectar el frontend (proxy de Vite + `services/auth.js`): instrucciones en el README, a cargo del equipo de frontend
 - [ ] Regla de borrado de prendas en outfits y publicaciones (con la API del clóset)
 - [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`
