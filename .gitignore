@@ -23,17 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
-# Local configuration and runtime data
-.env
-.env.*
-!.env.example
-backend/storage/*
-!backend/storage/.gitkeep
-workers/**/.venv/
-frontend/.vite/
+# Repositorios clonados de Meta y cachés en backend
+backend-sam3d/sam-3d-body/
+backend-sam3d/__pycache__/
+backend-sam3d/services/__pycache__/
+backend-sam3d/tests/__pycache__/
+backend-sam3d/storage/wardrobe/
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.pyd
+# Archivos 3D exportados de prueba
+*.obj
+*.glb
+!backend-sam3d/templates/*.glb

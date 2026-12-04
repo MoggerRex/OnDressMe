@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,21 +27,177 @@ import {
   UserPlus,
   UserRound,
   UsersRound,
+  UserGroup,
   X,
 } from 'lucide-react';
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
 import AuthScreen from '../features/auth/AuthScreen.jsx';
 import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
-import { analyzeColorimetry } from '../services/api.js';
+import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
+import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
+import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
+import useObjectUrl from '../hooks/useObjectUrl.js';
+import {
+  adjustAvatar,
+  createGarmentFromPhotos,
+  generateAvatar,
+  generateGarment,
+  getAvatarState,
+  getGarmentModel,
+  listWardrobe,
+  restoreAvatar,
+} from '../services/ondressmeApi.js';
+import {
+  bodyKeyOf,
+  clearDevice,
+  deleteGarment,
+  deleteGarmentsOtherThan,
+  loadAvatar,
+  loadGarments,
+  saveAvatar,
+  saveGarment,
+} from '../services/deviceStore.js';
+
+// Ícono del clóset (ropero de dos puertas), dibujado con el mismo estilo de trazo que los de lucide
+function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="3" y="2" width="18" height="20" rx="2.5" />
+      <path d="M12 2v20" />
+      <path d="M9 9.5v3" />
+      <path d="M15 9.5v3" />
+    </svg>
+  );
+}
 
 const SECTIONS = [
-  { id: 'studio', label: 'Studio', icon: Sparkles },
-  { id: 'closet', label: 'My closet', icon: Shirt },
+  { id: 'studio', label: 'Studio', icon: Shirt },
+  { id: 'closet', label: 'My closet', icon: WardrobeIcon },
   { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
   { id: 'profile', label: 'Your profile', icon: UserRound },
 ];
 
 const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
+// Generador 3D (backend-sam3d): la opción del formulario → su tipo, y cómo se muestra cada tipo en el clóset.
+const GARMENT_TYPE_IDS = {
+  'Short-sleeve T-shirt': 'tshirt',
+  'Sleeveless T-shirt': 'tank',
+  'Long-sleeve shirt': 'longsleeve',
+  Jacket: 'jacket',
+  Blazer: 'blazer',
+  Pants: 'pants',
+  Shorts: 'shorts',
+  Shoes: 'shoes',
+};
+const GARMENT_3D_INFO = {
+  tshirt: { name: 'T-shirt', category: 'Tops', kind: 'knit' },
+  tank: { name: 'Sleeveless T-shirt', category: 'Tops', kind: 'knit' },
+  longsleeve: { name: 'Long-sleeve shirt', category: 'Tops', kind: 'shirt' },
+  jacket: { name: 'Jacket', category: 'Outerwear', kind: 'blazer' },
+  blazer: { name: 'Blazer', category: 'Outerwear', kind: 'blazer' },
+  pants: { name: 'Pants', category: 'Bottoms', kind: 'trousers' },
+  shorts: { name: 'Shorts', category: 'Bottoms', kind: 'trousers' },
+  shoes: { name: 'Shoes', category: 'Shoes', kind: 'loafers' },
+};
+const SIZE_OPTIONS = ['S', 'M', 'L', 'XL'];
+const FIT_3D_OPTIONS = { Tight: 'tight', Regular: 'regular', Loose: 'loose' };
+const JACKET_FRONT_OPTIONS = ['Open', 'Closed'];
+const EMPTY_CLOSET_DRAFT = { file: null, backFile: null, meshFile: null, garmentType: '', size: 'M', fit: 'Regular', front: 'Open' };
+// Complexión del maniquí SAM 3D: mismos límites que el backend (services/body_shape.py).
+const BODY_SHAPE_CONTROLS = [
+  { key: 'chest', label: 'Chest and back', min: 0.85, max: 1.4 },
+  { key: 'bust', label: 'Bust (cm)', min: 0, max: 11 },
+  { key: 'waist', label: 'Waist', min: 0.8, max: 1.35 },
+  { key: 'hips', label: 'Hips', min: 0.85, max: 1.4 },
+  { key: 'arms', label: 'Arms', min: 0.8, max: 1.7 },
+  { key: 'legs', label: 'Legs', min: 0.8, max: 1.5 },
+];
+const LONG_PRESS_MS = 3000; // mantener presionada una prenda del clóset para que salga su basura
+const JOB_DONE_MS = 1800; // la palomita verde se ve un momento y el círculo se va
+const RECOVER_EVERY_MS = 5000; // si el celular cortó la espera, se pregunta a la compu por la prenda cada 5 s
+const RECOVER_FOR_MS = 20 * 60 * 1000; // … hasta 20 min
+
+// Respuestas del túnel/proxy que cortó la espera (Cloudflare corta a los 100 s): la compu sigue trabajando.
+const GATEWAY_STATUSES = new Set([502, 503, 504, 524]);
+const SENT_AFTER_MS = 10000; // un corte de red antes de esto: la prenda no llegó a la compu
+
+// La compu sigue haciendo la prenda aunque el celular haya cortado la conexión (pantalla bloqueada, otra app,
+// túnel): se espera a que aparezca en su biblioteca una prenda nueva de ese tipo y se descarga.
+async function recoverGarment(avatarId, knownIds, garmentType, signal) {
+  const deadline = Date.now() + RECOVER_FOR_MS;
+  while (Date.now() < deadline && !signal?.aborted) {
+    await new Promise((resolve) => { setTimeout(resolve, RECOVER_EVERY_MS); });
+    if (signal?.aborted) break;
+    try {
+      const item = (await listWardrobe(avatarId)).find((candidate) => (
+        !knownIds.has(candidate.id)
+        && candidate.garment_type === garmentType
+        && (garmentType === 'shoes' || candidate.source_filename.endsWith('_foto.glb')) // la versión con fotos
+      ));
+      if (item) return { item, glb: await getGarmentModel(avatarId, item.id) };
+    } catch {
+      // sin conexión todavía: se vuelve a intentar
+    }
+  }
+  throw new Error('The connection was lost and the piece did not arrive. Keep the screen on and try again.');
+}
+
+// Copia en memoria de un archivo elegido: el navegador no sube un archivo que cambió en disco después de
+// elegirlo (OneDrive lo sincroniza, la galería lo mueve) y fetch fallaría sin llegar a enviarlo.
+async function inMemory(file) {
+  return new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified });
+}
+
+// Miniatura JPEG de la foto frontal: la tarjeta de la prenda la muestra.
+async function photoThumbnail(file, side = 320) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+// Las prendas guardadas en el dispositivo para este cuerpo, como tarjetas del clóset (lo más nuevo primero).
+function closetItemsFrom(records, previous) {
+  return [...records]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((record) => {
+      const info = GARMENT_3D_INFO[record.garmentType] || { name: 'Garment', category: 'Tops', kind: 'shirt' };
+      const old = previous.get(record.garmentId);
+      return {
+        id: `3d-${record.garmentId}`,
+        garmentId: record.garmentId,
+        garmentType: record.garmentType,
+        name: old?.name || record.name || info.name,
+        detail: old?.detail || record.detail || `${info.category} · 3D`,
+        category: old?.category || info.category,
+        kind: info.kind,
+        type: 'garment3d',
+        color: '#8e8d77',
+        colorTone: 'Neutral',
+        seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
+        styles: ['Classic', 'Relaxed', 'Minimal'],
+        image: record.image,
+        isFavorite: old?.isFavorite,
+      };
+    });
+}
 const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
 const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
 const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
@@ -129,90 +285,6 @@ const PROFILE_BODY_ADJUSTMENTS = [
   { label: 'Legs', min: 70, max: 130, value: 111, output: '111 %' },
 ];
 
-const BEST_COLORS = [
-  { name: 'Moss', hex: '#747c4d' },
-  { name: 'Espresso', hex: '#493b34' },
-  { name: 'Terracotta', hex: '#bb6949' },
-  { name: 'Caramel', hex: '#bd8c57' },
-  { name: 'Warm ivory', hex: '#e9dfc9' },
-  { name: 'Petrol', hex: '#496b68' },
-];
-
-const AVOID_COLORS = [
-  { name: 'Icy pink', hex: '#e6ced2' },
-  { name: 'Cool grey', hex: '#b5b7b9' },
-  { name: 'Lilac', hex: '#c8c0d3' },
-  { name: 'Optic white', hex: '#f5f5f2' },
-];
-
-const SEASON_PALETTES = {
-  Otoño: BEST_COLORS,
-  Primavera: [
-    { name: 'Peach', hex: '#e9a47f' },
-    { name: 'Coral', hex: '#e87662' },
-    { name: 'Warm ivory', hex: '#f0e2c7' },
-    { name: 'Apple green', hex: '#93a75e' },
-    { name: 'Aqua', hex: '#70b5ad' },
-    { name: 'Camel', hex: '#b58a5d' },
-  ],
-  Invierno: [
-    { name: 'Black', hex: '#292b30' },
-    { name: 'Pure white', hex: '#f8f8f6' },
-    { name: 'Cherry', hex: '#a73549' },
-    { name: 'Royal blue', hex: '#365ca1' },
-    { name: 'Emerald', hex: '#286b57' },
-    { name: 'Icy lilac', hex: '#c8c6df' },
-  ],
-  Verano: [
-    { name: 'Dusty rose', hex: '#bd8791' },
-    { name: 'Soft blue', hex: '#9eb6c4' },
-    { name: 'Lavender', hex: '#b7abc9' },
-    { name: 'Pearl grey', hex: '#c1c2bf' },
-    { name: 'Mauve', hex: '#927f91' },
-    { name: 'Soft sage', hex: '#9ca58e' },
-  ],
-};
-
-const SEASON_AVOIDS = {
-  Otoño: AVOID_COLORS,
-  Primavera: [
-    { name: 'Charcoal', hex: '#4b4d50' },
-    { name: 'Burgundy', hex: '#5d2531' },
-    { name: 'Icy blue', hex: '#c6d4df' },
-    { name: 'Cool grey', hex: '#aeb2b6' },
-  ],
-  Invierno: [
-    { name: 'Rust', hex: '#a65838' },
-    { name: 'Mustard', hex: '#b79443' },
-    { name: 'Warm beige', hex: '#c4aa8d' },
-    { name: 'Olive', hex: '#77794d' },
-  ],
-  Verano: [
-    { name: 'Orange', hex: '#d46b3a' },
-    { name: 'Golden yellow', hex: '#d1a329' },
-    { name: 'Black', hex: '#292b30' },
-    { name: 'Bright coral', hex: '#ed635a' },
-  ],
-};
-
-const SEASON_LABELS = {
-  Otoño: 'Deep Autumn',
-  Primavera: 'Warm Spring',
-  Invierno: 'Cool Winter',
-  Verano: 'Soft Summer',
-};
-
-const SEASON_DESCRIPTIONS = {
-  Otoño: 'Warm, rich tones bring out your natural depth and warmth.',
-  Primavera: 'Bright, warm shades bring light and energy to your look.',
-  Invierno: 'Cool, high-contrast colors make your features stand out.',
-  Verano: 'Soft, cool shades complement your natural coloring.',
-};
-
-function getDisplaySeason(season) {
-  return SEASON_LABELS[season] || season || 'Deep Autumn';
-}
-
 function getWhatsAppLink(phone, itemName) {
   const phoneDigits = phone.replace(/\D/g, '');
   const message = `Hi, I'm interested in ${itemName}. Is it still available?`;
@@ -283,6 +355,49 @@ function GarmentArt({ item }) {
   );
 }
 
+// Fila de categorías con la píldora gris que se desliza hasta la categoría elegida (como la barra de abajo)
+function CategoryTabs({ categories, active, onSelect }) {
+  const rowRef = useRef(null);
+  const [pill, setPill] = useState(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return undefined;
+    const measure = () => {
+      const tab = row.querySelector('.category-tab.is-active');
+      if (tab) setPill({ left: tab.offsetLeft, width: tab.offsetWidth, height: tab.offsetHeight, top: tab.offsetTop });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [active, categories]);
+
+  return (
+    <div className="category-tabs" role="tablist" aria-label="Wardrobe categories" ref={rowRef}>
+      {pill && (
+        <span
+          className="category-tab-pill"
+          aria-hidden="true"
+          style={{ width: pill.width, height: pill.height, transform: `translate(${pill.left}px, ${pill.top}px)` }}
+        />
+      )}
+      {categories.map((category) => (
+        <button
+          key={category}
+          className={active === category ? 'category-tab is-active' : 'category-tab'}
+          type="button"
+          role="tab"
+          aria-selected={active === category}
+          onClick={() => onSelect(category)}
+        >
+          <span>{category}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function GarmentCard({
   item,
   selected,
@@ -292,6 +407,10 @@ function GarmentCard({
   onEdit,
   onRemove,
   closetMode = false,
+  onPressStart,
+  onPressEnd,
+  showTrash = false,
+  onTrash,
 }) {
   const cardContent = (
     <>
@@ -310,9 +429,29 @@ function GarmentCard({
   if (closetMode) {
     return (
       <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
-        <button className="closet-garment-select" type="button" onClick={onClick} aria-pressed={selected}>
+        <button
+          className="closet-garment-select"
+          type="button"
+          onClick={onClick}
+          aria-pressed={selected}
+          onPointerDown={onPressStart}
+          onPointerUp={onPressEnd}
+          onPointerLeave={onPressEnd}
+          onPointerCancel={onPressEnd}
+          onContextMenu={(event) => event.preventDefault()}
+        >
           {cardContent}
         </button>
+        {showTrash && (
+          <button
+            className="garment-favorite garment-trash"
+            type="button"
+            aria-label={`Delete ${item.name} from your closet and this device`}
+            onClick={onTrash}
+          >
+            <Trash2 size={15} />
+          </button>
+        )}
         <button
           className={`garment-favorite${item.isFavorite ? ' is-favorite' : ''}`}
           type="button"
@@ -465,6 +604,82 @@ function FilterSelect({ label, value, options, onChange }) {
   );
 }
 
+// Lista desplegable de los formularios: la de HTML la dibuja el sistema y se sale de la pantalla; esta se queda dentro,
+// con su propio scroll, y se abre hacia arriba si abajo no hay espacio.
+function FormSelect({ label, value, placeholder, options, onChange }) {
+  const [menu, setMenu] = useState(null); // { top, left, width, maxHeight } mientras está abierta
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !rootRef.current?.contains(event.target)) setMenu(null);
+    };
+    const closeOnMove = () => setMenu(null);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('resize', closeOnMove);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('resize', closeOnMove);
+    };
+  }, [menu]);
+
+  function toggle() {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    const rect = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const wanted = Math.min(options.length * 38 + 10, 260);
+    const openUp = below < Math.min(wanted, 170) && above > below;
+    const maxHeight = Math.max(110, Math.min(wanted, openUp ? above : below));
+    setMenu({ left: rect.left, width: rect.width, maxHeight, ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }) });
+  }
+
+  return (
+    <div className="form-select" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        className="form-select-trigger"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={Boolean(menu)}
+        aria-label={label}
+        onClick={toggle}
+      >
+        <span className={value ? '' : 'is-placeholder'}>{value || placeholder}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {menu && (
+        <div className="form-select-menu" role="listbox" aria-label={label} style={menu}>
+          {options.map((option) => (
+            <button
+              key={option}
+              className="form-select-option"
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              onClick={() => {
+                onChange(option);
+                setMenu(null);
+                triggerRef.current?.focus();
+              }}
+            >
+              <span>{option}</span>
+              {value === option && <Check size={13} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProfileAvatar({ photo, name }) {
   return (
     <div className="profile-avatar" aria-label={`${name}'s profile photo`}>
@@ -542,10 +757,12 @@ export default function Main() {
   const [lightingMode, setLightingMode] = useState('neutral');
   const [lightingPickerOpen, setLightingPickerOpen] = useState(false);
   const [mannequinResetKey, setMannequinResetKey] = useState(0);
-  const [selectedPaletteColor, setSelectedPaletteColor] = useState('Moss');
   const [profile, setProfile] = useState({ name: authUser?.name || 'Maya Chen', fit: 'Relaxed', style: 'Quiet luxury' });
   const [measurements, setMeasurements] = useState(DEFAULT_MEASUREMENTS);
   const [profilePhoto, setProfilePhoto] = useState(null);
+  const profileCardColor = useProfileCardColor();
+  const [bannerMenu, setBannerMenu] = useState(null); // null | 'menu' | 'color'
+  const bannerActionsRef = useRef(null);
   const [profileBanner, setProfileBanner] = useState(null);
   const [profileBannerError, setProfileBannerError] = useState('');
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
@@ -556,14 +773,37 @@ export default function Main() {
   const [profileScreenDirection, setProfileScreenDirection] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
   const [profileError, setProfileError] = useState('');
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [analysisPhoto, setAnalysisPhoto] = useState(null);
-  const [analysisError, setAnalysisError] = useState('');
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const colorimetry = useColorimetryResult(); // resultado del análisis de colorimetría (null hasta que se haga)
   const [closetNotice, setClosetNotice] = useState('');
   const [closetAddOpen, setClosetAddOpen] = useState(false);
-  const [closetDraft, setClosetDraft] = useState({ file: null, category: '', fit: '' });
+  const [closetDraft, setClosetDraft] = useState(EMPTY_CLOSET_DRAFT);
   const [closetAddError, setClosetAddError] = useState('');
+  // Prendas que se están haciendo en segundo plano: { id, image, status: 'working' | 'done' | 'error', message }
+  const [garmentJobs, setGarmentJobs] = useState([]);
+  const closetCreating = garmentJobs.some((job) => job.status === 'working');
+  // Maniquí SAM 3D y su clóset 3D: se guardan en el dispositivo (deviceStore); backend-sam3d solo los procesa.
+  // avatar: { blob (GLB), state (cuerpo para restaurarlo en el backend), shape, source, baseKey }
+  const [avatar, setAvatar] = useState({ blob: null, state: null, shape: null, source: null, baseKey: null });
+  const avatarIdRef = useRef(null); // id del cuerpo en el backend; null si aún no se le ha dado (o se reinició)
+  const avatarUrl = useObjectUrl(avatar.blob);
+  const [avatarPhoto, setAvatarPhoto] = useState(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState('');
+  const [shapeDraft, setShapeDraft] = useState(null);
+  const [closet3d, setCloset3d] = useState([]); // prendas del dispositivo hechas para este cuerpo (con su GLB)
+  const [wornModels, setWornModels] = useState({}); // { garmentId: GLB }: lo que lleva puesto el maniquí
+  const [trashItemId, setTrashItemId] = useState(null); // prenda del clóset que muestra su basura
+  const [deviceResetOpen, setDeviceResetOpen] = useState(false);
+  const avatarPhotoInputRef = useRef(null);
+  const uploadMeshInputRef = useRef(null);
+  const longPressRef = useRef(null); // { timer, fired }
+  // Lo último del clóset y del cuerpo, para las prendas que terminan en segundo plano.
+  const closet3dRef = useRef([]);
+  const bodyKeyRef = useRef(null);
+  useEffect(() => {
+    closet3dRef.current = closet3d;
+    bodyKeyRef.current = avatar.baseKey ? bodyKeyOf(avatar.baseKey, avatar.shape) : null;
+  }, [avatar, closet3d]);
   const [closetEditMode, setClosetEditMode] = useState(false);
   const [editingClosetItem, setEditingClosetItem] = useState(null);
   const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
@@ -585,7 +825,8 @@ export default function Main() {
   const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
   const [lobbyNotice, setLobbyNotice] = useState('');
   const uploadInputRef = useRef(null);
-  const colorInputRef = useRef(null);
+  const uploadBackInputRef = useRef(null);
+  const profileAvatarInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
   const marketplacePhotoInputRef = useRef(null);
@@ -610,6 +851,23 @@ export default function Main() {
   const [confirmDeleteLooks, setConfirmDeleteLooks] = useState(false);
   const lightingTriggerRef = useRef(null);
   const lightingHoldTimerRef = useRef(null);
+
+  // Al abrir la app: el maniquí y su ropa salen del dispositivo, sin esperar al backend.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const saved = await loadAvatar();
+      if (!active || !saved?.glb) return;
+      const bodyKey = bodyKeyOf(saved.baseKey, saved.shape);
+      const records = (await loadGarments()).filter((record) => record.bodyKey === bodyKey);
+      if (!active) return;
+      setAvatar({ blob: saved.glb, state: saved.state, shape: saved.shape, source: saved.source, baseKey: saved.baseKey });
+      setShapeDraft(saved.shape);
+      setCloset3d(records);
+      setWardrobe(closetItemsFrom(records, new Map()));
+    })().catch((error) => setClosetNotice(`Your saved mannequin could not be loaded: ${error.message}`));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
@@ -709,6 +967,14 @@ export default function Main() {
     accessory: wardrobe.find((item) => item.id === selectedIds.accessory),
     hat: wardrobe.find((item) => item.id === selectedIds.hat),
   }), [wardrobe, selectedIds]);
+  const sceneGarments = useMemo(() => Object.entries(wornModels).map(([id, blob]) => ({
+    id,
+    blob,
+    type: closet3d.find((record) => record.garmentId === id)?.garmentType,
+  })), [closet3d, wornModels]);
+  const isItemSelected = (item) => (
+    item.garmentId ? Boolean(wornModels[item.garmentId]) : Object.values(selectedIds).includes(item.id)
+  );
   const profilePreviewMeasurements = profileDraft
     ? { ...measurements, height: Number(profileDraft.height) || measurements.height }
     : measurements;
@@ -726,22 +992,6 @@ export default function Main() {
     });
   }, [activeCategory, colorFilter, searchQuery, seasonFilter, styleFilter, wardrobe]);
 
-  const seasonName = getDisplaySeason(analysisResult?.season);
-  const activePalette = SEASON_PALETTES[analysisResult?.season] || BEST_COLORS;
-  const activeAvoidColors = SEASON_AVOIDS[analysisResult?.season] || AVOID_COLORS;
-  const activePaletteColor = activePalette.some((color) => color.name === selectedPaletteColor)
-    ? selectedPaletteColor
-    : activePalette[0].name;
-  const undertoneLabel = analysisResult?.undertone === 'Cálido'
-    ? 'Warm undertone'
-    : analysisResult?.undertone === 'Frío'
-      ? 'Cool undertone'
-      : analysisResult?.undertone || 'Warm undertone';
-  const contrastLabel = analysisResult?.contrast === 'Alto'
-    ? 'Deep contrast'
-    : analysisResult?.contrast === 'Suave / Bajo'
-      ? 'Soft contrast'
-      : analysisResult?.contrast || 'Deep contrast';
   const visibleSections = authUser?.role === 'store'
     ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
     : SECTIONS;
@@ -801,7 +1051,143 @@ export default function Main() {
     }
   }
 
+  // Clóset 3D: las prendas del dispositivo para este cuerpo; las prendas de muestra salen.
+  function showCloset3d(records) {
+    setCloset3d(records);
+    setWardrobe((current) => {
+      const previous = new Map(current.filter((item) => item.garmentId).map((item) => [item.garmentId, item]));
+      return closetItemsFrom(records, previous);
+    });
+  }
+
+  // El backend solo guarda el cuerpo en memoria: si se reinició, se le devuelve el que guarda el dispositivo.
+  async function reconnectAvatar() {
+    if (!avatar.state) throw new Error('Create your mannequin first (Your profile → Edit profile → Your mannequin).');
+    avatarIdRef.current = (await restoreAvatar(avatar.state, avatar.shape)).avatarId;
+  }
+
+  async function withBackendAvatar(task) {
+    if (!avatarIdRef.current) await reconnectAvatar();
+    try {
+      return await task(avatarIdRef.current);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      await reconnectAvatar();
+      return task(avatarIdRef.current);
+    }
+  }
+
+  // Guarda el maniquí en el dispositivo y muestra la ropa que ya tiene hecha para ese cuerpo.
+  async function keepAvatar(record) {
+    await saveAvatar(record);
+    const bodyKey = bodyKeyOf(record.baseKey, record.shape);
+    const records = (await loadGarments()).filter((garment) => garment.bodyKey === bodyKey);
+    setAvatar({ blob: record.glb, state: record.state, shape: record.shape, source: record.source, baseKey: record.baseKey });
+    setShapeDraft(record.shape);
+    setWornModels({}); // la ropa puesta estaba ajustada al cuerpo anterior
+    showCloset3d(records);
+  }
+
+  // Vestir / quitar una prenda 3D (tanto en Studio como en My closet): su GLB ya está en el dispositivo.
+  function toggleWear(item) {
+    const record = closet3d.find((garment) => garment.garmentId === item.garmentId);
+    setWornModels((current) => {
+      const next = { ...current };
+      if (next[item.garmentId]) delete next[item.garmentId];
+      else if (record) next[item.garmentId] = record.glb;
+      return next;
+    });
+  }
+
+  async function handleGenerateAvatar() {
+    if (!avatarPhoto || avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarMessage('Generating your mannequin… this can take a few minutes.');
+    try {
+      const result = await generateAvatar(avatarPhoto);
+      if (!result.avatarId) throw new Error('The 3D server needs a restart to link garments to the new mannequin.');
+      const state = await getAvatarState(result.avatarId);
+      avatarIdRef.current = result.avatarId;
+      const baseKey = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      await deleteGarmentsOtherThan(baseKey); // otra persona: la ropa del maniquí anterior ya no le queda
+      await keepAvatar({ glb: result.blob, state, shape: result.shape, source: result.shapeSource, baseKey });
+      setAvatarMessage('Your mannequin is ready and saved on this device.');
+    } catch (error) {
+      setAvatarMessage(error.message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleAdjustAvatar() {
+    if (!avatar.state || !shapeDraft || avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarMessage('Applying your measurements…');
+    try {
+      const result = await withBackendAvatar((id) => adjustAvatar(id, shapeDraft));
+      avatarIdRef.current = result.avatarId;
+      await keepAvatar({ ...avatar, glb: result.blob, shape: result.shape, source: result.shapeSource });
+      setAvatarMessage('Measurements applied.');
+    } catch (error) {
+      setAvatarMessage(error.message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  // Quita la prenda del clóset y la borra del dispositivo.
+  function deleteCloset3dItem(item) {
+    setTrashItemId(null);
+    removeClosetItem(item);
+  }
+
+  // Borrado temporal: el dispositivo olvida el maniquí y su ropa; se puede generar todo de cero.
+  async function resetDevice() {
+    setDeviceResetOpen(false);
+    await clearDevice();
+    avatarIdRef.current = null;
+    setAvatar({ blob: null, state: null, shape: null, source: null, baseKey: null });
+    setShapeDraft(null);
+    setAvatarPhoto(null);
+    setAvatarMessage('');
+    setCloset3d([]);
+    setWornModels({});
+    setTrashItemId(null);
+    setWardrobe(SEED_WARDROBE);
+    setSelectedIds(SAVED_LOOKS[0].pieces);
+    setClosetNotice('');
+  }
+
+  // Mantener presionada una prenda del clóset 3 s: sale su basura. El clic que suelta no la viste.
+  function startLongPress(item) {
+    clearTimeout(longPressRef.current?.timer);
+    longPressRef.current = {
+      fired: false,
+      timer: setTimeout(() => {
+        longPressRef.current.fired = true;
+        setTrashItemId(item.id);
+      }, LONG_PRESS_MS),
+    };
+  }
+
+  function cancelLongPress() {
+    clearTimeout(longPressRef.current?.timer);
+  }
+
+  function pressedClosetItem(item) {
+    if (longPressRef.current?.fired) {
+      longPressRef.current.fired = false;
+      return;
+    }
+    setTrashItemId(null);
+    selectGarment(item);
+  }
+
   function selectGarment(item) {
+    if (item.garmentId) {
+      toggleWear(item);
+      return;
+    }
     if (!item.type) return;
     setSelectedIds((current) => {
       if (current[item.type] === item.id) {
@@ -941,68 +1327,155 @@ export default function Main() {
     }
   }
 
-  function handlePhotoUpload(event) {
+  // side: 'file' (foto frontal) o 'backFile' (foto trasera); la conversión a 3D va a necesitar las dos.
+  function handlePhotoUpload(event, side = 'file') {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (side === 'meshFile') { // zapatos: su modelo 3D en vez de fotos
+      const isModel = /\.(glb|obj)$/i.test(file.name);
+      setClosetDraft((current) => ({ ...current, meshFile: isModel ? file : null }));
+      setClosetAddError(isModel ? '' : 'Choose a GLB or OBJ 3D model.');
+      return;
+    }
     if (!file.type.startsWith('image/')) {
-      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetDraft((current) => ({ ...current, [side]: null }));
       setClosetAddError('Choose an image file to add an item.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      setClosetDraft((current) => ({ ...current, file: null }));
+      setClosetDraft((current) => ({ ...current, [side]: null }));
       setClosetAddError('Choose an image smaller than 15 MB.');
       return;
     }
-    setClosetDraft((current) => ({ ...current, file }));
+    setClosetDraft((current) => ({ ...current, [side]: file }));
     setClosetAddError('');
   }
 
-  function addClosetItem(event) {
+  // "+" del clóset: crea la prenda 3D desde sus dos fotos (o, los zapatos, desde su modelo GLB), la cose en el
+  // maniquí, la guarda en su clóset y se la pone.
+  async function addClosetItem(event) {
     event.preventDefault();
-    const { file, category, fit } = closetDraft;
-    if (!file) {
-      setClosetAddError('Choose a photo for this item.');
+    const { file, backFile, meshFile, garmentType: typeLabel, size, fit, front } = closetDraft;
+    const garmentType = GARMENT_TYPE_IDS[typeLabel];
+    const shoes = garmentType === 'shoes';
+    if (!avatar.state) {
+      setClosetAddError('Create your mannequin first (Your profile → Edit profile → Your mannequin).');
       return;
     }
-    if (!CATEGORIES.includes(category) || category === 'All') {
-      setClosetAddError('Choose a category.');
+    if (!garmentType) {
+      setClosetAddError('Choose the garment type.');
       return;
     }
-    if (!fit) {
-      setClosetAddError('Choose the fit.');
+    if (shoes ? !meshFile : !file) {
+      setClosetAddError(shoes ? 'Upload the 3D model (GLB) of the shoes.' : 'Upload the front photo of this item.');
+      return;
+    }
+    if (!shoes && !backFile) {
+      setClosetAddError('Upload the back photo of this item.');
       return;
     }
 
-    resetWardrobeFilters();
-    const image = URL.createObjectURL(file);
-    objectUrlsRef.current.add(image);
-    const item = {
-      id: `upload-${Date.now()}`,
-      name: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'New item',
-      detail: `${category} · ${fit} fit`,
-      category,
-      kind: 'photo',
-      type: CATEGORY_ITEM_TYPES[category],
-      color: '#8e8d77',
-      colorTone: 'Neutral',
-      seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
-      styles: ['Classic', 'Relaxed', 'Minimal'],
-      image,
-      tag: 'NEW',
-    };
-    setWardrobe((current) => [item, ...current]);
-    setActiveCategory('All');
-    setClosetNotice('Photo added to your closet. Garment-to-3D conversion is not available yet.');
-    setClosetDraft({ file: null, category: '', fit: '' });
+    let uploads;
+    try {
+      uploads = await Promise.all((shoes ? [meshFile] : [file, backFile]).map(inMemory));
+    } catch {
+      setClosetAddError('The selected file could not be read. Choose it again.');
+      return;
+    }
+    const [frontUpload, backUpload] = uploads;
+
+    // Se procesa en segundo plano: el formulario se cierra y un círculo con la foto muestra el avance.
+    const jobId = `job-${Date.now()}`;
+    const bodyKey = bodyKeyOf(avatar.baseKey, avatar.shape);
     setClosetAddError('');
+    setClosetNotice('');
+    setClosetDraft(EMPTY_CLOSET_DRAFT);
     setClosetAddOpen(false);
+    const image = shoes ? null : await photoThumbnail(frontUpload).catch(() => null);
+    setGarmentJobs((current) => [...current, { id: jobId, image, status: 'working' }]);
+
+    // Pide la prenda y, a la vez, la busca en la biblioteca de la compu: en el celular la petición larga
+    // puede quedarse colgada sin respuesta ni error; gana lo que llegue primero.
+    async function make(id, request) {
+      const knownIds = new Set((await listWardrobe(id)).map((item) => item.id));
+      const polling = new AbortController();
+      const recovered = recoverGarment(id, knownIds, garmentType, polling.signal);
+      recovered.catch(() => {}); // si la petición gana, la búsqueda se cancela sin ruido
+      const started = Date.now();
+      const requested = request().catch((error) => {
+        // Un fallo de red inmediato es que la petición ni salió: no hay nada que esperar en la compu.
+        const lostWhileWaiting = error.network && Date.now() - started > SENT_AFTER_MS;
+        if (lostWhileWaiting || GATEWAY_STATUSES.has(error.status)) return recovered;
+        throw error;
+      });
+      try {
+        return await Promise.race([requested, recovered]);
+      } finally {
+        polling.abort();
+      }
+    }
+
+    try {
+      const info = GARMENT_3D_INFO[garmentType];
+      let record;
+      if (shoes) {
+        const result = await withBackendAvatar((id) => make(id, async () => {
+          const made = await generateGarment(frontUpload, id, 'shoes', 'regular');
+          return { item: { id: made.garmentId }, glb: made.blob };
+        }));
+        record = { garmentId: result.item.id, glb: result.glb, name: info.name, detail: `${info.category} · 3D` };
+      } else {
+        const result = await withBackendAvatar((id) => make(id, async () => {
+          const made = await createGarmentFromPhotos(id, {
+            front: frontUpload,
+            back: backUpload,
+            garmentType,
+            size,
+            fit: FIT_3D_OPTIONS[fit],
+            openFront: garmentType !== 'jacket' || front === 'Open',
+          });
+          return { ...made, glb: await getGarmentModel(id, made.item.id) };
+        }));
+        record = {
+          garmentId: result.item.id,
+          glb: result.glb,
+          image,
+          name: info.name,
+          detail: `${info.category} · Size ${size} · ${fit} fit` + (garmentType === 'jacket' ? ` · ${front}` : ''),
+        };
+        if (result.notice) setClosetNotice(result.notice);
+      }
+      // Al dispositivo: la prenda queda en el clóset aunque se cierre la app o se reinicie el backend.
+      record = { ...record, garmentType, bodyKey, createdAt: Date.now() };
+      await saveGarment(record);
+      // Mientras se hacía pudo cambiar el maniquí (borrado temporal, otras medidas): entonces no se muestra.
+      if (bodyKeyRef.current === bodyKey) {
+        const item = closetItemsFrom([record], new Map())[0];
+        setCloset3d((current) => [record, ...current.filter((other) => other.garmentId !== record.garmentId)]);
+        setWardrobe((current) => [item, ...current.filter((other) => other.id !== item.id)]);
+        // La prenda nueva reemplaza a la del mismo tipo que llevaba puesta.
+        setWornModels((current) => ({
+          ...Object.fromEntries(Object.entries(current).filter(([id]) => (
+            closet3dRef.current.find((other) => other.garmentId === id)?.garmentType !== garmentType
+          ))),
+          [record.garmentId]: record.glb,
+        }));
+      }
+      setGarmentJobs((current) => current.map((job) => (job.id === jobId ? { ...job, status: 'done' } : job)));
+      setTimeout(() => {
+        setGarmentJobs((current) => current.filter((job) => job.id !== jobId));
+      }, JOB_DONE_MS);
+    } catch (error) {
+      setGarmentJobs((current) => current.map((job) => (
+        job.id === jobId ? { ...job, status: 'error', message: error.message } : job
+      )));
+    }
   }
 
   function closeClosetAdd() {
     setClosetAddOpen(false);
-    setClosetDraft({ file: null, category: '', fit: '' });
+    setClosetDraft(EMPTY_CLOSET_DRAFT);
     setClosetAddError('');
   }
 
@@ -1073,6 +1546,13 @@ export default function Main() {
 
   function removeClosetItem(item) {
     setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
+    if (item.garmentId) { // prenda 3D: también se borra del dispositivo
+      deleteGarment(item.garmentId).catch((error) => setClosetNotice(error.message));
+      setCloset3d((current) => current.filter((record) => record.garmentId !== item.garmentId));
+      setWornModels((current) => Object.fromEntries(
+        Object.entries(current).filter(([id]) => id !== item.garmentId),
+      ));
+    }
     setSelectedIds((current) => Object.fromEntries(
       Object.entries(current).filter(([, selectedId]) => selectedId !== item.id),
     ));
@@ -1220,38 +1700,16 @@ export default function Main() {
     ));
   }
 
-  async function handleColorAnalysisUpload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setAnalysisError('Choose an image file to analyze.');
-      return;
-    }
-    const image = URL.createObjectURL(file);
-    objectUrlsRef.current.add(image);
-    setAnalysisPhoto(image);
-    setAnalysisError('');
-    setIsAnalyzing(true);
-
-    try {
-      const result = await analyzeColorimetry(file, 'maya-chen');
-      setAnalysisResult(result);
-    } catch (error) {
-      setAnalysisError(error instanceof Error ? error.message : 'Could not connect to the color analysis service.');
-    } finally {
-      setIsAnalyzing(false);
-    }
-  }
-
   function handleProfilePhotoUpload(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setProfileError('Choose an image file for your profile photo.');
+      setProfileBannerError('Choose an image file for your profile photo.');
       return;
     }
+    setProfileBannerError('');
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
     setProfilePhoto(image);
@@ -1400,20 +1858,7 @@ export default function Main() {
         onPointerCancel={finishWardrobePull}
         onClickCapture={suppressWardrobeClick}
       >
-        <div className="category-tabs" role="tablist" aria-label="Wardrobe categories">
-          {WARDROBE_CATEGORIES.map((category) => (
-            <button
-              key={category}
-              className={activeCategory === category ? 'category-tab is-active' : 'category-tab'}
-              type="button"
-              role="tab"
-              aria-selected={activeCategory === category}
-              onClick={() => setActiveCategory(category)}
-            >
-              <span>{category}</span>
-            </button>
-          ))}
-        </div>
+        <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
           className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
@@ -1521,6 +1966,8 @@ export default function Main() {
               hatColor={selectedGarments.hat?.color}
               bodyMetrics={measurements}
               lightingMode={lightingMode}
+              avatarUrl={avatarUrl}
+              garments={sceneGarments}
             />
           </div>
         </div>
@@ -1535,7 +1982,7 @@ export default function Main() {
               <GarmentCard
                 key={item.id}
                 item={item}
-                selected={Object.values(selectedIds).includes(item.id)}
+                selected={isItemSelected(item)}
                 onClick={() => selectGarment(item)}
               />
             ))}
@@ -1597,10 +2044,14 @@ export default function Main() {
             <GarmentCard
               key={item.id}
               item={item}
-              selected={Object.values(selectedIds).includes(item.id)}
+              selected={isItemSelected(item)}
               closetMode
               editMode={closetEditMode}
-              onClick={() => selectGarment(item)}
+              onClick={() => pressedClosetItem(item)}
+              onPressStart={() => startLongPress(item)}
+              onPressEnd={cancelLongPress}
+              showTrash={trashItemId === item.id}
+              onTrash={() => deleteCloset3dItem(item)}
               onEdit={() => openClosetItemEditor(item)}
               onRemove={() => setClosetDeleteItem(item)}
               onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
@@ -1625,7 +2076,7 @@ export default function Main() {
           aria-label="Add item"
           aria-haspopup="dialog"
           onClick={() => {
-            setClosetDraft({ file: null, category: '', fit: '' });
+            setClosetDraft(EMPTY_CLOSET_DRAFT);
             setClosetAddError('');
             setClosetAddOpen(true);
           }}
@@ -1634,10 +2085,10 @@ export default function Main() {
         </button>
       </div>
       {closetAddOpen && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeClosetAdd();
         }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
+          <section className="profile-dialog closet-add-dialog" role="dialog" aria-modal="true" aria-labelledby="add-closet-item-title">
             <div className="dialog-heading">
               <h2 id="add-closet-item-title">Add a piece to your closet</h2>
               <button className="icon-button" type="button" onClick={closeClosetAdd} aria-label="Close add item form">
@@ -1645,48 +2096,98 @@ export default function Main() {
               </button>
             </div>
             <form onSubmit={addClosetItem}>
-              <div className="dialog-photo-row">
-                <input
-                  ref={uploadInputRef}
-                  className="sr-only"
-                  type="file"
-                  accept="image/*"
-                  aria-label="Choose an item photo"
-                  onChange={handlePhotoUpload}
+              <div className="form-field">
+                <span>Garment type</span>
+                <FormSelect
+                  label="Garment type"
+                  placeholder="Choose the garment type"
+                  value={closetDraft.garmentType}
+                  options={Object.keys(GARMENT_TYPE_IDS)}
+                  onChange={(garmentType) => setClosetDraft((current) => ({ ...current, garmentType }))}
                 />
-                <button className="button button-outline" type="button" onClick={() => uploadInputRef.current?.click()}>
-                  <Upload size={15} /> {closetDraft.file ? 'Photo selected' : 'Choose a photo'}
-                </button>
-                {closetDraft.file && <span>{closetDraft.file.name}</span>}
               </div>
-              <label className="form-field">Category
-                <select
-                  required
-                  value={closetDraft.category}
-                  onChange={(event) => setClosetDraft((current) => ({ ...current, category: event.target.value }))}
-                >
-                  <option value="">Choose a category</option>
-                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">Fit
-                <select
-                  required
-                  value={closetDraft.fit}
-                  onChange={(event) => setClosetDraft((current) => ({ ...current, fit: event.target.value }))}
-                >
-                  <option value="">Choose a fit</option>
-                  <option>Relaxed</option>
-                  <option>Classic</option>
-                  <option>Tailored</option>
-                </select>
-              </label>
+              {closetDraft.garmentType === 'Shoes' ? (
+                <div className="dialog-photo-pair">
+                  <div className="dialog-photo-slot">
+                    <input
+                      ref={uploadMeshInputRef}
+                      className="sr-only"
+                      type="file"
+                      accept=".glb,.obj,model/gltf-binary,model/obj"
+                      aria-label="Choose the 3D model of the shoes"
+                      onChange={(event) => handlePhotoUpload(event, 'meshFile')}
+                    />
+                    <button className="button button-outline" type="button" onClick={() => uploadMeshInputRef.current?.click()}>
+                      <Upload size={15} /> {closetDraft.meshFile ? '3D model selected' : 'Upload 3D model (GLB)'}
+                    </button>
+                    {closetDraft.meshFile && <span>{closetDraft.meshFile.name}</span>}
+                  </div>
+                </div>
+              ) : (
+              <div className="dialog-photo-pair">
+                {[
+                  { side: 'file', label: 'front', ref: uploadInputRef },
+                  { side: 'backFile', label: 'back', ref: uploadBackInputRef },
+                ].map(({ side, label, ref }) => (
+                  <div className="dialog-photo-slot" key={side}>
+                    <input
+                      ref={ref}
+                      className="sr-only"
+                      type="file"
+                      accept="image/*"
+                      aria-label={`Choose the ${label} photo of the item`}
+                      onChange={(event) => handlePhotoUpload(event, side)}
+                    />
+                    <button className="button button-outline" type="button" onClick={() => ref.current?.click()}>
+                      <Upload size={15} /> {closetDraft[side] ? `${label === 'front' ? 'Front' : 'Back'} photo selected` : `Upload ${label} photo`}
+                    </button>
+                    {closetDraft[side] && <span>{closetDraft[side].name}</span>}
+                  </div>
+                ))}
+              </div>
+              )}
+              {closetDraft.garmentType !== 'Shoes' && (
+                <>
+                  <div className="form-field">
+                    <span>Size</span>
+                    <FormSelect
+                      label="Size"
+                      placeholder="Choose a size"
+                      value={closetDraft.size}
+                      options={SIZE_OPTIONS}
+                      onChange={(size) => setClosetDraft((current) => ({ ...current, size }))}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <span>Fit</span>
+                    <FormSelect
+                      label="Fit"
+                      placeholder="Choose a fit"
+                      value={closetDraft.fit}
+                      options={Object.keys(FIT_3D_OPTIONS)}
+                      onChange={(fit) => setClosetDraft((current) => ({ ...current, fit }))}
+                    />
+                  </div>
+                </>
+              )}
+              {closetDraft.garmentType === 'Jacket' && (
+                <div className="form-field">
+                  <span>Front</span>
+                  <FormSelect
+                    label="Front"
+                    placeholder="Open or closed"
+                    value={closetDraft.front}
+                    options={JACKET_FRONT_OPTIONS}
+                    onChange={(front) => setClosetDraft((current) => ({ ...current, front }))}
+                  />
+                </div>
+              )}
               {closetAddError && <p className="inline-notice error-notice" role="alert">{closetAddError}</p>}
               <div className="dialog-actions">
                 <button className="button dialog-button" type="button" onClick={closeClosetAdd}>Cancel</button>
-                <button className="button dialog-button" type="submit">Add to closet <Plus size={15} /></button>
+                <button className="button dialog-button" type="submit">
+                  Add to closet <Plus size={15} />
+                </button>
               </div>
             </form>
           </section>
@@ -1772,7 +2273,6 @@ export default function Main() {
       <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
         <div className="community-page-heading">
           <div>
-            <p className="eyebrow">COMMUNITY MARKETPLACE</p>
             <h1 id="marketplace-heading">Marketplace</h1>
           </div>
           <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
@@ -1969,7 +2469,6 @@ export default function Main() {
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
         <div className="community-page-heading">
           <div>
-            <p className="eyebrow">COMMUNITY LOBBY</p>
             <h1 id="lobby-heading">Lobby</h1>
           </div>
           <span className="community-stat"><UsersRound size={17} /> {connectedMemberIds.length} connections</span>
@@ -1988,7 +2487,6 @@ export default function Main() {
           <section className="lobby-panel" aria-labelledby="community-members-heading">
             <div className="lobby-panel-heading">
               <div>
-                <p className="eyebrow">MEET THE COMMUNITY</p>
                 <h2 id="community-members-heading">People to connect with</h2>
               </div>
               <span>{COMMUNITY_MEMBERS.length} members</span>
@@ -2025,7 +2523,6 @@ export default function Main() {
           <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
             <div className="lobby-panel-heading">
               <div>
-                <p className="eyebrow">MAKE A PLAN</p>
                 <h2 id="shared-outfits-heading">Shared outfits</h2>
               </div>
               <button
@@ -2141,88 +2638,67 @@ export default function Main() {
             <ArrowLeft size={15} /> Back to profile
           </button>
         </div>
-        <div className="season-card">
-          <div className="season-card-copy">
-            <h2>{seasonName}</h2>
-            <p>{analysisResult ? SEASON_DESCRIPTIONS[analysisResult.season] || analysisResult.description : 'Warm. Rich. Naturally you.'}</p>
-            <div className="season-tags">
-              <span>{undertoneLabel}</span>
-              <span>{contrastLabel}</span>
-            </div>
-          </div>
-          <div className="season-art" aria-hidden="true">
-            <span className="season-orbit orbit-one" />
-            <span className="season-orbit orbit-two" />
-            <span className="season-orbit orbit-three" />
-            <span className="season-sun" />
-            <span className="season-leaf leaf-one" />
-            <span className="season-leaf leaf-two" />
-          </div>
-        </div>
-
-        <div className="palette-section">
-          <div className="section-heading">
-            <div>
-              <h2>Colors that love you back</h2>
-            </div>
-          </div>
-          <div className="palette-grid">
-            {activePalette.map((color) => (
-              <button
-                key={color.name}
-                className={`palette-swatch${activePaletteColor === color.name ? ' is-selected' : ''}`}
-                type="button"
-                aria-pressed={activePaletteColor === color.name}
-                onClick={() => setSelectedPaletteColor(color.name)}
-              >
-                <span className="swatch-circle" style={{ backgroundColor: color.hex }} />
-                <span>{color.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        
-
-        <div className="color-recommendation">
-          <div className="recommendation-art">
-            <GarmentArt item={wardrobe.find((item) => item.id === 'everyday-knit')} />
-            <span className="recommendation-check"><Check size={13} /></span>
-          </div>
-          <div className="recommendation-copy">
-            <h3>{activePaletteColor} is a natural match</h3>
-            <p>Explore pieces and combinations that work with your color palette.</p>
-            <button className="text-link" type="button" onClick={chooseItemFromColors}>Find in my closet <ArrowRight size={15} /></button>
-          </div>
-        </div>
-
-        <div className="color-actions">
-          <button className="button button-dark" type="button" onClick={tryRecommendedLook}>
-            Try these in Studio <ArrowRight size={16} />
-          </button>
-          <button className="button button-outline" type="button" disabled={isAnalyzing} onClick={() => colorInputRef.current?.click()}>
-            {isAnalyzing ? <span className="spinner" /> : <Upload size={15} />}
-            {isAnalyzing ? 'Analyzing…' : 'Retake analysis'}
-          </button>
-          <input ref={colorInputRef} className="sr-only" type="file" accept="image/*" onChange={handleColorAnalysisUpload} />
-        </div>
-        {analysisPhoto && (
-          <div className="analysis-photo">
-            <img src={analysisPhoto} alt="Photo used for color analysis" />
-            <span>{analysisResult ? `Latest result: ${seasonName}` : 'Photo selected for color analysis'}</span>
-          </div>
-        )}
-        {analysisError && <p className="inline-notice error-notice" role="alert">{analysisError}</p>}
+        <ColorimetryFlow
+          onTryInStudio={tryRecommendedLook}
+          onFindInCloset={chooseItemFromColors}
+        />
       </section>
     );
   }
 
+  useEffect(() => {
+    if (!bannerMenu) return undefined;
+    const close = (event) => {
+      if (event.type === 'keydown' ? event.key === 'Escape' : !bannerActionsRef.current?.contains(event.target)) setBannerMenu(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [bannerMenu]);
+
   function renderProfileBannerActions() {
     return (
-      <div className="profile-banner-actions">
-        <button className="button button-light profile-banner-change" type="button" onClick={() => profileBannerInputRef.current?.click()}>
-          <Upload size={14} /> {profileBanner ? 'Change banner' : 'Add banner'}
+      <div className="profile-banner-actions" ref={bannerActionsRef}>
+        <button
+          className="button button-light profile-banner-change"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(bannerMenu)}
+          onClick={() => setBannerMenu((open) => (open ? null : 'menu'))}
+        >
+          <Upload size={14} /> {profileBanner || profileCardColor ? 'Change banner' : 'Add banner'}
         </button>
+        {bannerMenu && (
+          <div className="banner-menu" role="menu" aria-label="Banner options">
+            {bannerMenu === 'menu' ? (
+              <>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileAvatarInputRef.current?.click(); }}>
+                  <UserRound size={15} /> Upload profile photo
+                </button>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileBannerInputRef.current?.click(); }}>
+                  <Upload size={15} /> Upload banner photo
+                </button>
+                <button className="banner-menu-item" type="button" role="menuitem" onClick={() => setBannerMenu('color')}>
+                  <Palette size={15} /> Change color
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="banner-menu-back" type="button" onClick={() => setBannerMenu('menu')}>
+                  <ArrowLeft size={14} /> Change color
+                </button>
+                <BannerColorPicker
+                  color={profileCardColor}
+                  onChange={(hex) => { setProfileBanner(null); saveProfileCardColor(hex); }}
+                  onReset={() => saveProfileCardColor(null)}
+                />
+              </>
+            )}
+          </div>
+        )}
         {profileBanner && (
           <button
             className="button button-light profile-banner-remove"
@@ -2237,6 +2713,14 @@ export default function Main() {
             <Trash2 size={14} />
           </button>
         )}
+        <input
+          ref={profileAvatarInputRef}
+          className="sr-only"
+          type="file"
+          accept="image/*"
+          aria-label="Upload profile photo"
+          onChange={handleProfilePhotoUpload}
+        />
         <input
           ref={profileBannerInputRef}
           className="sr-only"
@@ -2254,7 +2738,7 @@ export default function Main() {
       <section className="page-content profile-page" aria-labelledby="store-profile-heading">
         <div
           className={`profile-hero-card${profileBanner ? ' has-profile-banner' : ''}`}
-          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
         >
           <div className="profile-identity">
             <ProfileAvatar photo={null} name={authUser.name} />
@@ -2292,7 +2776,7 @@ export default function Main() {
       >
         <div
           className={`profile-hero-card profile-own-hero${profileBanner ? ' has-profile-banner' : ''}`}
-          style={profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : undefined}
+          style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
         >
           <button
             className="profile-theme-button"
@@ -2324,7 +2808,7 @@ export default function Main() {
           }}
         >
           <span className="color-link-icon"><Palette size={19} /></span>
-          <span><strong>Your color recommendations</strong><small>{seasonName} · Explore your palette</small></span>
+          <span><strong>Your color recommendations</strong><small>{colorimetrySummary(colorimetry?.result)}</small></span>
           <ChevronRight size={18} />
         </button>
         
@@ -2355,9 +2839,15 @@ export default function Main() {
               />
             ))}
           </div>
+          <button
+            className="button button-outline device-reset-button"
+            type="button"
+            onClick={() => setDeviceResetOpen(true)}
+          >
+            <Trash2 size={15} /> Borrado temporal
+          </button>
         </div>
 
-     
       </section>
     );
   }
@@ -2385,8 +2875,8 @@ export default function Main() {
         </button>
         <nav className="desktop-nav" aria-label="Main navigation">
           {visibleSections.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)}>
-              <Icon size={16} /> {label}
+            <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)} aria-label={label} title={label}>
+              <Icon size={16} /><span className="desktop-nav-label">{label}</span>
             </button>
           ))}
         </nav>
@@ -2398,7 +2888,7 @@ export default function Main() {
             title="Lobby"
             onClick={() => navigateTo('lobby')}
           >
-            <UsersRound size={19} />
+            <UserGroup size={19} />
           </button>
         )}
         {activeSection === 'lobby' && (
@@ -2536,6 +3026,52 @@ export default function Main() {
                 <X size={15} /> Cancelar
               </button>
               <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
+                <Trash2 size={15} /> Sí, borrar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {garmentJobs.length > 0 && (
+        <div className="garment-jobs" aria-live="polite">
+          {garmentJobs.map((job) => (
+            <button
+              key={job.id}
+              type="button"
+              className={`garment-job is-${job.status}`}
+              aria-label={job.status === 'working' ? 'Creating your piece'
+                : job.status === 'done' ? 'Your piece is ready' : `Your piece failed: ${job.message} (tap to close)`}
+              onClick={() => {
+                if (job.status === 'error') setGarmentJobs((current) => current.filter((other) => other.id !== job.id));
+              }}
+            >
+              {job.image ? <img src={job.image} alt="" /> : <Shirt size={20} />}
+              {job.status === 'done' && <span className="garment-job-badge"><Check size={22} strokeWidth={3} /></span>}
+              {job.status === 'error' && <span className="garment-job-badge">!</span>}
+              {job.status === 'error' && <span className="garment-job-message">{job.message}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {deviceResetOpen && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setDeviceResetOpen(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="device-reset-title">
+            <h2 id="device-reset-title" className="confirm-dialog-title">
+              ¿Borrar el maniquí y toda la ropa guardada en este dispositivo?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setDeviceResetOpen(false)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button
+                className="button confirm-delete"
+                type="button"
+                onClick={() => resetDevice().catch((error) => setClosetNotice(error.message))}
+              >
                 <Trash2 size={15} /> Sí, borrar
               </button>
             </div>
@@ -2731,6 +3267,8 @@ export default function Main() {
                       hatColor={selectedGarments.hat?.color}
                       bodyMetrics={profilePreviewMeasurements}
                       lightingMode={lightingMode}
+                      avatarUrl={avatarUrl}
+                      garments={sceneGarments}
                     />
                   </div>
                   <p className="profile-editor-viewer-help">Drag the model to rotate it.</p>
@@ -2744,15 +3282,38 @@ export default function Main() {
                     </div>
                     <p className="profile-editor-description">Select a full-body photo.</p>
                     <div className="profile-editor-upload-row">
-                      <button className="button button-outline" type="button" disabled>
+                      <input
+                        ref={avatarPhotoInputRef}
+                        className="sr-only"
+                        type="file"
+                        accept="image/*"
+                        aria-label="Choose a full-body photo"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] || null;
+                          event.target.value = '';
+                          setAvatarPhoto(file);
+                          setAvatarMessage('');
+                        }}
+                      />
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        disabled={avatarBusy}
+                        onClick={() => avatarPhotoInputRef.current?.click()}
+                      >
                         <Upload size={14} /> Choose file
                       </button>
-                      <span>No file selected</span>
+                      <span>{avatarPhoto ? avatarPhoto.name : 'No file selected'}</span>
                     </div>
-                    <button className="button button-dark profile-editor-generate" type="button" disabled>
-                      <Sparkles size={15} /> Generate with SAM 3D Body
+                    <button
+                      className="button button-dark profile-editor-generate"
+                      type="button"
+                      disabled={!avatarPhoto || avatarBusy || closetCreating}
+                      onClick={handleGenerateAvatar}
+                    >
+                      <Sparkles size={15} /> {avatarBusy ? 'Generating…' : 'Generate with SAM 3D Body'}
                     </button>
-                    <p className="profile-editor-unavailable">The generator is not available yet.</p>
+                    {avatarMessage && <p className="profile-editor-unavailable" role="status">{avatarMessage}</p>}
                     <div className="profile-editor-divider" />
                     <h4>Body measurements</h4>
                     <p className="profile-editor-description">Measured from your photo. Adjust for anything hidden by clothing or pose.</p>
@@ -2760,7 +3321,22 @@ export default function Main() {
                       <input type="number" min="1" step="1" value={profileDraft.height} onChange={(event) => setProfileDraft({ ...profileDraft, height: event.target.value })} required />
                     </label>
                     <div className="profile-editor-adjustments">
-                      {PROFILE_BODY_ADJUSTMENTS.map(({ label, min, max, value, output }) => (
+                      {shapeDraft ? BODY_SHAPE_CONTROLS.map(({ key, label, min, max }) => (
+                        <label className="profile-editor-adjustment" key={key}>
+                          <span>{label}</span>
+                          <input
+                            type="range"
+                            min={min}
+                            max={max}
+                            step={key === 'bust' ? 0.5 : 0.01}
+                            value={shapeDraft[key]}
+                            aria-label={label}
+                            disabled={avatarBusy}
+                            onChange={(event) => setShapeDraft((current) => ({ ...current, [key]: Number(event.target.value) }))}
+                          />
+                          <output>{key === 'bust' ? shapeDraft[key].toFixed(1) : `${Math.round(shapeDraft[key] * 100)} %`}</output>
+                        </label>
+                      )) : PROFILE_BODY_ADJUSTMENTS.map(({ label, min, max, value, output }) => (
                         <label className="profile-editor-adjustment" key={label}>
                           <span>{label}</span>
                           <input type="range" min={min} max={max} defaultValue={value} aria-label={label} disabled />
@@ -2768,7 +3344,13 @@ export default function Main() {
                         </label>
                       ))}
                     </div>
-                    <button className="button button-outline profile-editor-apply" type="button" disabled>
+                    <button
+                      className="button button-outline profile-editor-apply"
+                      type="button"
+                      disabled={!shapeDraft || avatarBusy || closetCreating
+                        || BODY_SHAPE_CONTROLS.every(({ key }) => shapeDraft[key] === avatar.shape?.[key])}
+                      onClick={handleAdjustAvatar}
+                    >
                       Apply measurements
                     </button>
                   </section>

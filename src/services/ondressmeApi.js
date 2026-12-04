@@ -1,0 +1,198 @@
+import { onGreen } from './greenBackdrop';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+async function responseError(response) {
+  let detail = `La solicitud falló (HTTP ${response.status}).`;
+  try {
+    const payload = await response.json();
+    if (typeof payload.detail === 'string') detail = payload.detail;
+  } catch {
+    // Keep the HTTP status when the server does not return JSON.
+  }
+  return new Error(detail);
+}
+
+async function requestGlb(endpoint, options) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+  } catch {
+    throw new Error(
+      'No se pudo conectar con FastAPI. Verifica que el backend esté ejecutándose en el puerto 8000.',
+    );
+  }
+
+  if (!response.ok) {
+    throw await responseError(response);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('model/gltf-binary')) {
+    throw new Error('El backend no devolvió un archivo GLB.');
+  }
+
+  const blob = await response.blob();
+  const magic = new TextDecoder().decode(await blob.slice(0, 4).arrayBuffer());
+  if (magic !== 'glTF') {
+    throw new Error('La respuesta no contiene un GLB válido.');
+  }
+  return { blob, response };
+}
+
+async function requestAvatar(endpoint, formData) {
+  const { blob, response } = await requestGlb(endpoint, { method: 'POST', body: formData });
+  return {
+    blob,
+    avatarId: response.headers.get('x-avatar-id'),
+    shape: JSON.parse(response.headers.get('x-body-shape') || 'null'),
+    shapeSource: response.headers.get('x-body-shape-source'),
+  };
+}
+
+export async function generateAvatar(imageFile) {
+  const formData = new FormData();
+  formData.append('image', imageFile);
+  return requestAvatar('/generate-3d', formData);
+}
+
+export async function adjustAvatar(avatarId, shape) {
+  const formData = new FormData();
+  formData.append('avatar_id', avatarId);
+  formData.append('shape', JSON.stringify(shape));
+  return requestAvatar('/adjust-avatar', formData);
+}
+
+export async function generateGarment(meshFile, avatarId, garmentType = 'tshirt', fit = 'regular', edits = null) {
+  if (!avatarId) {
+    throw new Error('Genera de nuevo el maniquí para vincular la prenda.');
+  }
+
+  const formData = new FormData();
+  formData.append('garment_mesh', meshFile);
+  formData.append('avatar_id', avatarId);
+  formData.append('garment_type', garmentType);
+  formData.append('fit', fit);
+  if (edits) formData.append('edits', JSON.stringify(edits));
+  const { blob, response } = await requestGlb('/generate-garment', {
+    method: 'POST',
+    body: formData,
+  });
+  const garmentId = response.headers.get('x-garment-id');
+  if (!garmentId) {
+    throw new Error('El backend no devolvió el identificador de la prenda guardada.');
+  }
+  return {
+    blob,
+    pipelineInfo: response.headers.get('x-pipeline-info'),
+    garmentId,
+    cached: response.headers.get('x-garment-cached') === 'true',
+  };
+}
+
+export async function inspectGarment(meshFile, avatarId, garmentType, fit) {
+  const formData = new FormData();
+  formData.append('garment_mesh', meshFile);
+  formData.append('avatar_id', avatarId || '');
+  formData.append('garment_type', garmentType);
+  formData.append('fit', fit);
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/garment-patterns`, { method: 'POST', body: formData });
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para analizar la prenda.');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data = await response.json();
+  const bytes = Uint8Array.from(atob(data.pieces_glb), (char) => char.charCodeAt(0));
+  return { ...data, piecesBlob: new Blob([bytes], { type: 'model/gltf-binary' }) };
+}
+
+export async function listWardrobe(avatarId) {
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}`,
+    );
+  } catch {
+    throw new Error(
+      'No se pudo conectar con FastAPI para cargar la biblioteca de prendas.',
+    );
+  }
+  if (!response.ok) throw await responseError(response);
+
+  const payload = await response.json();
+  if (!Array.isArray(payload.items)) {
+    throw new Error('El backend devolvió una biblioteca de prendas inválida.');
+  }
+  return payload.items;
+}
+
+export async function getGarmentModel(avatarId, garmentId) {
+  const endpoint = getGarmentModelUrl(avatarId, garmentId).slice(API_BASE_URL.length);
+  try {
+    const { blob } = await requestGlb(endpoint, { method: 'GET' });
+    return blob;
+  } catch (error) {
+    if (error.message.startsWith('No se pudo conectar con FastAPI')) {
+      throw new Error(
+        'El GLB sigue guardado localmente, pero FastAPI debe estar activo para cargarlo en el navegador por primera vez.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
+export function getGarmentModelUrl(avatarId, garmentId) {
+  return `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}/model`;
+}
+
+export async function addGarmentPhotos(avatarId, garmentId, front, back) {
+  const formData = new FormData();
+  formData.append('front', await onGreen(front));
+  formData.append('back', await onGreen(back));
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}/photos`,
+      { method: 'POST', body: formData },
+    );
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para aplicar las fotos.');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data = await response.json();
+  return {
+    item: data.item,
+    previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
+  };
+}
+
+export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit, openFront = true, underId = '' }) {
+  const formData = new FormData();
+  formData.append('front', await onGreen(front));
+  formData.append('back', await onGreen(back));
+  formData.append('garment_type', garmentType);
+  formData.append('size', size);
+  formData.append('fit', fit);
+  formData.append('open_front', String(openFront));
+  formData.append('under_id', underId);
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/create-from-photos`,
+      { method: 'POST', body: formData },
+    );
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para crear la prenda.');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data = await response.json();
+  const failure = JSON.parse(data.pipeline_info || '{}').metrics?.sewing_failure;
+  return {
+    ...data,
+    notice: failure ? `No se pudo coser por piezas (${failure}) Se usó el ajuste directo.` : '',
+    previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
+  };
+}

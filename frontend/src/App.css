@@ -1127,6 +1127,139 @@
   color: #a64f55;
 }
 
+/* Basura de una prenda del clóset (sale al mantenerla presionada) */
+.garment-favorite.garment-trash {
+  left: 9px;
+  right: auto;
+  color: #b3261e;
+}
+
+.closet-garment-select {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Prendas que se hacen en segundo plano: un círculo con su foto bajo "Save look", en todas las secciones */
+.garment-jobs {
+  position: fixed;
+  top: 132px;
+  right: 18px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.garment-job {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #666666;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+  pointer-events: auto;
+  animation: garment-job-in 220ms ease-out;
+}
+
+.garment-job img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* El anillo que gira mientras la compu trabaja */
+.garment-job::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid transparent;
+  border-radius: 50%;
+}
+
+.garment-job.is-working::before {
+  border-top-color: var(--olive-dark);
+  border-right-color: var(--olive-dark);
+  animation: garment-job-spin 900ms linear infinite;
+}
+
+.garment-job.is-done {
+  background: #2e7d32;
+  animation: garment-job-out 400ms ease-in 1400ms forwards;
+}
+
+.garment-job.is-done::before {
+  border-color: #2e7d32;
+}
+
+.garment-job.is-error {
+  cursor: pointer;
+}
+
+.garment-job.is-error::before {
+  border-color: #b3261e;
+}
+
+.garment-job-badge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+}
+
+.garment-job.is-done .garment-job-badge {
+  background: rgb(46 125 50 / 82%);
+}
+
+.garment-job.is-error .garment-job-badge {
+  background: rgb(179 38 30 / 82%);
+}
+
+.garment-job-message {
+  position: absolute;
+  top: 50%;
+  right: 56px;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  color: #b3261e;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  transform: translateY(-50%);
+}
+
+@keyframes garment-job-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes garment-job-in {
+  from { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes garment-job-out {
+  to { opacity: 0; transform: scale(0.6); }
+}
+
+/* Borrado temporal (debajo de Saved outfits) */
+.device-reset-button {
+  width: 100%;
+  margin-top: 18px;
+}
+
 .garment-favorite:focus-visible,
 .closet-garment-select:focus-visible {
   outline: 2px solid var(--olive-dark);
@@ -1380,9 +1513,7 @@
   align-items: center;
   overflow: hidden;
   border-radius: 9px;
-  background:
-    radial-gradient(circle at 79% 50%, rgb(178 167 119 / 23%), transparent 25%),
-    linear-gradient(116deg, #343434 0%, #494949 60%, #595959 100%);
+  background: #424242;
   color: #f6f3e8;
 }
 
@@ -1466,8 +1597,8 @@
   height: 94px;
   border: 1px solid rgb(255 244 206 / 65%);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f5e8bd, #c8ae77 67%, #8f885e);
-  box-shadow: 0 0 45px rgb(225 208 145 / 32%);
+  background: #c8ae77;
+  box-shadow: none;
   transform: translate(-50%, -50%);
 }
 
@@ -1664,10 +1795,8 @@
   gap: 20px;
   padding: 27px 32px;
   border-radius: 8px;
-  background:
-    radial-gradient(circle at 86% 20%, rgb(230 226 203 / 12%), transparent 28%),
-    linear-gradient(112deg, #3c3c3c, #515151);
-  color: #f8f6ed;
+  background: var(--profile-card-color, #424242);
+  color: var(--profile-card-ink, #f8f6ed);
 }
 
 .profile-banner-actions {
@@ -1835,7 +1964,8 @@
 
 .profile-identity-copy p {
   margin: 0;
-  color: #d8d8d8;
+  color: var(--profile-card-ink, #d8d8d8);
+  opacity: .85;
   font-size: 11px;
 }
 
@@ -2964,7 +3094,7 @@
   margin-bottom: 18px;
   padding: 24px 27px;
   border-radius: 8px;
-  background: linear-gradient(112deg, #303030, #515151);
+  background: #424242;
   color: #f7f5ef;
 }
 
@@ -4954,3 +5084,370 @@
   pointer-events: auto;
 }
 
+
+/* Menú de escritorio: las etiquetas nunca se parten en dos líneas; en anchos medios solo la sección activa muestra su
+   texto y las demás quedan como ícono (el nombre sigue en aria-label y title) */
+.desktop-nav-item { white-space: nowrap; flex-shrink: 0; }
+
+@media (min-width: 641px) and (max-width: 860px) {
+  .desktop-nav-item { padding: 0 11px; }
+  .desktop-nav-item:not(.is-active) .desktop-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desktop-nav-item:not(.is-active) { gap: 0; }
+}
+
+/* Panel de edición del perfil: en anchos medios y chicos todo el cuadro baja en una sola columna y se desplaza completo
+   (antes seguía en dos columnas y el visor 3D y las barras quedaban diminutos) */
+@media (max-width: 900px) {
+  .profile-editor-dialog {
+    display: block;
+    height: 92vh;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .profile-editor-form {
+    display: block;
+  }
+
+  .profile-editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-editor-viewer {
+    min-height: 340px;
+  }
+
+  .profile-editor-canvas {
+    min-height: 250px;
+  }
+
+  .profile-editor-panel {
+    overflow: visible;
+    margin-top: 12px;
+    padding-right: 0;
+  }
+}
+
+/* Barras de medidas: nombre y valor arriba, la barra completa debajo, para que siempre se pueda arrastrar */
+@media (max-width: 480px) {
+  .profile-editor-adjustment {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+
+  .profile-editor-adjustment input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    height: 22px;
+  }
+
+  .profile-editor-adjustment output {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .profile-editor-adjustments {
+    gap: 12px;
+  }
+
+  .profile-editor-upload-row {
+    flex-wrap: wrap;
+  }
+
+  .profile-editor-account-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Studio en celular: el panel de ropa llega hasta el borde inferior de la página (antes quedaba una franja del fondo
+   debajo) y su contenido termina por encima de la barra flotante */
+@media (max-width: 640px) {
+  .studio-page {
+    padding-bottom: 0;
+  }
+
+  .studio-wardrobe {
+    min-height: calc(100dvh - 60px - min(110vw, 435px));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Categorías: la píldora gris se desliza entre botones en vez de aparecer de golpe */
+.category-tabs {
+  position: relative;
+}
+
+.category-tab-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--olive-dark);
+  pointer-events: none;
+  transition: transform .38s cubic-bezier(.3, .9, .3, 1), width .38s cubic-bezier(.3, .9, .3, 1);
+}
+
+.category-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.category-tab.is-active {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-tab-pill { transition: none; }
+}
+
+/* Panel de filtros: del ancho que necesitan tres menús, no de un cuadro enorme */
+.wardrobe-filters-panel {
+  width: min(190px, 100%);
+  padding: 8px;
+}
+
+/* Tarjetas de perfil y colorimetría: gris liso, sin brillos ni anillos */
+.season-orbit,
+.season-leaf {
+  display: none;
+}
+
+.season-card {
+  background: #424242;
+}
+
+/* Opciones del banner del perfil: subir foto o elegir un color con una paleta rectangular */
+.profile-banner-actions {
+  position: relative;
+}
+
+.banner-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  width: 230px;
+  max-width: calc(100vw - 48px);
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+  color: var(--ink);
+}
+
+.banner-menu-item,
+.banner-menu-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 600 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.banner-menu-item:hover,
+.banner-menu-back:hover {
+  background: var(--olive-pale);
+}
+
+.banner-menu-back {
+  margin-bottom: 4px;
+}
+
+/* Studio en celular: debajo del panel de ropa siempre sigue el color del panel (la sombra extendida hacia abajo no
+   agranda la página); antes, al hacer scroll, asomaba el fondo negro de la página */
+@media (max-width: 640px) {
+  .studio-wardrobe {
+    box-shadow: 0 70vh 0 0 var(--surface);
+  }
+}
+
+/* Al pasarse del final del scroll (rebote o brillo del navegador) se ve el fondo de la página: en Studio ese fondo es
+   el del panel de ropa, y donde se puede se desactiva el rebote */
+@media (max-width: 640px) {
+  html {
+    overscroll-behavior-y: none;
+  }
+
+  html:has(.studio-page) {
+    background-color: var(--surface) !important; /* el tema oscuro fija el fondo de :root con más especificidad */
+  }
+}
+
+/* Editor de perfil (pantallas anchas): el visor 3D nunca queda más bajo que su lienzo; si no cabe, se desplaza el
+   cuadro entero. Antes el visor se encogía y recortaba al maniquí (la cabeza) aunque sobrara espacio */
+@media (min-width: 901px) {
+  .profile-editor-dialog {
+    overflow-y: auto;
+  }
+
+  .profile-editor-form {
+    flex: 1 0 auto;
+  }
+
+  .profile-editor-layout {
+    min-height: 380px;
+  }
+
+  .profile-editor-viewer {
+    min-height: 380px;
+  }
+}
+
+/* Subir prenda: cuadro centrado también en celular (los demás cuadros salen desde abajo) y dos fotos, frontal y trasera */
+.dialog-backdrop.is-centered {
+  align-items: center;
+  padding: 20px;
+}
+
+.closet-add-dialog {
+  width: min(100%, 520px);
+  border-radius: 12px;
+}
+
+.dialog-photo-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dialog-photo-slot {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+}
+
+.dialog-photo-slot .button {
+  width: 100%;
+  min-width: 0;
+  padding-right: 8px;
+  padding-left: 8px;
+  white-space: normal;
+  text-align: center;
+}
+
+.dialog-photo-slot > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .dialog-backdrop.is-centered .closet-add-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    padding: 21px 18px 18px;
+    border-radius: 14px;
+  }
+}
+
+/* Lista desplegable propia de los formularios (se queda dentro de la pantalla) */
+.form-select {
+  position: relative;
+}
+
+.form-select-trigger {
+  display: flex;
+  width: 100%;
+  height: 41px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-select-trigger .is-placeholder {
+  color: var(--muted);
+}
+
+.form-select-menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+  overscroll-behavior: contain;
+}
+
+.form-select-option {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: 12px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-select-option:hover,
+.form-select-option[aria-selected="true"] {
+  background: var(--olive-pale);
+}
+
+/* Subir foto: borde punteado, como una zona para soltar o elegir un archivo */
+.dialog-photo-slot .button {
+  border: 1.5px dashed var(--line-strong);
+  background: transparent;
+}
+
+/* Studio en celular: el lienzo 3D llega hasta el borde visible del panel de ropa (antes quedaba 55px más corto y
+   recortaba al maniquí al acercarlo) */
+@media (max-width: 640px) {
+  .stage-canvas {
+    inset: 0 -10px 24px;
+  }
+}
+
+/* Botones del visor (compartir, luz, reiniciar) en tema oscuro: fondo #111111 liso */
+:root[data-theme="dark"] .stage-actions > .stage-action-button,
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button,
+:root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover,
+:root[data-theme="dark"] .stage-share-button {
+  background: #111111;
+}
+
+/* Botones del visor (compartir, luz, reiniciar) en tema claro: blanco liso; en oscuro siguen en #111111 (regla anterior) */
+.stage-actions > .stage-action-button,
+.stage-actions > .lighting-control > .stage-action-button,
+.stage-actions > .stage-action-button:hover,
+.stage-actions > .lighting-control > .stage-action-button:hover,
+.stage-share-button {
+  background: #ffffff;
+}

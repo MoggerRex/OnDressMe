@@ -1,5 +1,87 @@
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, OrbitControls, useGLTF } from '@react-three/drei';
+import useObjectUrl from '../../hooks/useObjectUrl';
+import { applyLayers } from './layers';
+
+// The SAM 3D body is in metres (about 1.7 m); the drawn mannequin is about 2.8 units tall.
+const AVATAR_SCALE = 1.65;
+const pendingDisposals = new WeakMap();
+
+function disposeScene(scene) {
+  scene.traverse((object) => {
+    object.geometry?.dispose();
+    for (const material of [object.material].flat().filter(Boolean)) {
+      for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+      material.dispose();
+    }
+  });
+}
+
+// A GLB released a moment after it leaves the scene (StrictMode replays effects).
+function useDisposableGltf(url) {
+  const { scene } = useGLTF(url);
+  useEffect(() => {
+    clearTimeout(pendingDisposals.get(scene));
+    pendingDisposals.delete(scene);
+    return () => {
+      pendingDisposals.set(scene, setTimeout(() => {
+        pendingDisposals.delete(scene);
+        useGLTF.clear(url);
+        disposeScene(scene);
+      }, 0));
+    };
+  }, [scene, url]);
+  return scene;
+}
+
+function LoadedGltf({ url, onLoaded, onScene }) {
+  const scene = useDisposableGltf(url);
+  useEffect(() => { onLoaded?.(); }, [onLoaded, scene]);
+  useEffect(() => {
+    onScene?.(scene);
+    return () => onScene?.(null);
+  }, [onScene, scene]);
+  return <primitive object={scene} dispose={null} />;
+}
+
+function GarmentModel({ id, blob, onLoaded, onScene }) {
+  const url = useObjectUrl(blob);
+  const loaded = useCallback(() => onLoaded?.(id), [id, onLoaded]);
+  const scene = useCallback((value) => onScene(id, value), [id, onScene]);
+  return url ? <LoadedGltf url={url} onLoaded={loaded} onScene={scene} /> : null;
+}
+
+// The user's SAM 3D body with the garments of their wardrobe that are worn.
+function Avatar({ url, garments, onGarmentLoaded }) {
+  // Loaded garment scenes by id: a higher layer hides what it covers of a lower one.
+  const [scenes, setScenes] = useState({});
+  const handleScene = useCallback((id, scene) => {
+    setScenes((current) => {
+      if (current[id] === (scene || undefined)) return current;
+      const rest = { ...current };
+      delete rest[id];
+      return scene ? { ...rest, [id]: scene } : rest;
+    });
+  }, []);
+  const worn = garments.map((garment) => `${garment.id}:${garment.type}`).join('|');
+  useEffect(() => {
+    applyLayers(worn.split('|').map((entry) => entry.split(':'))
+      .filter(([id]) => scenes[id])
+      .map(([id, type]) => ({ type, scene: scenes[id] })));
+  }, [worn, scenes]);
+
+  return (
+    <group scale={AVATAR_SCALE}>
+      <Suspense fallback={null}><LoadedGltf url={url} /></Suspense>
+      {garments.map((garment) => (
+        <Suspense key={garment.id} fallback={null}>
+          <GarmentModel id={garment.id} blob={garment.blob} onLoaded={onGarmentLoaded} onScene={handleScene} />
+        </Suspense>
+      ))}
+    </group>
+  );
+}
 
 function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColor, bodyMetrics }) {
   const skinColor = '#d39a76';
@@ -98,6 +180,9 @@ export default function MannequinCanvas({
   hatColor,
   bodyMetrics,
   lightingMode = 'soft',
+  avatarUrl = null,
+  garments = [],
+  onGarmentLoaded,
 }) {
   const lightingPresets = {
     warm: {
@@ -137,6 +222,9 @@ export default function MannequinCanvas({
       <ambientLight color={lighting.ambientColor} intensity={lighting.ambient} />
       <directionalLight castShadow color={lighting.keyColor} intensity={lighting.key} position={[3, 6, 4]} />
       <directionalLight color={lighting.fillColor} intensity={lighting.fill} position={[-4, 3, -2]} />
+      {avatarUrl ? (
+        <Avatar url={avatarUrl} garments={garments} onGarmentLoaded={onGarmentLoaded} />
+      ) : (
       <Mannequin
         accessoryColor={accessoryColor}
         hatColor={hatColor}
@@ -145,6 +233,7 @@ export default function MannequinCanvas({
         shoesColor={shoesColor}
         bodyMetrics={bodyMetrics}
       />
+      )}
       <ContactShadows position={[0, 0.002, 0]} opacity={0.3} scale={2.8} blur={2.3} far={3.5} />
       <OrbitControls
         enablePan={false}
