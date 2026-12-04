@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -20,6 +20,7 @@
 - **Los archivos nunca van en la base de datos.** Las columnas `*_path` (`VARCHAR(255)`) guardan una ruta relativa a la carpeta de almacenamiento **del servidor**, no del dispositivo del usuario. Ejemplo: `people/<uuid>/photo.webp`. El backend elige el nombre del archivo; nunca se usa el nombre original.
 - **Listas de valores:** si el equipo administra la lista, es una tabla catálogo. Si el código depende de los valores (estados), es `VARCHAR` + `CHECK`.
 - **Preferencias de interfaz** (tema claro/oscuro): en el `localStorage` del navegador, no en la base de datos.
+- **Borrado entre tablas:** las llaves foráneas usan `RESTRICT` (el valor por defecto de MySQL): no se puede borrar una fila mientras otra apunte a ella. Borrar una cuenta es un proceso del backend que quita primero los datos dependientes y sus archivos, para que no queden archivos huérfanos en el storage.
 
 "Oblig." = la columna es `NOT NULL`.
 
@@ -65,19 +66,19 @@ account ─┬─ 1:1 person ─┬─ 1:1 avatar
 
 El índice único de `email` ya ignora mayúsculas y acentos (`utf8mb4_0900_ai_ci`): `ANA@x.com` choca con `ana@x.com`. Por eso no hay `CHECK` de minúsculas: con esa comparación siempre se cumpliría.
 
-### `person` [uuid] — usuarios individuales ✅
+### `person` [uuid] — usuarios individuales ✅ **creada** (migración `c49ce004a8d5`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | Único (1:1) |
-| username | VARCHAR(30) | sí | Único y modificable ✅. Ninguna tabla lo usa como llave foránea |
+| username | VARCHAR(30) | sí | Único y modificable ✅. Ninguna tabla lo usa como llave foránea. El formato (letras, números, `_` y `.`) lo valida el backend |
 | name | VARCHAR(80) | sí | |
 | birth_date | DATE | sí | Fecha y no edad, porque la edad cambia. El backend exige 18+ (un `CHECK` de MySQL no puede usar la fecha actual). Nunca se muestra a otros |
-| height_cm | DECIMAL(4,1) | sí | Único lugar donde se guarda la estatura (perfil, avatar y lobby) |
+| height_cm | DECIMAL(4,1) | sí | Único lugar donde se guarda la estatura (perfil, avatar y lobby). `CHECK` 100–250 🔶 |
 | photo_path | VARCHAR(255) | no | Foto de perfil |
 | banner_path | VARCHAR(255) | no | Imagen del banner ✅ |
-| banner_color_hex | CHAR(7) | no | Banner de color liso (selector del frontend) ✅. `CHECK`: no imagen y color a la vez |
+| banner_color_hex | CHAR(7) | no | Banner de color liso (selector del frontend) ✅. `CHECK`: formato `#rrggbb` (`ck_person_banner_color_hex`) y no imagen y color a la vez (`ck_person_one_banner`) |
 
-### `store` [uuid] — marca o negocio ✅
+### `store` [uuid] — marca o negocio ✅ **creada** (migración `c49ce004a8d5`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | account_id | FK `account` | sí | Único (1:1) |
@@ -367,7 +368,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tabla `account` creada |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person` y `store` creadas; llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 

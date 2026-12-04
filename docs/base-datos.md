@@ -82,7 +82,7 @@ El autogenerado es un borrador, no la verdad. No detecta columnas renombradas (v
 | Archivo | Función |
 |---|---|
 | `app/database/base.py` | `Base`, nombres de restricciones y columnas compartidas `PublicUuid`, `Timestamps`, `SoftDelete` |
-| `app/database/models/` | Un archivo por tabla o grupo de tablas (`account.py` es el ejemplo) |
+| `app/database/models/` | Un archivo por tabla (`account.py`, `person.py`, `store.py`). `_profile.py` tiene las columnas de foto y banner que comparten `person` y `store` |
 | `app/database/session.py` | Conexión de la API; `get_session` es la dependencia de FastAPI |
 | `migrations/versions/` | Migraciones, en git, aplicadas en orden |
 
@@ -131,6 +131,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Usuario de migraciones renombrado a `ondressme_migrator`; el healthcheck revisa que existan los usuarios (2026-12-03)
 - [x] SQLAlchemy 2.1 + Alembic 1.20 + PyMySQL en `backend/`, probado contra MySQL (2026-12-03)
 - [x] Primera migración: `account` (2026-12-03, revisión `110df08f71ff`)
-- [ ] Siguientes migraciones: `person`, `store`
+- [x] Segunda migración: `person` y `store` (2026-12-03, revisión `c49ce004a8d5`)
+- [ ] Siguientes: `account_token`, `account_session`, `privacy_notice`, `consent`
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático
