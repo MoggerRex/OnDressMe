@@ -25,7 +25,7 @@ y estados, pero no almacena fotografias ni archivos 3D.
 - `workers/avatar/`: punto de entrada preparado para SAM 3D Body; no incluye el modelo.
 - `workers/outfits/`: punto de entrada preparado para Ollama/Llama; no incluye el modelo.
 - `shared/contracts/`: contratos JSON compartidos entre servicios.
-- `infra/`: Redis local para desarrollo; no se publica a Internet.
+- `infra/`: Redis y MySQL 8.4 (Docker) para desarrollo; no se publican a Internet.
 - `docs/`: instrucciones por computadora y decisiones de arquitectura.
 
 ## Requisitos
@@ -43,3 +43,39 @@ y estados, pero no almacena fotografias ni archivos 3D.
 4. Prepara los workers con [docs/computer-c-avatar.md](docs/computer-c-avatar.md) y [docs/computer-d-outfits.md](docs/computer-d-outfits.md).
 
 Los workers fallan explicitamente los trabajos hasta que se integre el procesamiento real. No generan resultados simulados.
+
+## Project status (English)
+
+> From 2026-12-03 English is the team's default language. Database names and new documents are in English; older documents are still in Spanish.
+
+| Document | Contents |
+|---|---|
+| [`docs/especificacion-funcional-tecnica.md`](docs/especificacion-funcional-tecnica.md) | Audit of every branch, gaps and roadmap (Spanish) |
+| [`docs/data-dictionary.md`](docs/data-dictionary.md) | Every table and column, decisions and open questions |
+| [`docs/database.md`](docs/database.md) | How to run MySQL with Docker on Linux and Windows |
+| [`docs/aviso-privacidad.md`](docs/aviso-privacidad.md) | Privacy notice draft (Spanish, for Mexican users) |
+
+### Done
+- [x] Job contract (`shared/contracts/job.schema.json`) aligned with the backend; workers report status through the internal API
+- [x] Backend starts again with MediaPipe ≥ 0.10.30; colorimetry in two steps with 12 seasonal variants
+- [x] Data dictionary agreed in most areas (draft 5)
+- [x] MySQL 8.4 in Docker with separate users for migrations and the API
+
+### In progress
+- [ ] Database: answer the open questions in `data-dictionary.md`, then SQLAlchemy + Alembic and the first tables (`account`, `person`, `store`)
+- [ ] Frontend changes listed in section 9 of `data-dictionary.md`
+
+### Next
+- [ ] Merge the 3D work (`Crear_Ropa_3D_Prueba`) into this monorepo as queue workers
+- [ ] Real sign-in, private file storage and the compliance checklist in `data-dictionary.md`
+- [ ] Shared database on `desktop-vs5lm9k` with daily backups
+
+### One-time step after pulling (2026-12-03)
+The MySQL migration user was renamed to `ondressme_migrator`. If you already created MySQL on your computer, it has no data yet, so recreate it:
+
+```bash
+docker compose -f infra/docker-compose.yml rm -sf mysql
+docker volume rm infra_mysql-data
+# in infra/.env rename MYSQL_MIGRA_PASSWORD to MYSQL_MIGRATOR_PASSWORD
+docker compose -f infra/docker-compose.yml up -d --wait mysql
+```

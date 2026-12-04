@@ -1,0 +1,2 @@
+# Los scripts del contenedor fallan con finales de linea de Windows.
+*.sh text eol=lf

@@ -1,12 +1,12 @@
 # OnDressMe — Especificación funcional y técnica (uso interno)
 
-> **Fecha de auditoría:** 2026-11-26 · **Actualización parcial:** 2026-12-02 (`frontend`, `backend`, `Crear_Ropa_3D_Prueba`, base de datos)
+> **Fecha de auditoría:** 2026-11-26 · **Actualización parcial:** 2026-12-03 (`frontend`, `backend`, colorimetría, base de datos)
 > **Ramas auditadas (remoto `origin`, tras `git fetch`):**
 >
 > | Rama | Commit | Último mensaje |
 > |---|---|---|
-> | `frontend` | `98c0da0` | `Inicio_sesion` |
-> | `backend` | `c6d9701` | `fix: The venv now has only opencv-contrib-python` |
+> | `frontend` | `8b2e7a4` | `cambios a 3dView` |
+> | `backend` | `73536bc` | `mejora front footer, banners, botones filtros` (incluye `frontend`) |
 > | `Crear_Ropa_3D_Prueba` | `8f2c8b7` | `Mejora_de_deteccion_pantalones` |
 > | `NoMas_3D_Object` | `cca65e1` | `Aplicacion_prendas_mejorada` |
 > | `NoMas_3D_ObjectLeo` | `4865d5c` | `Mejorado blurreo detalle de prenda` |
@@ -27,7 +27,7 @@
 3. **La generación de prendas desde fotos ya existe** en `Crear_Ropa_3D_Prueba` (sección 1.6): foto de frente y espalda → patrón paramétrico → costura en Blender → textura, sin InstantMesh ni Garment3DGen. Cubre cinco tipos de prenda. Todavía no está integrada en el monorepo. `/generate-garment` sigue rechazando imágenes sueltas con HTTP 422.
 4. **El avatar 3D funciona**, e incluye un módulo específico de complexión para cuerpos voluminosos o poco comunes: `services/body_shape.py` y `POST /adjust-avatar`. Existe en `NoMas_3D_Object` y `Crear_Ropa_3D_Prueba`; `NoMas_3D_ObjectLeo` no lo tenía en el commit auditado.
 5. **El clóset virtual 3D de Leo** (`src/features/closet/room/`) es puramente de frontend. Carga GLB/OBJ locales en memoria, las cuelga de barras con un "drapeado" procedural por corte (playera manga corta / manga larga) y **no llama a ningún backend** (el propio código lo dice en `ClosetPage.jsx`).
-6. **No hay base de datos todavía.** El diseño está en [`diccionario-datos.md`](diccionario-datos.md). Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
+6. **No hay base de datos todavía.** El diseño está en [`data-dictionary.md`](data-dictionary.md). Todo el estado vive en memoria del proceso (avatares: 3 en caché + 12 bases), en el sistema de archivos (`backend-sam3d/storage/wardrobe/`), en Redis (jobs) o en el navegador (`localStorage` / `useState`).
 7. **Los workers del monorepo son stubs** que marcan todos los jobs como `failed` a propósito (`workers/avatar/worker.py`, `workers/outfits/worker.py`). El código real del avatar vive en el servidor 3D y no está conectado a la cola.
 
 ---
@@ -43,12 +43,14 @@
 | Secciones | Studio, My closet, Marketplace, Your profile y Lobby. Las tiendas entran por Marketplace. |
 | Onboarding | Ya no existe `features/onboarding/` en esta rama |
 | Maniquí | `MannequinScene.jsx`: procedural, **no carga GLB** |
-| Llamadas a backend | Colorimetría, con `profile_id` fijo (`maya-chen`) |
-| Persistencia | `localStorage` solo para el tema y `sessionStorage` para la sesión demo. Clóset, looks, publicaciones y planes están en memoria. |
+| Llamadas a backend | Colorimetría en dos pasos (`features/colorimetry/`, `services/colorimetryApi.js`) |
+| Persistencia | `localStorage`: tema, resultado de colorimetría y color del banner; `sessionStorage`: sesión demo. Clóset, looks, publicaciones y planes están en memoria. |
 | Marketplace | Publicar con foto, precio, talla y descripción; contacto por WhatsApp; guardados |
 | Outfits | Guardar con nombre y captura, editar, borrar varios, compartir imagen |
+| Clóset | Editar y borrar prendas; filtro de favoritas |
+| Perfil | Banner con foto o color; controles de complexión (con rangos distintos a los del backend) |
 
-**Desconexiones:** las diferencias con los datos acordados están en la sección 9 del [diccionario de datos](diccionario-datos.md).
+**Desconexiones:** las diferencias con los datos acordados están en la sección 9 del [diccionario de datos](data-dictionary.md).
 
 ### 1.2 `backend` — API central (FastAPI + Redis)
 
@@ -204,17 +206,18 @@ Cada módulo indica **[Implementado]** o **[Pendiente]** por regla.
 - **Estados propuestos del onboarding:** `not_started → in_progress → completed | skipped`, por paso (`face`, `body`, `garment`, `questionnaire`).
 
 ### 3.2 Colorimetría
-- **Entrada:** imagen (multipart) + `profile_id`.
-- **[Implementado]** Reglas en `analyzer.py`:
-  1. Detección de rostro con MediaPipe (`model_selection=1`, confianza ≥ 0.6). Si no hay rostro → 422.
-  2. Si el recorte del rostro es menor de 20 px → 422 ("La foto está muy alejada").
-  3. Subtono: media del canal b* (LAB) en la zona de mejillas. Si b* > 128.5 → Cálido; si no → Frío.
-  4. Contraste: |brillo de mejillas − brillo de la zona ojos/cejas| > 30 → Alto.
-  5. Estación: Cálido + (contraste alto o rasgos < 85) → **Otoño**; Cálido → **Primavera**; Frío + contraste alto → **Invierno**; Frío → **Verano**.
-- **Salida:** `{season, undertone, contrast, description, metrics: {skin_warmth_index, contrast_index}}`.
-- **[Implementado – frontend]** Traduce estación y errores al inglés y muestra "YOUR COLOR READING".
-- **Limitaciones:** no corrige el balance de blancos ni la iluminación, no tiene subtono neutro (el frontend sí lo ofrece) ni sub-estaciones (12 o 16), no tiene paleta de colores asociada y no persiste nada. La lógica de errores mezcla `HTTPException(422)` interno con un `except Exception → 400`, por lo que **los 422 llegan como 400**.
-- **[Pendiente]** Persistir el resultado en el perfil; añadir paleta recomendada (HEX); ofrecer la opción de usar el subtono detectado en el probador; decidir si la colorimetría se queda en el nodo central (CPU) o pasa al nodo GPU de visión `[POR DEFINIR]`.
+- **[Implementado – `backend`]** Análisis en dos pasos (`api/platform.py`, `services/colorimetry/`):
+  1. `POST /api/colorimetry/photo` (multipart `image`): detecta el rostro (MediaPipe Tasks), corrige el balance de blancos y mide piel, ojos y cabello. Devuelve `features`, incluidas `missing` (lo que no se pudo leer) y `warnings`. La foto se analiza en memoria y **no se guarda**.
+  2. `POST /api/colorimetry/result` (JSON `{features, answers}`): `rules.py` combina medidas y respuestas en tres dimensiones (temperatura, profundidad, intensidad) y elige la más cercana de **12 variantes** (`variants.py`).
+  - Sigue existiendo `POST /api/colorimetry` (todo en una llamada).
+- **Cuestionario:** seis preguntas de selección (venas, bronceado, reacción al sol, pecas, canas, cabello natural) y hasta tres confirmaciones (ojos, cabello, tono de piel) si la foto no las leyó.
+- **Salida:** estación y variante, subtono (cálido/frío/neutro, con fuerza e inclinación), profundidad, contraste, paleta (unos 10 colores) y colores a evitar (los de la variante opuesta), color estrella, maquillaje, colores detectados, razones y confianza.
+- **[Implementado – frontend]** `ColorimetryFlow.jsx`: pide la foto mientras se contesta el cuestionario, muestra consejos durante el análisis y guarda el resultado en `localStorage`. Desde el resultado se puede probar un look en Studio o buscar prendas en el clóset, y el color del banner puede salir de la paleta.
+- **Limitaciones:** los colores de las paletas son aproximados y la calibración se hizo con pocas fotos. Las claves del contrato siguen en español (`Primavera`, `Cálido`).
+- **[Pendiente]**
+  - Guardar el resultado en la tabla `colorimetry` (ver `data-dictionary.md`): solo la variante y las puntuaciones; la paleta la sigue generando el backend.
+  - Asociar el resultado a la cuenta y dejar de guardarlo en `localStorage`, porque incluye el tono de piel.
+  - Decidir si se guardan las respuestas y los colores detectados (pregunta Q2 del diccionario).
 
 ### 3.3 Avatar 3D
 - **[Implementado – `NoMas_3D_Object`]**
@@ -419,7 +422,7 @@ storage/
 
 ### 4.5 Base de datos MySQL
 
-El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos.md)**, que es la fuente de verdad. No se escribe DDL hasta acordarlo.
+El diseño tabla por tabla está en **[`data-dictionary.md`](data-dictionary.md)**, que es la fuente de verdad. No se escribe DDL hasta acordarlo.
 
 **Decisiones (2026-12-02):**
 
@@ -444,7 +447,12 @@ El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos
 
 **Archivos 3D (estimación, no medición):** 30 usuarios × 30 prendas × 2–10 MB ≈ 1.8–9 GB. Puede superar el volumen de 5 GB de Railway Hobby, así que los archivos no deben compartir ese volumen.
 
-**Recomendación:** empezar en la computadora Windows, con respaldo diario copiado a otra máquina. Con `DATABASE_URL` y Alembic, pasar a Railway es exportar e importar. Usar **MySQL 8.4 LTS**: la serie 8.0 terminó su soporte en abril de 2026.
+**Decisión (2026-12-02):** MySQL 8.4 LTS en Docker. **Desde 2026-12-03, tablas, columnas y documentación de la BD en inglés.** La serie 8.0 terminó su soporte en abril de 2026.
+- **Puesta en marcha:** [`database.md`](database.md).
+- **Desarrollo:** un contenedor en la computadora de cada quien que programe, con datos ficticios.
+- **Compartida:** otro contenedor en la computadora central Windows, junto a la API y el storage, con respaldo diario copiado a otra máquina.
+- **Acceso público:** por ahora no se usará un servicio de despliegue. Se planea Cloudflare Tunnel hacia el frontend y la API; MySQL, Redis y `/api/internal` no se publican. Railway queda como alternativa futura.
+- **WebSocket:** en evaluación, para el lobby y el progreso de los jobs.
 
 ---
 
@@ -456,7 +464,7 @@ El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos
 3. No hay storage compartido entre el nodo central y los nodos GPU (los GLB del clóset viven en el nodo GPU).
 4. El frontend principal no usa avatares GLB, prendas reales, jobs (`getJob` sin usar) ni el clóset 3D.
 5. La creación de prendas desde fotos existe en `Crear_Ropa_3D_Prueba`, pero no está integrada y cubre cinco tipos.
-6. No hay BD ni autenticación real (la del frontend es demo). El diseño está en `diccionario-datos.md`.
+6. No hay BD ni autenticación real (la del frontend es demo). El diseño está en `data-dictionary.md`.
 7. ✅ Resuelto: `job.schema.json` y `schemas/jobs.py` están alineados.
 
 ### 5.2 Riesgos técnicos
@@ -487,7 +495,7 @@ El diseño tabla por tabla está en **[`diccionario-datos.md`](diccionario-datos
 3. **Endpoints asíncronos en el nodo central:**
    - `/avatars`, `/garments/{id}/fits` y `/jobs/{id}/events`, con progreso.
    - Timeout en Blender y *visibility timeout* en Redis.
-4. **BD MySQL** + autenticación — **en curso, adelantada**: acordar `diccionario-datos.md` → MySQL en Windows → modelos y migraciones.
+4. **BD MySQL** + autenticación — **en curso, adelantada**: ✅ MySQL 8.4 en Docker (Linux) → acordar `data-dictionary.md` → SQLAlchemy + Alembic → MySQL compartido en `desktop-vs5lm9k`.
 5. **Unificar el frontend:**
    - Portar el visor GLB de `NoMas_3D_Object` y el cuarto 3D de `NoMas_3D_ObjectLeo` a `frontend/src/features/`.
    - Conectar el onboarding (cuerpo y prenda) a los jobs.
