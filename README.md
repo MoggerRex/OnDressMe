@@ -60,10 +60,10 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 - [x] El backend arranca con MediaPipe ≥ 0.10.30; colorimetría en dos pasos con 12 variantes estacionales
 - [x] Diccionario de datos acordado en la mayoría de las áreas
 - [x] MySQL 8.4 en Docker con usuarios separados para migraciones y API
-- [x] SQLAlchemy + Alembic en `backend/`; tablas de cuentas, perfiles, sesiones y consentimientos creadas (7)
+- [x] SQLAlchemy + Alembic en `backend/`; tablas de cuentas, perfiles, sesiones, consentimientos, avatar y colorimetría creadas (11)
 
 ### En curso
-- [ ] Base de datos: avatar y colorimetría, luego prendas, outfits, marketplace y social; preguntas abiertas en la sección 11 de `diccionario-datos.md`
+- [ ] Base de datos: prendas, outfits, marketplace y social; preguntas abiertas en la sección 11 de `diccionario-datos.md`
 - [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 
 ### Siguiente

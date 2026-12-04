@@ -75,6 +75,8 @@ Desde `backend/`, con el entorno virtual activo.
 | ¿En qué migración está esta base? | `alembic current` |
 | ¿Coinciden los modelos y la base? | `alembic check` |
 
+Autogenerate solo crea estructura. Los **datos iniciales** de un catálogo se agregan a mano en la migración con `op.bulk_insert`, escritos literalmente (sin importar código de la app), para que la migración dé siempre el mismo resultado.
+
 Alembic guarda en la tabla `alembic_version` la última migración aplicada; así cada computadora sabe cuáles le faltan.
 
 El autogenerado es un borrador, no la verdad. No detecta columnas renombradas (ve un borrado y un alta, y se pierden los datos) y puede no ver cambios en `CHECK` o valores por defecto.
@@ -133,6 +135,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Primera migración: `account` (2026-12-03, revisión `110df08f71ff`)
 - [x] Segunda migración: `person` y `store` (2026-12-03, revisión `c49ce004a8d5`)
 - [x] Tercera migración: `account_token`, `account_session`, `privacy_notice`, `consent` (2026-12-03, revisión `5b3daaeeb39b`)
-- [ ] Siguientes: avatar y colorimetría (`avatar`, `color_season`, `color_variant`, `colorimetry`)
+- [x] Cuarta migración: `avatar`, `color_season`, `color_variant`, `colorimetry`, con los catálogos llenos (2026-12-03, revisión `24394785b821`)
+- [ ] Siguientes: catálogos de prendas y `garment`
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

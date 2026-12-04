@@ -9,3 +9,6 @@ from app.database.models.account_token import AccountToken  # noqa: F401
 from app.database.models.account_session import AccountSession  # noqa: F401
 from app.database.models.privacy_notice import PrivacyNotice  # noqa: F401
 from app.database.models.consent import Consent  # noqa: F401
+from app.database.models.avatar import Avatar  # noqa: F401
+from app.database.models.color_catalog import ColorSeason, ColorVariant  # noqa: F401
+from app.database.models.colorimetry import Colorimetry  # noqa: F401

@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -159,14 +159,14 @@ Un túnel público también cuenta como abrirla. Entre paréntesis, artículos d
 
 ## 4. Avatar y colorimetría
 
-### `avatar` [uuid] — uno por persona ✅
+### `avatar` [uuid] — uno por persona ✅ **creada** (migración `24394785b821`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | person_id | FK `person` | sí | **Único**: la base impide un segundo avatar. Regenerar actualiza la fila |
 | model_path | VARCHAR(255) | no | GLB. NULL mientras se genera |
 | base_path | VARCHAR(255) | no | `.npz` con el cuerpo base y los puntos de referencia, para reesculpir sin la foto |
 | body_fingerprint | CHAR(64) | no | SHA-256 del cuerpo; indica a qué cuerpo se ajustó cada prenda |
-| status | VARCHAR(12) | sí | `processing` \| `ready` \| `failed` |
+| status | VARCHAR(12) | sí | `processing` \| `ready` \| `failed`. Por defecto `processing`. `ready` exige `model_path` (`ck_avatar_ready_has_model`) |
 | shape_source | VARCHAR(20) | no | `photo` \| `manual` \| `no_segmentation` \| `error` |
 | chest_factor | DECIMAL(3,2) | sí | 0.85–1.40, neutro 1.00 |
 | waist_factor | DECIMAL(3,2) | sí | 0.80–1.35 |
@@ -175,31 +175,31 @@ Un túnel público también cuenta como abrirla. Entre paréntesis, artículos d
 | legs_factor | DECIMAL(3,2) | sí | 0.80–1.50 |
 | bust_cm | DECIMAL(4,2) | sí | 0–11 **cm**, neutro 0 |
 
-Los seis controles son los de `body_shape.py` ✅. Si SAM 3D Body no reconoce el pecho de alguien, se corrige a mano con `bust_cm`; no se guarda sexo ni género. No se guardan peso, hombros, grasa ni músculo. La foto de cuerpo se borra tras procesarse ✅.
+Los seis controles son los de `body_shape.py` ✅; cada uno tiene su `CHECK` de rango y valor por defecto neutro (1.00 o 0). Si SAM 3D Body no reconoce el pecho de alguien, se corrige a mano con `bust_cm`; no se guarda sexo ni género. No se guardan peso, hombros, grasa ni músculo. La foto de cuerpo se borra tras procesarse ✅.
 
-### `color_season` (catálogo) ✅
+### `color_season` (catálogo) ✅ **creada** (migración `24394785b821`), con los 4 valores
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | code | VARCHAR(10) | sí | Único: `spring`, `summer`, `autumn`, `winter` |
 | name | VARCHAR(20) | sí | |
 
-### `color_variant` (catálogo) 🔶 — los 12 tipos estacionales
+### `color_variant` (catálogo) ✅ **creada** (migración `24394785b821`), con las 12 variantes
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | color_season_id | FK `color_season` | sí | |
 | code | VARCHAR(20) | sí | Único: `light_spring`, `true_spring`, `bright_spring`, `light_summer`, `true_summer`, `soft_summer`, `soft_autumn`, `true_autumn`, `deep_autumn`, `deep_winter`, `true_winter`, `bright_winter` |
-| name | VARCHAR(30) | sí | "Otoño profundo" |
+| name | VARCHAR(30) | sí | "Deep Autumn" (el mismo nombre que `variants.py`) |
 
 **Las paletas se quedan en el código del backend** (`colorimetry/variants.py` y `palettes.py`), no en tablas. Cada variante tiene unos 10 colores, colores a evitar, consejos de maquillaje y descripción, y el motor de reglas los necesita. Copiarlos a la base crearía dos fuentes de verdad. La base guarda qué variante obtuvo cada persona y el backend agrega la paleta al responder. Si el equipo quiere editar paletas sin desplegar código, pasarían a una tabla `palette_color`. 🔶
 
-### `colorimetry` — un resultado por persona ✅
+### `colorimetry` — un resultado por persona ✅ **creada** (migración `24394785b821`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | person_id | FK `person` | sí | Único. "Repetir análisis" reemplaza la fila |
 | color_variant_id | FK `color_variant` | sí | La estación sale de aquí; guardarla también sería redundante |
 | undertone | VARCHAR(10) | sí | `warm` \| `cool` \| `neutral` |
 | undertone_lean | VARCHAR(4) | sí | `warm` \| `cool` (hacia dónde se inclina un neutro) |
-| undertone_strength | VARCHAR(10) | sí | `clear` \| `leaning` \| `balanced`. `balanced` usa la paleta neutra |
+| undertone_strength | VARCHAR(10) | sí | `clear` \| `leaning` \| `balanced`. `balanced` usa la paleta neutra. `undertone = neutral` si y solo si no es `clear` (`ck_colorimetry_neutral_strength`) |
 | depth | VARCHAR(5) | sí | `light` \| `deep` |
 | contrast | VARCHAR(6) | sí | `high` \| `medium` \| `soft` |
 | undertone_score | DECIMAL(4,3) | sí | −1 frío … +1 cálido |
@@ -213,6 +213,7 @@ Los seis controles son los de `body_shape.py` ✅. Si SAM 3D Body no reconoce el
 - La foto de rostro se borra tras el análisis ✅. El backend ya lo hace: analiza en memoria y no la guarda.
 - **No se guardan** ✅: respuestas del cuestionario, colores detectados de piel, cabello y ojos, ni la lista de "razones". El tono de piel puede revelar origen étnico (art. 2-VI) y nada de eso hace falta para mostrar el resultado. Los chips de "lo que detectamos" solo se ven justo después del análisis.
 - La colorimetría requiere cuenta ✅: el resultado siempre pertenece a una `person`.
+- Los datos de `color_season` y `color_variant` se insertan en la misma migración que crea las tablas. Una prueba (`test_database_base.py`) revisa que las 12 variantes coincidan con `variants.py`.
 - El código aún devuelve claves en español (`Primavera`, `Cálido`, `Alto`). El backend las traducirá a los códigos en inglés de arriba al guardar. 🔶
 
 ## 5. Prendas
@@ -370,7 +371,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice` y `consent` creadas; llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 

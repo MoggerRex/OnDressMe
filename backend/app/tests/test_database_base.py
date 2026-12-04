@@ -46,3 +46,15 @@ def test_constraint_names_and_column_types():
         assert "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" in ddl
     finally:
         Base.metadata.remove(Example.__table__)
+
+
+def test_color_variant_catalog_matches_backend_variants():
+    """Las 12 variantes sembradas en la migración deben ser las mismas llaves que usa el backend."""
+    from pathlib import Path
+
+    from app.services.colorimetry.variants import VARIANTS
+
+    migration = next((Path(__file__).resolve().parents[2] / "migrations" / "versions").glob("*avatar_and_colorimetry.py"))
+    text = migration.read_text(encoding="utf-8")
+    for key, variant in VARIANTS.items():
+        assert f'"{key}", "{variant["name"]}"' in text
