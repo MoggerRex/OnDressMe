@@ -63,7 +63,10 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 - [x] SQLAlchemy + Alembic en `backend/`; **las 29 tablas del diccionario creadas** en 8 migraciones, con catálogos llenos
 
 ### En curso
-- [ ] Conectar la API a la base: registro e inicio de sesión (`account`, `person`, `store`, `account_session`, `consent`), después clóset, outfits, colorimetría y marketplace
+- [x] API de registro, inicio y cierre de sesión (`/api/auth/*`) con contraseñas Argon2id y cookie HttpOnly
+- [ ] Conectar el frontend a `/api/auth` (proxy de Vite; detalles en `docs/base-datos.md` §5)
+- [ ] Verificación de correo, recuperación de contraseña y límite de intentos
+- [ ] API del clóset, outfits, colorimetría y marketplace sobre la base
 - [ ] Preguntas abiertas en la sección 11 de `diccionario-datos.md`
 - [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 

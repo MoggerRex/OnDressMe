@@ -17,6 +17,9 @@ class Settings:
     # The API signs in as ondressme_app; Alembic as ondressme_migrator (docs/base-datos.md).
     database_url: str = os.getenv("DATABASE_URL", "")
     migrations_database_url: str = os.getenv("MIGRATIONS_DATABASE_URL", "")
+    # Sesiones: duración y si la cookie exige HTTPS (true detrás del túnel de Cloudflare).
+    session_days: int = int(os.getenv("SESSION_DAYS", "30"))
+    cookie_secure: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
     storage_path: Path = Path(os.getenv("STORAGE_PATH", "./storage"))
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
     face_detector_model: Path = Path(

@@ -123,6 +123,32 @@ docker compose -f infra/docker-compose.yml cp mysql:/tmp/ondressme.sql ./ondress
 
 Saca el archivo del repositorio y cópialo a otra computadora. Aún no está automatizado.
 
+## 5. Cuentas y sesiones (API)
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/auth/register` | Crea `account` + `person` o `store` + `consent` (aviso vigente) en una transacción y abre sesión. `409` si el correo o el username ya existen |
+| `POST /api/auth/login` | Revisa la contraseña (Argon2id) y abre sesión. Mismo `401` para correo inexistente y contraseña incorrecta |
+| `POST /api/auth/logout` | Llena `revoked_at` de la sesión y borra la cookie |
+| `GET /api/auth/me` | La cuenta de la sesión actual, o `401` |
+
+Ejemplo de registro personal:
+```json
+{"type": "personal", "email": "ana@example.com", "password": "al menos 8", "accept_privacy_notice": true,
+ "username": "ana_c", "name": "Ana", "birth_date": "2000-05-01", "height_cm": "165.5", "phone": "+525512345678"}
+```
+Una tienda manda `"type": "store"`, `name` y opcionalmente `description`, sin datos de persona.
+
+- **La sesión viaja en la cookie `odm_session`**: `HttpOnly` (JavaScript no puede leerla, así un XSS no la roba), `SameSite=Lax` (protege contra CSRF) y `Secure` si `COOKIE_SECURE=true` (obligatorio por HTTPS/túnel). En la base solo queda el SHA-256 del token.
+- **Endpoints privados nuevos:** `account: Annotated[Account, Depends(current_account)]` (en `app/api/auth.py`) devuelve la cuenta o responde `401`.
+- **Pruebas:** `test_auth_api.py` corre contra MySQL dentro de una transacción que se deshace al final; si MySQL está apagado, se omiten.
+
+**Pendiente para conectarlo al frontend:**
+1. El navegador solo envía la cookie si frontend y API parecen el mismo sitio. Hoy el frontend llama a `http://100.82.214.123:8000` desde `localhost:5173`, que son sitios distintos. Solución: un *proxy* en `vite.config.js` que reenvíe `/api` al backend (excepto `/api/internal`) y llamar con rutas relativas (`/api/auth/login`) y `credentials: 'include'`. También deja un solo túnel de Cloudflare.
+2. Cambiar `services/auth.js` (modo demo) por llamadas a estos endpoints y agregar los campos que faltan al formulario.
+
+**Pendiente en el backend:** verificar correo y recuperar contraseña (requieren enviar correos), límite de intentos de inicio de sesión, cambiar correo y contraseña, borrar cuenta.
+
 ## Git: integrar cambios del equipo
 
 Si `git pull` dice *"You have divergent branches"*, tú y alguien más tienen commits que el otro no tiene. Configúralo una vez:
@@ -146,6 +172,9 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Sexta migración: `outfit` y `outfit_garment` (2026-12-03, revisión `b95edf50d061`)
 - [x] Séptima migración: `listing`, `listing_photo`, `favorite_listing`, `favorite_store` (2026-12-03, revisión `622aadd06181`)
 - [x] Octava migración: `friendship`, `plan`, `plan_participant` (2026-12-03, revisión `1aeefd93ef56`). **Esquema completo: 29 tablas**
+- [x] Migración de datos: aviso de privacidad v0.2 (revisión `0c70ee75e8ff`)
+- [x] Registro, inicio y cierre de sesión en la API, con pruebas contra MySQL (2026-12-03)
+- [ ] Conectar el frontend (proxy de Vite + `services/auth.js`), ver §5
 - [ ] Regla de borrado de prendas en outfits y publicaciones (con la API del clóset)
 - [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`

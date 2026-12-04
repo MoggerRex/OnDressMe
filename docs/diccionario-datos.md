@@ -350,7 +350,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 
 | Pantalla | Hoy | Acordado / en la base |
 |---|---|---|
-| Registro | Nombre, correo, teléfono obligatorio, contraseña, tipo de cuenta | Faltan `username`, fecha de nacimiento, estatura y aviso/consentimiento; el teléfono pasa a opcional |
+| Registro | Nombre, correo, teléfono obligatorio, contraseña, tipo de cuenta (modo demo en `sessionStorage`) | **La API ya existe** (`POST /api/auth/register`, ver `base-datos.md` §5). Al formulario le faltan `username`, fecha de nacimiento, estatura y la casilla del aviso; el teléfono pasa a opcional |
 | Registro | Sin verificación de correo ni recuperación de contraseña | `account_token` |
 | Editar perfil | "Fit preferido" y "Estilo" | Se quitan; no se guardan |
 | Banner | Foto **o** selector de color, guardado en `localStorage` | `banner_path` o `banner_color_hex` |

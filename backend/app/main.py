@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.api.auth import router as auth_router
 from app.api.jobs import router as jobs_router
 from app.api.platform import router as platform_router
 from app.core.config import settings
@@ -19,6 +20,7 @@ app.add_middleware(
 # Montar la carpeta de almacenamiento persistente para servir assets 3D, previas y uploads
 app.mount("/storage", StaticFiles(directory=str(settings.storage_path)), name="storage")
 
+app.include_router(auth_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
 
