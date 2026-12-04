@@ -139,6 +139,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Tercera migración: `account_token`, `account_session`, `privacy_notice`, `consent` (2026-12-03, revisión `5b3daaeeb39b`)
 - [x] Cuarta migración: `avatar`, `color_season`, `color_variant`, `colorimetry`, con los catálogos llenos (2026-12-03, revisión `24394785b821`)
 - [x] Quinta migración: catálogos de prendas (`category`, `garment_type`, `size`, `season`, `style`, `occasion`), `garment` y sus puentes (2026-12-03, revisión `f44d6477fdba`)
-- [ ] Siguientes: `outfit` y `outfit_garment`
+- [x] Sexta migración: `outfit` y `outfit_garment` (2026-12-03, revisión `b95edf50d061`)
+- [ ] Siguientes: marketplace (`listing`, `listing_photo`, `favorite_listing`, `favorite_store`)
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`, `outfit`, `outfit_garment`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -259,7 +259,7 @@ Puentes N:M: (`garment_id`, `season_id`) y (`garment_id`, `style_id`), PK compue
 
 ## 6. Outfits
 
-### `outfit` [uuid] [soft delete] ✅
+### `outfit` [uuid] [soft delete] ✅ **creada** (migración `b95edf50d061`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | person_id | FK `person` | sí | |
@@ -269,14 +269,16 @@ Puentes N:M: (`garment_id`, `season_id`) y (`garment_id`, `style_id`), PK compue
 
 La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, así que es privada y se borra con la cuenta. Si se quita una prenda del outfit, la captura queda vieja: el backend la borra y el frontend genera otra. 🔶
 
-### `outfit_garment` ✅
+### `outfit_garment` ✅ **creada** (migración `b95edf50d061`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
-| outfit_id | FK `outfit` | sí | PK compuesta con `garment_id` |
-| garment_id | FK `garment` | sí | Se permiten varias piezas del mismo tipo |
-| layer | TINYINT UNSIGNED | sí | Orden de capas (playera debajo de chamarra) |
+| outfit_id | FK `outfit` | sí | PK compuesta con `garment_id`. `ON DELETE CASCADE` |
+| garment_id | FK `garment` | sí | Se permiten varias piezas del mismo tipo, pero no la misma prenda dos veces (PK). `ON DELETE CASCADE` |
+| layer | TINYINT UNSIGNED | sí | Orden de capas: 0 abajo (playera), mayor encima (chamarra). Por defecto 0. En Python, `outfit.items` sale ordenado por capa |
 
-**Regla de borrado:** al borrar una prenda, el outfit muestra las restantes. Si no queda ninguna activa, el backend llena `outfit.deleted_at` en la misma transacción.
+**Regla de borrado:** al borrar una prenda, el outfit muestra las restantes. Si no queda ninguna activa, el backend llena `outfit.deleted_at` en la misma transacción. **Pendiente:** implementarla cuando se haga la API del clóset.
+
+**Lo revisa el backend, no la base:** que todas las prendas de un outfit sean de la misma persona que el outfit.
 
 ## 7. Marketplace
 
@@ -371,7 +373,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; `outfit` y `outfit_garment` creadas (ambas llaves del puente con `CASCADE`); llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 
