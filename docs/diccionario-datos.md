@@ -1,6 +1,6 @@
 # OnDressMe — Diccionario de datos
 
-> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`.
+> **Versión:** borrador 7 (2026-12-03). Las tablas se crean una por una, después de acordarlas aquí. **Creadas:** `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant`, `colorimetry`, catálogos de prendas, `garment`, `garment_season`, `garment_style`.
 > **Motor:** MySQL 8.4 LTS · **ORM y migraciones:** SQLAlchemy 2.1 + Alembic · **Frontend revisado:** `origin/backend` `73536bc` (incluye `origin/frontend` `8b2e7a4`).
 > Puesta en marcha: [`base-datos.md`](base-datos.md). Borrador del aviso de privacidad: [`aviso-privacidad.md`](aviso-privacidad.md).
 >
@@ -10,7 +10,7 @@
 
 - **Idioma:** la documentación está en español; **todos los nombres de la base de datos** (tablas, columnas, restricciones y valores guardados) están en **inglés**.
 - `snake_case`, tablas en singular.
-- **No usar palabras reservadas de SQL** como nombres (`user`, `order`, `group`, `session`), aunque MySQL las permita. Algunas herramientas exigen comillas y fallarían si cambiamos de motor.
+- **No usar palabras reservadas de SQL** como nombres (`user`, `order`, `group`, `session`, `system`), aunque MySQL las permita con comillas. Una prueba (`test_no_reserved_words_as_names`) lo revisa en cada tabla y columna.
 - Llave primaria `id BIGINT UNSIGNED AUTO_INCREMENT`; `SMALLINT UNSIGNED` en catálogos. Las tablas puente usan llave compuesta.
 - Las tablas marcadas **[uuid]** también tienen `uuid BINARY(16)` único (UUIDv7, lo genera el backend). La API muestra el `uuid`, nunca el `id`.
 - Las llaves foráneas se llaman `<tabla>_id`, o por su papel cuando hay varias a la misma tabla (`host_id`).
@@ -20,7 +20,7 @@
 - **Los archivos nunca van en la base de datos.** Las columnas `*_path` (`VARCHAR(255)`) guardan una ruta relativa a la carpeta de almacenamiento **del servidor**, no del dispositivo del usuario. Ejemplo: `people/<uuid>/photo.webp`. El backend elige el nombre del archivo; nunca se usa el nombre original.
 - **Listas de valores:** si el equipo administra la lista, es una tabla catálogo. Si el código depende de los valores (estados), es `VARCHAR` + `CHECK`.
 - **Preferencias de interfaz** (tema claro/oscuro): en el `localStorage` del navegador, no en la base de datos.
-- **Borrado entre tablas:** las llaves foráneas usan `RESTRICT` (el valor por defecto de MySQL): no se puede borrar una fila mientras otra apunte a ella. Borrar una cuenta es un proceso del backend que quita primero los datos dependientes y sus archivos, para que no queden archivos huérfanos en el storage.
+- **Borrado entre tablas:** las llaves foráneas usan `RESTRICT` (el valor por defecto de MySQL): no se puede borrar una fila mientras otra apunte a ella. Borrar una cuenta es un proceso del backend que quita primero los datos dependientes y sus archivos, para que no queden archivos huérfanos en el storage. Excepción: en las tablas puente, la llave hacia la fila "dueña" usa `CASCADE` (no tienen archivos).
 
 "Oblig." = la columna es `NOT NULL`.
 
@@ -218,31 +218,31 @@ Los seis controles son los de `body_shape.py` ✅; cada uno tiene su `CHECK` de 
 
 ## 5. Prendas
 
-### Catálogos (los administra el equipo) ✅
+### Catálogos (los administra el equipo) ✅ **creadas** (migración `f44d6477fdba`), con datos iniciales
 | Tabla | Columnas | Valores iniciales |
 |---|---|---|
 | `category` | code, name | top, bottom, outerwear, shoes, accessory |
-| `garment_type` | category_id, code, name, slot, pipeline_code (NULL si no hay soporte 3D) | playera→`tshirt`, tirantes→`tank`, manga larga→`longsleeve`, pantalón→`pants`, short→`shorts`, zapatos→`shoes`, blazer, gorra, aretes… |
-| `size` | system (`clothing` \| `shoes` \| `one_size`), code, sort_order | XS–XXL, tallas de calzado, unitalla |
+| `garment_type` | category_id, code, name, slot, pipeline_code (NULL si no hay soporte 3D) | `tshirt`→`tshirt`, `tank_top`→`tank`, `long_sleeve`→`longsleeve`, `pants`, `shorts`, `jacket`→`jacket`, `blazer`→`jacket`, `shoes`→`shoes`, `cap` y `earrings` sin 3D |
+| `size` | kind (`clothing` \| `shoes` \| `one_size`), code, sort_order. Único (kind, code). `kind` y no `system`: SYSTEM es palabra reservada | XS–XXL; calzado MX 22–30 de media en media; `ONE` |
 | `season` | code, name | spring, summer, autumn, winter |
 | `style` | code, name | classic, relaxed, minimal |
-| `occasion` | code, name | work, weekend… |
+| `occasion` | code, name | work, weekend, party, formal, sport 🔶 |
 
 `slot` es la zona del maniquí: `torso`, `legs`, `feet`, `head`, `accessory`. `season` (cuándo se usa una prenda) es una idea distinta de `color_season` (colorimetría).
 
-### `garment` [uuid] [soft delete] — clóset ✅
+### `garment` [uuid] [soft delete] — clóset ✅ **creadas** (migración `f44d6477fdba`)
 | Columna | Tipo | Oblig. | Descripción |
 |---|---|---|---|
 | person_id | FK `person` | sí | |
 | name | VARCHAR(80) | sí | |
 | garment_type_id | FK `garment_type` | sí | La categoría sale de aquí; guardarla también sería redundante |
-| fit | VARCHAR(8) | sí | `tight` \| `regular` \| `loose` (los valores del pipeline 3D) |
+| fit | VARCHAR(8) | sí | `tight` \| `regular` \| `loose` (los valores del pipeline 3D). Por defecto `regular` |
 | size_id | FK `size` | no | |
 | brand | VARCHAR(80) | no | Texto libre 🔶 |
 | primary_color_hex | CHAR(7) | no | También sirve para combinar prendas con la paleta de colorimetría |
-| secondary_color_hex | CHAR(7) | no | NULL en prendas de un solo color |
+| secondary_color_hex | CHAR(7) | no | NULL en prendas de un solo color. No puede haber secundario sin principal (`ck_garment_secondary_needs_primary`) |
 | is_favorite | BOOLEAN | sí | Por defecto falso. Alimenta el filtro "Favoritas" del clóset |
-| model_status | VARCHAR(12) | sí | `processing` \| `ready` \| `failed` \| `unsupported` |
+| model_status | VARCHAR(12) | sí | `processing` \| `ready` \| `failed` \| `unsupported`. Por defecto `processing`. `ready` exige `model_path` |
 | front_crop_path | VARCHAR(255) | no | Recorte privado sin fondo; también es la miniatura del clóset ✅ |
 | back_crop_path | VARCHAR(255) | no | Recorte privado sin fondo ✅ |
 | mesh_path | VARCHAR(255) | no | Malla original, independiente del cuerpo |
@@ -254,8 +254,8 @@ Los seis controles son los de `body_shape.py` ✅; cada uno tiene su `CHECK` de 
 - El tono de color del filtro (cálido, frío, neutro) se calcula del hex y no se guarda. 🔶
 - Las fotos de frente y espalda son obligatorias al crear una prenda. Los originales se borran y **se guardan los recortes sin fondo** ✅, para retexturizar cuando cambia el cuerpo. El pipeline aún no los guarda y falta probar si acepta recortes como entrada `[POR VERIFICAR]`.
 
-### `garment_season` y `garment_style` ✅
-Puentes N:M: (`garment_id`, `season_id`) y (`garment_id`, `style_id`). Opcionales para el usuario.
+### `garment_season` y `garment_style` ✅ **creadas** (migración `f44d6477fdba`)
+Puentes N:M: (`garment_id`, `season_id`) y (`garment_id`, `style_id`), PK compuesta. Opcionales para el usuario. `garment_id` usa `ON DELETE CASCADE`. En Python: `garment.seasons` y `garment.styles`.
 
 ## 6. Outfits
 
@@ -371,7 +371,7 @@ No se guardan mensajes ✅. Quién está en línea es efímero y vive en Redis, 
 |---|---|
 | 2026-12-01 | Un avatar por persona; sin tabla de ajuste de prendas; normalizar lo que se filtra; BIGINT + UUID público; soft delete; tienda separada; SQLAlchemy + Alembic |
 | 2026-12-02 | Se quita género; teléfono opcional; controles actuales del avatar; se guardan recortes de prendas e imagen del outfit; tema en `localStorage`; banner personal; username y correo modificables; MySQL 8.4 en Docker |
-| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; llaves foráneas con `RESTRICT` |
+| 2026-12-03 | **Nombres de la base en inglés**; `person` en lugar de `user`; colorimetría rediseñada para las 12 variantes; paletas en código (propuesta); se guarda el color del banner; no se guardan respuestas ni colores detectados de colorimetría; colorimetría requiere cuenta; **documentación en español**; tablas `account`, `person`, `store`, `account_token`, `account_session`, `privacy_notice`, `consent`, `avatar`, `color_season`, `color_variant` y `colorimetry` creadas; catálogos con datos iniciales en la migración; catálogos de prendas y `garment` creados; `size.system` pasa a `size.kind` (palabra reservada); se agrega `jacket` al catálogo porque el pipeline ya lo soporta; llaves foráneas con `RESTRICT` |
 
 ## 11. Preguntas abiertas
 

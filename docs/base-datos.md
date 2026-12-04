@@ -79,6 +79,8 @@ Autogenerate solo crea estructura. Los **datos iniciales** de un catálogo se ag
 
 Alembic guarda en la tabla `alembic_version` la última migración aplicada; así cada computadora sabe cuáles le faltan.
 
+**Si una migración falla a la mitad:** MySQL no deshace los `CREATE TABLE` que sí alcanzaron a correr y Alembic no la marca como aplicada, así que reintentar falla con *"Table already exists"*. Revisa el error original, borra a mano las tablas que quedaron (si están vacías), corrige y vuelve a correr. Pasó con `size.system` el 2026-12-03.
+
 El autogenerado es un borrador, no la verdad. No detecta columnas renombradas (ve un borrado y un alta, y se pierden los datos) y puede no ver cambios en `CHECK` o valores por defecto.
 
 | Archivo | Función |
@@ -136,6 +138,7 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Segunda migración: `person` y `store` (2026-12-03, revisión `c49ce004a8d5`)
 - [x] Tercera migración: `account_token`, `account_session`, `privacy_notice`, `consent` (2026-12-03, revisión `5b3daaeeb39b`)
 - [x] Cuarta migración: `avatar`, `color_season`, `color_variant`, `colorimetry`, con los catálogos llenos (2026-12-03, revisión `24394785b821`)
-- [ ] Siguientes: catálogos de prendas y `garment`
+- [x] Quinta migración: catálogos de prendas (`category`, `garment_type`, `size`, `season`, `style`, `occasion`), `garment` y sus puentes (2026-12-03, revisión `f44d6477fdba`)
+- [ ] Siguientes: `outfit` y `outfit_garment`
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

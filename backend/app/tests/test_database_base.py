@@ -58,3 +58,15 @@ def test_color_variant_catalog_matches_backend_variants():
     text = migration.read_text(encoding="utf-8")
     for key, variant in VARIANTS.items():
         assert f'"{key}", "{variant["name"]}"' in text
+
+
+def test_no_reserved_words_as_names():
+    """Convención: ninguna tabla ni columna se llama como una palabra reservada (pasó con size.system)."""
+    from sqlalchemy.dialects.mysql.reserved_words import RESERVED_WORDS_MYSQL
+
+    import app.database.models  # noqa: F401  registra todas las tablas
+
+    names = [table.name for table in Base.metadata.tables.values()]
+    names += [f"{table.name}.{column.name}" for table in Base.metadata.tables.values() for column in table.columns]
+    reserved = [name for name in names if name.split(".")[-1].lower() in RESERVED_WORDS_MYSQL]
+    assert reserved == []
