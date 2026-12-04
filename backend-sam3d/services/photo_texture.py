@@ -124,8 +124,8 @@ def garment_mask(photo: np.ndarray) -> np.ndarray:
             backdrop, spread = smooth, residual
     distance = np.linalg.norm(lab - backdrop, axis=2)
     if spread < CHROMA_SPREAD and backdrop[0, 0, 1] < CHROMA_GREEN:
-        # The flat chroma green the app lays the garment on (its background
-        # removed in the browser): the colour alone is the garment.
+        # The flat chroma green services/green_backdrop lays the garment on (its background
+        # removed by ISNet): the colour alone is the garment.
         mask = cv2.morphologyEx((distance > CHROMA_DISTANCE).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
         if count > 2:  # specks the browser left of the old background

@@ -1127,6 +1127,139 @@
   color: #a64f55;
 }
 
+/* Basura de una prenda del clóset (sale al mantenerla presionada) */
+.garment-favorite.garment-trash {
+  left: 9px;
+  right: auto;
+  color: #b3261e;
+}
+
+.closet-garment-select {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Prendas que se hacen en segundo plano: un círculo con su foto bajo "Save look", en todas las secciones */
+.garment-jobs {
+  position: fixed;
+  top: 132px;
+  right: 18px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.garment-job {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #666666;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+  pointer-events: auto;
+  animation: garment-job-in 220ms ease-out;
+}
+
+.garment-job img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* El anillo que gira mientras la compu trabaja */
+.garment-job::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid transparent;
+  border-radius: 50%;
+}
+
+.garment-job.is-working::before {
+  border-top-color: var(--olive-dark);
+  border-right-color: var(--olive-dark);
+  animation: garment-job-spin 900ms linear infinite;
+}
+
+.garment-job.is-done {
+  background: #2e7d32;
+  animation: garment-job-out 400ms ease-in 1400ms forwards;
+}
+
+.garment-job.is-done::before {
+  border-color: #2e7d32;
+}
+
+.garment-job.is-error {
+  cursor: pointer;
+}
+
+.garment-job.is-error::before {
+  border-color: #b3261e;
+}
+
+.garment-job-badge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+}
+
+.garment-job.is-done .garment-job-badge {
+  background: rgb(46 125 50 / 82%);
+}
+
+.garment-job.is-error .garment-job-badge {
+  background: rgb(179 38 30 / 82%);
+}
+
+.garment-job-message {
+  position: absolute;
+  top: 50%;
+  right: 56px;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  color: #b3261e;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  transform: translateY(-50%);
+}
+
+@keyframes garment-job-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes garment-job-in {
+  from { opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes garment-job-out {
+  to { opacity: 0; transform: scale(0.6); }
+}
+
+/* Borrado temporal (debajo de Saved outfits) */
+.device-reset-button {
+  width: 100%;
+  margin-top: 18px;
+}
+
 .garment-favorite:focus-visible,
 .closet-garment-select:focus-visible {
   outline: 2px solid var(--olive-dark);

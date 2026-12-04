@@ -1,5 +1,3 @@
-import { onGreen } from './greenBackdrop';
-
 // SAM 3D server (backend-sam3d). The colorimetry API (backend/) uses VITE_API_BASE_URL.
 const API_BASE_URL = import.meta.env.VITE_SAM3D_URL || 'http://127.0.0.1:8000';
 
@@ -11,7 +9,17 @@ async function responseError(response) {
   } catch {
     // Keep the HTTP status when the server does not return JSON.
   }
-  return new Error(detail);
+  const error = new Error(detail);
+  error.status = response.status;
+  return error;
+}
+
+// The request never got an answer (no server, or the phone cut the connection while waiting):
+// the server may still finish the work.
+export function connectionError(message) {
+  const error = new Error(message);
+  error.network = true;
+  return error;
 }
 
 async function requestGlb(endpoint, options) {
@@ -19,7 +27,7 @@ async function requestGlb(endpoint, options) {
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, options);
   } catch {
-    throw new Error(
+    throw connectionError(
       'No se pudo conectar con FastAPI. Verifica que el backend esté ejecutándose en el puerto 8000.',
     );
   }
@@ -62,6 +70,25 @@ export async function adjustAvatar(avatarId, shape) {
   formData.append('avatar_id', avatarId);
   formData.append('shape', JSON.stringify(shape));
   return requestAvatar('/adjust-avatar', formData);
+}
+
+// The predicted body behind an avatar: the device keeps it to give it back after the backend restarts.
+export async function getAvatarState(avatarId) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/avatar/${encodeURIComponent(avatarId)}/state`);
+  } catch {
+    throw new Error('No se pudo conectar con FastAPI para guardar el maniquí.');
+  }
+  if (!response.ok) throw await responseError(response);
+  return response.blob();
+}
+
+export async function restoreAvatar(state, shape) {
+  const formData = new FormData();
+  formData.append('state', state, 'avatar.npz');
+  formData.append('shape', JSON.stringify(shape || {}));
+  return requestAvatar('/restore-avatar', formData);
 }
 
 export async function generateGarment(meshFile, avatarId, garmentType = 'tshirt', fit = 'regular', edits = null) {
@@ -151,8 +178,8 @@ export function getGarmentModelUrl(avatarId, garmentId) {
 
 export async function addGarmentPhotos(avatarId, garmentId, front, back) {
   const formData = new FormData();
-  formData.append('front', await onGreen(front));
-  formData.append('back', await onGreen(back));
+  formData.append('front', front); // the backend removes the background
+  formData.append('back', back); // the backend removes the background
   let response;
   try {
     response = await fetch(
@@ -172,8 +199,8 @@ export async function addGarmentPhotos(avatarId, garmentId, front, back) {
 
 export async function createGarmentFromPhotos(avatarId, { front, back, garmentType, size, fit, openFront = true, underId = '' }) {
   const formData = new FormData();
-  formData.append('front', await onGreen(front));
-  formData.append('back', await onGreen(back));
+  formData.append('front', front); // the backend removes the background
+  formData.append('back', back); // the backend removes the background
   formData.append('garment_type', garmentType);
   formData.append('size', size);
   formData.append('fit', fit);
@@ -186,7 +213,7 @@ export async function createGarmentFromPhotos(avatarId, { front, back, garmentTy
       { method: 'POST', body: formData },
     );
   } catch {
-    throw new Error('No se pudo conectar con FastAPI para crear la prenda.');
+    throw connectionError('No se pudo conectar con FastAPI para crear la prenda.');
   }
   if (!response.ok) throw await responseError(response);
   const data = await response.json();

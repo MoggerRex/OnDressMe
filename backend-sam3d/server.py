@@ -15,7 +15,7 @@ import numpy as np
 import cv2
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 from starlette.background import BackgroundTask
@@ -52,6 +52,7 @@ from services.garment_library import (
     texture_garment,
 )
 from services.photo_texture import PhotoError
+from services.green_backdrop import on_green
 from services.garment_from_photos import create_garment
 
 app = FastAPI(title="OnDressMe 3D Generation Server")
@@ -277,6 +278,47 @@ def _avatar_response(base, factors, source: str) -> FileResponse:
     )
 
 
+_MAX_STATE_BYTES = 20 * 1024 * 1024
+
+
+@app.get("/avatar/{avatar_id}/state")
+async def avatar_state(avatar_id: str):
+    """The predicted body behind an avatar (.npz), for the device to keep and restore later."""
+    with _avatar_cache_lock:
+        base = _avatar_bases.get(avatar_id)
+    if base is None:
+        raise HTTPException(status_code=404, detail="El backend ya no conserva ese cuerpo.")
+    vertices, faces, landmarks, skin = base
+    buffer = io.BytesIO()
+    np.savez_compressed(
+        buffer, vertices=np.asarray(vertices), faces=np.asarray(faces), skin=np.asarray(skin),
+        landmark_names=np.array(list(landmarks)), landmarks=np.array([landmarks[n] for n in landmarks]),
+    )
+    return Response(buffer.getvalue(), media_type="application/octet-stream")
+
+
+@app.post("/restore-avatar")
+async def restore_avatar(state: UploadFile = File(...), shape: str = Form(...)):
+    """Register again a body the device kept (after the backend restarted). Same body, same wardrobe."""
+    data = await state.read(_MAX_STATE_BYTES + 1)
+    try:
+        if len(data) > _MAX_STATE_BYTES:
+            raise ValueError("El estado del maniquí es demasiado grande.")
+        with np.load(io.BytesIO(data), allow_pickle=False) as saved:
+            vertices, faces = saved["vertices"], saved["faces"]
+            names, points = saved["landmark_names"], saved["landmarks"]
+            skin = saved["skin"]
+        if vertices.ndim != 2 or vertices.shape[1] != 3 or faces.ndim != 2 or faces.shape[1] != 3 \
+                or len(names) != len(points) or faces.max() >= len(vertices):
+            raise ValueError("El estado del maniquí no es válido.")
+        requested = json.loads(shape)
+        factors = {**NEUTRAL, **{name: float(requested[name]) for name in NEUTRAL if name in requested}}
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    base = (vertices, faces, {str(n): p for n, p in zip(names, points)}, skin)
+    return await run_in_threadpool(_avatar_response, base, factors, "restaurado")
+
+
 @app.post("/adjust-avatar")
 async def adjust_avatar(avatar_id: str = Form(...), shape: str = Form(...)):
     """Re-shape an avatar by hand: {"chest": 1.1, "bust": 1.3, ...}."""
@@ -499,6 +541,8 @@ async def add_garment_photos(
     photos = [await upload.read(_MAX_PHOTO_BYTES + 1) for upload in (front, back)]
     if any(len(photo) > _MAX_PHOTO_BYTES for photo in photos):
         raise HTTPException(status_code=413, detail="Cada foto debe pesar menos de 20 MB.")
+    # The background is removed here (not on the phone): the garment on chroma green.
+    photos = await run_in_threadpool(lambda: [on_green(photo) for photo in photos])
     try:
         body_id = await run_in_threadpool(body_fingerprint, body_mesh, body_landmarks)
         item, previews = await run_in_threadpool(texture_garment, body_id, item_id, *photos)
@@ -543,6 +587,8 @@ async def create_from_photos(
     photos = [await upload.read(_MAX_PHOTO_BYTES + 1) for upload in (front, back)]
     if any(len(photo) > _MAX_PHOTO_BYTES for photo in photos):
         raise HTTPException(status_code=413, detail="Cada foto debe pesar menos de 20 MB.")
+    # The background is removed here (not on the phone): the garment on chroma green.
+    photos = await run_in_threadpool(lambda: [on_green(photo) for photo in photos])
     try:
         body_id = await run_in_threadpool(body_fingerprint, body_mesh, body_landmarks)
         result = await run_in_threadpool(

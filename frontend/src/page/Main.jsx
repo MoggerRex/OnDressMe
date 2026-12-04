@@ -43,9 +43,21 @@ import {
   createGarmentFromPhotos,
   generateAvatar,
   generateGarment,
+  getAvatarState,
   getGarmentModel,
   listWardrobe,
+  restoreAvatar,
 } from '../services/ondressmeApi.js';
+import {
+  bodyKeyOf,
+  clearDevice,
+  deleteGarment,
+  deleteGarmentsOtherThan,
+  loadAvatar,
+  loadGarments,
+  saveAvatar,
+  saveGarment,
+} from '../services/deviceStore.js';
 
 // Ícono del clóset (ropero de dos puertas), dibujado con el mismo estilo de trazo que los de lucide
 function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
@@ -113,17 +125,43 @@ const BODY_SHAPE_CONTROLS = [
   { key: 'arms', label: 'Arms', min: 0.8, max: 1.7 },
   { key: 'legs', label: 'Legs', min: 0.8, max: 1.5 },
 ];
-const CLOSET_3D_STORAGE = 'ondressme-closet-3d'; // { garmentId: { image, name, detail } }: la foto de cada prenda creada
+const LONG_PRESS_MS = 3000; // mantener presionada una prenda del clóset para que salga su basura
+const JOB_DONE_MS = 1800; // la palomita verde se ve un momento y el círculo se va
+const RECOVER_EVERY_MS = 5000; // si el celular cortó la espera, se pregunta a la compu por la prenda cada 5 s
+const RECOVER_FOR_MS = 20 * 60 * 1000; // … hasta 20 min
 
-function readCloset3dMeta() {
-  try {
-    return JSON.parse(localStorage.getItem(CLOSET_3D_STORAGE) || '{}');
-  } catch {
-    return {};
+// Respuestas del túnel/proxy que cortó la espera (Cloudflare corta a los 100 s): la compu sigue trabajando.
+const GATEWAY_STATUSES = new Set([502, 503, 504, 524]);
+const SENT_AFTER_MS = 10000; // un corte de red antes de esto: la prenda no llegó a la compu
+
+// La compu sigue haciendo la prenda aunque el celular haya cortado la conexión (pantalla bloqueada, otra app,
+// túnel): se espera a que aparezca en su biblioteca una prenda nueva de ese tipo y se descarga.
+async function recoverGarment(avatarId, knownIds, garmentType, signal) {
+  const deadline = Date.now() + RECOVER_FOR_MS;
+  while (Date.now() < deadline && !signal?.aborted) {
+    await new Promise((resolve) => { setTimeout(resolve, RECOVER_EVERY_MS); });
+    if (signal?.aborted) break;
+    try {
+      const item = (await listWardrobe(avatarId)).find((candidate) => (
+        !knownIds.has(candidate.id)
+        && candidate.garment_type === garmentType
+        && (garmentType === 'shoes' || candidate.source_filename.endsWith('_foto.glb')) // la versión con fotos
+      ));
+      if (item) return { item, glb: await getGarmentModel(avatarId, item.id) };
+    } catch {
+      // sin conexión todavía: se vuelve a intentar
+    }
   }
+  throw new Error('The connection was lost and the piece did not arrive. Keep the screen on and try again.');
 }
 
-// Miniatura JPEG de la foto frontal: la tarjeta de la prenda la muestra (cabe en localStorage).
+// Copia en memoria de un archivo elegido: el navegador no sube un archivo que cambió en disco después de
+// elegirlo (OneDrive lo sincroniza, la galería lo mueve) y fetch fallaría sin llegar a enviarlo.
+async function inMemory(file) {
+  return new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified });
+}
+
+// Miniatura JPEG de la foto frontal: la tarjeta de la prenda la muestra.
 async function photoThumbnail(file, side = 320) {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
@@ -135,21 +173,19 @@ async function photoThumbnail(file, side = 320) {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-// Las prendas de la biblioteca del maniquí, sin las bases que ya tienen su copia con fotos.
-function closetItemsFrom(items, previous, meta) {
-  const textured = new Set(items.map((item) => item.source_filename));
-  return items
-    .filter((item) => !textured.has(item.source_filename.replace(/\.glb$/i, '_foto.glb')))
-    .map((item) => {
-      const info = GARMENT_3D_INFO[item.garment_type] || { name: 'Garment', category: 'Tops', kind: 'shirt' };
-      const saved = meta[item.id] || {};
-      const old = previous.get(item.id);
+// Las prendas guardadas en el dispositivo para este cuerpo, como tarjetas del clóset (lo más nuevo primero).
+function closetItemsFrom(records, previous) {
+  return [...records]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((record) => {
+      const info = GARMENT_3D_INFO[record.garmentType] || { name: 'Garment', category: 'Tops', kind: 'shirt' };
+      const old = previous.get(record.garmentId);
       return {
-        id: `3d-${item.id}`,
-        garmentId: item.id,
-        garmentType: item.garment_type,
-        name: old?.name || saved.name || info.name,
-        detail: old?.detail || saved.detail || `${info.category} · 3D`,
+        id: `3d-${record.garmentId}`,
+        garmentId: record.garmentId,
+        garmentType: record.garmentType,
+        name: old?.name || record.name || info.name,
+        detail: old?.detail || record.detail || `${info.category} · 3D`,
         category: old?.category || info.category,
         kind: info.kind,
         type: 'garment3d',
@@ -157,7 +193,7 @@ function closetItemsFrom(items, previous, meta) {
         colorTone: 'Neutral',
         seasons: ['Autumn', 'Spring', 'Summer', 'Winter'],
         styles: ['Classic', 'Relaxed', 'Minimal'],
-        image: saved.image,
+        image: record.image,
         isFavorite: old?.isFavorite,
       };
     });
@@ -371,6 +407,10 @@ function GarmentCard({
   onEdit,
   onRemove,
   closetMode = false,
+  onPressStart,
+  onPressEnd,
+  showTrash = false,
+  onTrash,
 }) {
   const cardContent = (
     <>
@@ -389,9 +429,29 @@ function GarmentCard({
   if (closetMode) {
     return (
       <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
-        <button className="closet-garment-select" type="button" onClick={onClick} aria-pressed={selected}>
+        <button
+          className="closet-garment-select"
+          type="button"
+          onClick={onClick}
+          aria-pressed={selected}
+          onPointerDown={onPressStart}
+          onPointerUp={onPressEnd}
+          onPointerLeave={onPressEnd}
+          onPointerCancel={onPressEnd}
+          onContextMenu={(event) => event.preventDefault()}
+        >
           {cardContent}
         </button>
+        {showTrash && (
+          <button
+            className="garment-favorite garment-trash"
+            type="button"
+            aria-label={`Delete ${item.name} from your closet and this device`}
+            onClick={onTrash}
+          >
+            <Trash2 size={15} />
+          </button>
+        )}
         <button
           className={`garment-favorite${item.isFavorite ? ' is-favorite' : ''}`}
           type="button"
@@ -718,20 +778,32 @@ export default function Main() {
   const [closetAddOpen, setClosetAddOpen] = useState(false);
   const [closetDraft, setClosetDraft] = useState(EMPTY_CLOSET_DRAFT);
   const [closetAddError, setClosetAddError] = useState('');
-  const [closetCreating, setClosetCreating] = useState(false);
-  // Maniquí SAM 3D y su clóset 3D (backend-sam3d)
-  const [avatar, setAvatar] = useState({ id: null, blob: null, shape: null, source: null });
+  // Prendas que se están haciendo en segundo plano: { id, image, status: 'working' | 'done' | 'error', message }
+  const [garmentJobs, setGarmentJobs] = useState([]);
+  const closetCreating = garmentJobs.some((job) => job.status === 'working');
+  // Maniquí SAM 3D y su clóset 3D: se guardan en el dispositivo (deviceStore); backend-sam3d solo los procesa.
+  // avatar: { blob (GLB), state (cuerpo para restaurarlo en el backend), shape, source, baseKey }
+  const [avatar, setAvatar] = useState({ blob: null, state: null, shape: null, source: null, baseKey: null });
+  const avatarIdRef = useRef(null); // id del cuerpo en el backend; null si aún no se le ha dado (o se reinició)
   const avatarUrl = useObjectUrl(avatar.blob);
   const [avatarPhoto, setAvatarPhoto] = useState(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState('');
   const [shapeDraft, setShapeDraft] = useState(null);
-  const [closet3d, setCloset3d] = useState([]); // prendas de la biblioteca del maniquí, tal como las da el backend
+  const [closet3d, setCloset3d] = useState([]); // prendas del dispositivo hechas para este cuerpo (con su GLB)
   const [wornModels, setWornModels] = useState({}); // { garmentId: GLB }: lo que lleva puesto el maniquí
-  const [loadingGarmentId, setLoadingGarmentId] = useState(null);
+  const [trashItemId, setTrashItemId] = useState(null); // prenda del clóset que muestra su basura
+  const [deviceResetOpen, setDeviceResetOpen] = useState(false);
   const avatarPhotoInputRef = useRef(null);
   const uploadMeshInputRef = useRef(null);
-  const garmentBlobCache = useRef(new Map());
+  const longPressRef = useRef(null); // { timer, fired }
+  // Lo último del clóset y del cuerpo, para las prendas que terminan en segundo plano.
+  const closet3dRef = useRef([]);
+  const bodyKeyRef = useRef(null);
+  useEffect(() => {
+    closet3dRef.current = closet3d;
+    bodyKeyRef.current = avatar.baseKey ? bodyKeyOf(avatar.baseKey, avatar.shape) : null;
+  }, [avatar, closet3d]);
   const [closetEditMode, setClosetEditMode] = useState(false);
   const [editingClosetItem, setEditingClosetItem] = useState(null);
   const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
@@ -779,6 +851,23 @@ export default function Main() {
   const [confirmDeleteLooks, setConfirmDeleteLooks] = useState(false);
   const lightingTriggerRef = useRef(null);
   const lightingHoldTimerRef = useRef(null);
+
+  // Al abrir la app: el maniquí y su ropa salen del dispositivo, sin esperar al backend.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const saved = await loadAvatar();
+      if (!active || !saved?.glb) return;
+      const bodyKey = bodyKeyOf(saved.baseKey, saved.shape);
+      const records = (await loadGarments()).filter((record) => record.bodyKey === bodyKey);
+      if (!active) return;
+      setAvatar({ blob: saved.glb, state: saved.state, shape: saved.shape, source: saved.source, baseKey: saved.baseKey });
+      setShapeDraft(saved.shape);
+      setCloset3d(records);
+      setWardrobe(closetItemsFrom(records, new Map()));
+    })().catch((error) => setClosetNotice(`Your saved mannequin could not be loaded: ${error.message}`));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
@@ -881,7 +970,7 @@ export default function Main() {
   const sceneGarments = useMemo(() => Object.entries(wornModels).map(([id, blob]) => ({
     id,
     blob,
-    type: closet3d.find((item) => item.id === id)?.garment_type,
+    type: closet3d.find((record) => record.garmentId === id)?.garmentType,
   })), [closet3d, wornModels]);
   const isItemSelected = (item) => (
     item.garmentId ? Boolean(wornModels[item.garmentId]) : Object.values(selectedIds).includes(item.id)
@@ -962,44 +1051,52 @@ export default function Main() {
     }
   }
 
-  // Clóset 3D: la biblioteca del maniquí pasa al clóset (con su foto); las prendas de muestra salen.
-  function syncCloset3d(items) {
-    const meta = readCloset3dMeta();
-    setCloset3d(items);
+  // Clóset 3D: las prendas del dispositivo para este cuerpo; las prendas de muestra salen.
+  function showCloset3d(records) {
+    setCloset3d(records);
     setWardrobe((current) => {
       const previous = new Map(current.filter((item) => item.garmentId).map((item) => [item.garmentId, item]));
-      return closetItemsFrom(items, previous, meta);
+      return closetItemsFrom(records, previous);
     });
   }
 
-  async function wearGarment(garmentId) {
-    let blob = garmentBlobCache.current.get(garmentId);
-    if (!blob) {
-      blob = await getGarmentModel(avatar.id, garmentId);
-      garmentBlobCache.current.set(garmentId, blob);
-    }
-    setWornModels((current) => (current[garmentId] ? current : { ...current, [garmentId]: blob }));
+  // El backend solo guarda el cuerpo en memoria: si se reinició, se le devuelve el que guarda el dispositivo.
+  async function reconnectAvatar() {
+    if (!avatar.state) throw new Error('Create your mannequin first (Your profile → Edit profile → Your mannequin).');
+    avatarIdRef.current = (await restoreAvatar(avatar.state, avatar.shape)).avatarId;
   }
 
-  // Vestir / quitar una prenda 3D (tanto en Studio como en My closet).
-  async function toggleWear(item) {
-    if (!avatar.id || loadingGarmentId || closetCreating) return;
-    if (wornModels[item.garmentId]) {
-      setWornModels((current) => {
-        const next = { ...current };
-        delete next[item.garmentId];
-        return next;
-      });
-      return;
-    }
-    setLoadingGarmentId(item.garmentId);
+  async function withBackendAvatar(task) {
+    if (!avatarIdRef.current) await reconnectAvatar();
     try {
-      await wearGarment(item.garmentId);
+      return await task(avatarIdRef.current);
     } catch (error) {
-      setClosetNotice(error.message);
-    } finally {
-      setLoadingGarmentId(null);
+      if (error.status !== 404) throw error;
+      await reconnectAvatar();
+      return task(avatarIdRef.current);
     }
+  }
+
+  // Guarda el maniquí en el dispositivo y muestra la ropa que ya tiene hecha para ese cuerpo.
+  async function keepAvatar(record) {
+    await saveAvatar(record);
+    const bodyKey = bodyKeyOf(record.baseKey, record.shape);
+    const records = (await loadGarments()).filter((garment) => garment.bodyKey === bodyKey);
+    setAvatar({ blob: record.glb, state: record.state, shape: record.shape, source: record.source, baseKey: record.baseKey });
+    setShapeDraft(record.shape);
+    setWornModels({}); // la ropa puesta estaba ajustada al cuerpo anterior
+    showCloset3d(records);
+  }
+
+  // Vestir / quitar una prenda 3D (tanto en Studio como en My closet): su GLB ya está en el dispositivo.
+  function toggleWear(item) {
+    const record = closet3d.find((garment) => garment.garmentId === item.garmentId);
+    setWornModels((current) => {
+      const next = { ...current };
+      if (next[item.garmentId]) delete next[item.garmentId];
+      else if (record) next[item.garmentId] = record.glb;
+      return next;
+    });
   }
 
   async function handleGenerateAvatar() {
@@ -1009,12 +1106,12 @@ export default function Main() {
     try {
       const result = await generateAvatar(avatarPhoto);
       if (!result.avatarId) throw new Error('The 3D server needs a restart to link garments to the new mannequin.');
-      setAvatar({ id: result.avatarId, blob: result.blob, shape: result.shape, source: result.shapeSource });
-      setShapeDraft(result.shape);
-      setWornModels({});
-      garmentBlobCache.current.clear();
-      syncCloset3d(await listWardrobe(result.avatarId));
-      setAvatarMessage('Your mannequin is ready.');
+      const state = await getAvatarState(result.avatarId);
+      avatarIdRef.current = result.avatarId;
+      const baseKey = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      await deleteGarmentsOtherThan(baseKey); // otra persona: la ropa del maniquí anterior ya no le queda
+      await keepAvatar({ glb: result.blob, state, shape: result.shape, source: result.shapeSource, baseKey });
+      setAvatarMessage('Your mannequin is ready and saved on this device.');
     } catch (error) {
       setAvatarMessage(error.message);
     } finally {
@@ -1023,23 +1120,67 @@ export default function Main() {
   }
 
   async function handleAdjustAvatar() {
-    if (!avatar.id || !shapeDraft || avatarBusy) return;
+    if (!avatar.state || !shapeDraft || avatarBusy) return;
     setAvatarBusy(true);
     setAvatarMessage('Applying your measurements…');
     try {
-      const result = await adjustAvatar(avatar.id, shapeDraft);
-      setAvatar({ id: result.avatarId, blob: result.blob, shape: result.shape, source: result.shapeSource });
-      setShapeDraft(result.shape);
-      // Las prendas estaban ajustadas al cuerpo anterior.
-      setWornModels({});
-      garmentBlobCache.current.clear();
-      syncCloset3d(await listWardrobe(result.avatarId));
+      const result = await withBackendAvatar((id) => adjustAvatar(id, shapeDraft));
+      avatarIdRef.current = result.avatarId;
+      await keepAvatar({ ...avatar, glb: result.blob, shape: result.shape, source: result.shapeSource });
       setAvatarMessage('Measurements applied.');
     } catch (error) {
       setAvatarMessage(error.message);
     } finally {
       setAvatarBusy(false);
     }
+  }
+
+  // Quita la prenda del clóset y la borra del dispositivo.
+  function deleteCloset3dItem(item) {
+    setTrashItemId(null);
+    removeClosetItem(item);
+  }
+
+  // Borrado temporal: el dispositivo olvida el maniquí y su ropa; se puede generar todo de cero.
+  async function resetDevice() {
+    setDeviceResetOpen(false);
+    await clearDevice();
+    avatarIdRef.current = null;
+    setAvatar({ blob: null, state: null, shape: null, source: null, baseKey: null });
+    setShapeDraft(null);
+    setAvatarPhoto(null);
+    setAvatarMessage('');
+    setCloset3d([]);
+    setWornModels({});
+    setTrashItemId(null);
+    setWardrobe(SEED_WARDROBE);
+    setSelectedIds(SAVED_LOOKS[0].pieces);
+    setClosetNotice('');
+  }
+
+  // Mantener presionada una prenda del clóset 3 s: sale su basura. El clic que suelta no la viste.
+  function startLongPress(item) {
+    clearTimeout(longPressRef.current?.timer);
+    longPressRef.current = {
+      fired: false,
+      timer: setTimeout(() => {
+        longPressRef.current.fired = true;
+        setTrashItemId(item.id);
+      }, LONG_PRESS_MS),
+    };
+  }
+
+  function cancelLongPress() {
+    clearTimeout(longPressRef.current?.timer);
+  }
+
+  function pressedClosetItem(item) {
+    if (longPressRef.current?.fired) {
+      longPressRef.current.fired = false;
+      return;
+    }
+    setTrashItemId(null);
+    selectGarment(item);
   }
 
   function selectGarment(item) {
@@ -1218,7 +1359,7 @@ export default function Main() {
     const { file, backFile, meshFile, garmentType: typeLabel, size, fit, front } = closetDraft;
     const garmentType = GARMENT_TYPE_IDS[typeLabel];
     const shoes = garmentType === 'shoes';
-    if (!avatar.id) {
+    if (!avatar.state) {
       setClosetAddError('Create your mannequin first (Your profile → Edit profile → Your mannequin).');
       return;
     }
@@ -1235,55 +1376,104 @@ export default function Main() {
       return;
     }
 
-    setClosetCreating(true);
+    let uploads;
+    try {
+      uploads = await Promise.all((shoes ? [meshFile] : [file, backFile]).map(inMemory));
+    } catch {
+      setClosetAddError('The selected file could not be read. Choose it again.');
+      return;
+    }
+    const [frontUpload, backUpload] = uploads;
+
+    // Se procesa en segundo plano: el formulario se cierra y un círculo con la foto muestra el avance.
+    const jobId = `job-${Date.now()}`;
+    const bodyKey = bodyKeyOf(avatar.baseKey, avatar.shape);
     setClosetAddError('');
     setClosetNotice('');
+    setClosetDraft(EMPTY_CLOSET_DRAFT);
+    setClosetAddOpen(false);
+    const image = shoes ? null : await photoThumbnail(frontUpload).catch(() => null);
+    setGarmentJobs((current) => [...current, { id: jobId, image, status: 'working' }]);
+
+    // Pide la prenda y, a la vez, la busca en la biblioteca de la compu: en el celular la petición larga
+    // puede quedarse colgada sin respuesta ni error; gana lo que llegue primero.
+    async function make(id, request) {
+      const knownIds = new Set((await listWardrobe(id)).map((item) => item.id));
+      const polling = new AbortController();
+      const recovered = recoverGarment(id, knownIds, garmentType, polling.signal);
+      recovered.catch(() => {}); // si la petición gana, la búsqueda se cancela sin ruido
+      const started = Date.now();
+      const requested = request().catch((error) => {
+        // Un fallo de red inmediato es que la petición ni salió: no hay nada que esperar en la compu.
+        const lostWhileWaiting = error.network && Date.now() - started > SENT_AFTER_MS;
+        if (lostWhileWaiting || GATEWAY_STATUSES.has(error.status)) return recovered;
+        throw error;
+      });
+      try {
+        return await Promise.race([requested, recovered]);
+      } finally {
+        polling.abort();
+      }
+    }
+
     try {
-      let garmentId;
+      const info = GARMENT_3D_INFO[garmentType];
+      let record;
       if (shoes) {
-        const result = await generateGarment(meshFile, avatar.id, 'shoes', 'regular');
-        garmentId = result.garmentId;
-        garmentBlobCache.current.set(garmentId, result.blob);
+        const result = await withBackendAvatar((id) => make(id, async () => {
+          const made = await generateGarment(frontUpload, id, 'shoes', 'regular');
+          return { item: { id: made.garmentId }, glb: made.blob };
+        }));
+        record = { garmentId: result.item.id, glb: result.glb, name: info.name, detail: `${info.category} · 3D` };
       } else {
-        const result = await createGarmentFromPhotos(avatar.id, {
-          front: file,
-          back: backFile,
-          garmentType,
-          size,
-          fit: FIT_3D_OPTIONS[fit],
-          openFront: garmentType !== 'jacket' || front === 'Open',
-        });
-        garmentId = result.item.id;
-        const meta = readCloset3dMeta();
-        meta[garmentId] = {
-          image: await photoThumbnail(file),
-          name: GARMENT_3D_INFO[garmentType].name,
-          detail: `${GARMENT_3D_INFO[garmentType].category} · Size ${size} · ${fit} fit`
-            + (garmentType === 'jacket' ? ` · ${front}` : ''),
+        const result = await withBackendAvatar((id) => make(id, async () => {
+          const made = await createGarmentFromPhotos(id, {
+            front: frontUpload,
+            back: backUpload,
+            garmentType,
+            size,
+            fit: FIT_3D_OPTIONS[fit],
+            openFront: garmentType !== 'jacket' || front === 'Open',
+          });
+          return { ...made, glb: await getGarmentModel(id, made.item.id) };
+        }));
+        record = {
+          garmentId: result.item.id,
+          glb: result.glb,
+          image,
+          name: info.name,
+          detail: `${info.category} · Size ${size} · ${fit} fit` + (garmentType === 'jacket' ? ` · ${front}` : ''),
         };
-        localStorage.setItem(CLOSET_3D_STORAGE, JSON.stringify(meta));
         if (result.notice) setClosetNotice(result.notice);
       }
-      const items = await listWardrobe(avatar.id);
-      resetWardrobeFilters();
-      syncCloset3d(items);
-      // La prenda nueva reemplaza a la del mismo tipo que llevaba puesta.
-      setWornModels((current) => Object.fromEntries(Object.entries(current).filter(([id]) => (
-        items.find((item) => item.id === id)?.garment_type !== garmentType
-      ))));
-      await wearGarment(garmentId);
-      setClosetNotice((current) => current || 'Your new piece is in your closet and on your mannequin.');
-      setClosetDraft(EMPTY_CLOSET_DRAFT);
-      setClosetAddOpen(false);
+      // Al dispositivo: la prenda queda en el clóset aunque se cierre la app o se reinicie el backend.
+      record = { ...record, garmentType, bodyKey, createdAt: Date.now() };
+      await saveGarment(record);
+      // Mientras se hacía pudo cambiar el maniquí (borrado temporal, otras medidas): entonces no se muestra.
+      if (bodyKeyRef.current === bodyKey) {
+        const item = closetItemsFrom([record], new Map())[0];
+        setCloset3d((current) => [record, ...current.filter((other) => other.garmentId !== record.garmentId)]);
+        setWardrobe((current) => [item, ...current.filter((other) => other.id !== item.id)]);
+        // La prenda nueva reemplaza a la del mismo tipo que llevaba puesta.
+        setWornModels((current) => ({
+          ...Object.fromEntries(Object.entries(current).filter(([id]) => (
+            closet3dRef.current.find((other) => other.garmentId === id)?.garmentType !== garmentType
+          ))),
+          [record.garmentId]: record.glb,
+        }));
+      }
+      setGarmentJobs((current) => current.map((job) => (job.id === jobId ? { ...job, status: 'done' } : job)));
+      setTimeout(() => {
+        setGarmentJobs((current) => current.filter((job) => job.id !== jobId));
+      }, JOB_DONE_MS);
     } catch (error) {
-      setClosetAddError(error.message);
-    } finally {
-      setClosetCreating(false);
+      setGarmentJobs((current) => current.map((job) => (
+        job.id === jobId ? { ...job, status: 'error', message: error.message } : job
+      )));
     }
   }
 
   function closeClosetAdd() {
-    if (closetCreating) return;
     setClosetAddOpen(false);
     setClosetDraft(EMPTY_CLOSET_DRAFT);
     setClosetAddError('');
@@ -1356,7 +1546,9 @@ export default function Main() {
 
   function removeClosetItem(item) {
     setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
-    if (item.garmentId) {
+    if (item.garmentId) { // prenda 3D: también se borra del dispositivo
+      deleteGarment(item.garmentId).catch((error) => setClosetNotice(error.message));
+      setCloset3d((current) => current.filter((record) => record.garmentId !== item.garmentId));
       setWornModels((current) => Object.fromEntries(
         Object.entries(current).filter(([id]) => id !== item.garmentId),
       ));
@@ -1855,7 +2047,11 @@ export default function Main() {
               selected={isItemSelected(item)}
               closetMode
               editMode={closetEditMode}
-              onClick={() => selectGarment(item)}
+              onClick={() => pressedClosetItem(item)}
+              onPressStart={() => startLongPress(item)}
+              onPressEnd={cancelLongPress}
+              showTrash={trashItemId === item.id}
+              onTrash={() => deleteCloset3dItem(item)}
               onEdit={() => openClosetItemEditor(item)}
               onRemove={() => setClosetDeleteItem(item)}
               onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
@@ -1986,16 +2182,11 @@ export default function Main() {
                   />
                 </div>
               )}
-              {closetCreating && (
-                <p className="inline-notice" role="status">
-                  Creating your piece and sewing it on your mannequin… this can take several minutes.
-                </p>
-              )}
               {closetAddError && <p className="inline-notice error-notice" role="alert">{closetAddError}</p>}
               <div className="dialog-actions">
-                <button className="button dialog-button" type="button" onClick={closeClosetAdd} disabled={closetCreating}>Cancel</button>
-                <button className="button dialog-button" type="submit" disabled={closetCreating}>
-                  {closetCreating ? 'Creating…' : 'Add to closet'} <Plus size={15} />
+                <button className="button dialog-button" type="button" onClick={closeClosetAdd}>Cancel</button>
+                <button className="button dialog-button" type="submit">
+                  Add to closet <Plus size={15} />
                 </button>
               </div>
             </form>
@@ -2648,6 +2839,13 @@ export default function Main() {
               />
             ))}
           </div>
+          <button
+            className="button button-outline device-reset-button"
+            type="button"
+            onClick={() => setDeviceResetOpen(true)}
+          >
+            <Trash2 size={15} /> Borrado temporal
+          </button>
         </div>
 
       </section>
@@ -2828,6 +3026,52 @@ export default function Main() {
                 <X size={15} /> Cancelar
               </button>
               <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
+                <Trash2 size={15} /> Sí, borrar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {garmentJobs.length > 0 && (
+        <div className="garment-jobs" aria-live="polite">
+          {garmentJobs.map((job) => (
+            <button
+              key={job.id}
+              type="button"
+              className={`garment-job is-${job.status}`}
+              aria-label={job.status === 'working' ? 'Creating your piece'
+                : job.status === 'done' ? 'Your piece is ready' : `Your piece failed: ${job.message} (tap to close)`}
+              onClick={() => {
+                if (job.status === 'error') setGarmentJobs((current) => current.filter((other) => other.id !== job.id));
+              }}
+            >
+              {job.image ? <img src={job.image} alt="" /> : <Shirt size={20} />}
+              {job.status === 'done' && <span className="garment-job-badge"><Check size={22} strokeWidth={3} /></span>}
+              {job.status === 'error' && <span className="garment-job-badge">!</span>}
+              {job.status === 'error' && <span className="garment-job-message">{job.message}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {deviceResetOpen && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setDeviceResetOpen(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="device-reset-title">
+            <h2 id="device-reset-title" className="confirm-dialog-title">
+              ¿Borrar el maniquí y toda la ropa guardada en este dispositivo?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setDeviceResetOpen(false)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button
+                className="button confirm-delete"
+                type="button"
+                onClick={() => resetDevice().catch((error) => setClosetNotice(error.message))}
+              >
                 <Trash2 size={15} /> Sí, borrar
               </button>
             </div>
