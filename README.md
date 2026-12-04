@@ -66,7 +66,8 @@ Los workers fallan explicitamente los trabajos hasta que se integre el procesami
 - [x] API de registro, inicio y cierre de sesión (`/api/auth/*`) con contraseñas Argon2id y cookie HttpOnly
 - [ ] Conectar el frontend a `/api/auth` (equipo de frontend; ver "Para el frontend" abajo)
 - [ ] Verificación de correo, recuperación de contraseña y límite de intentos
-- [ ] API del clóset, outfits, colorimetría y marketplace sobre la base
+- [x] API del clóset (`/api/catalog`, `/api/garments`) con la regla de borrado en outfits y publicaciones
+- [ ] Fotos de prendas + pipeline 3D; API de outfits, colorimetría y marketplace
 - [ ] Preguntas abiertas en la sección 11 de `diccionario-datos.md`
 - [ ] Cambios de frontend de la sección 9 de `diccionario-datos.md`
 
@@ -146,6 +147,24 @@ export const getCurrentAccount = () => request('/api/auth/me').catch(() => null)
 Una tienda que manda `birth_date` u otro campo de persona recibe `422`.
 
 **5. Respuestas.** Éxito: `201` (registro) o `200` (login, `me`) con `{uuid, type, email, phone, email_verified, person: {uuid, username, name} | null, store: {uuid, name} | null}`. Errores: `409` correo o username ya registrado; `401` credenciales incorrectas o sin sesión; `422` datos inválidos (`detail` es una lista con el campo en `loc` y el motivo en `msg`).
+
+### Para el frontend: clóset
+
+Requiere sesión (primero conectar el inicio de sesión, arriba). Todo con rutas relativas y `credentials: 'include'`.
+
+- `GET /api/catalog`: tipos de prenda (`code`, `name`, `category`, `slot`, `has_3d`), tallas (`kind`, `code`), temporadas, estilos y ocasiones. Usar los `code` en los formularios y `name` para mostrar.
+- `GET /api/garments?category=top&favorite=true&season=summer&style=minimal`: el filtro "Favoritas" del clóset es `favorite=true`.
+- `POST /api/garments`:
+  ```json
+  {"name": "White tee", "garment_type": "tshirt", "fit": "regular", "size": {"kind": "clothing", "code": "M"},
+   "brand": "Acme", "primary_color_hex": "#ffffff", "secondary_color_hex": null, "is_favorite": false,
+   "seasons": ["summer"], "styles": ["minimal"]}
+  ```
+  Solo `name` y `garment_type` son obligatorios. `fit` es `tight` | `regular` | `loose` (reemplaza Relaxed/Classic/Tailored) y la talla va separada (reemplaza el campo libre "fit o talla").
+- `PATCH /api/garments/{uuid}`: mandar solo lo que cambia, p. ej. `{"is_favorite": true}`; `null` borra marca, talla o colores.
+- `DELETE /api/garments/{uuid}`: responde `{"outfits_updated", "outfits_deleted", "listings_withdrawn"}` para avisar al usuario qué más cambió.
+- Errores: `401` sin sesión, `403` cuenta de tienda, `404` no existe o no es tuya, `422` dato inválido (`detail`).
+- Aún no hay fotos ni modelo 3D: `model_status` queda en `processing` (o `unsupported` para tipos sin 3D).
 
 ### Paso único después de hacer pull (2026-12-03)
 El usuario de migraciones de MySQL ahora se llama `ondressme_migrator`. Si ya habías creado MySQL en tu computadora y no tiene datos, vuelve a crearlo:

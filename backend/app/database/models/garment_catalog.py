@@ -6,7 +6,7 @@ Los datos iniciales están en la migración que crea estas tablas.
 
 from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.mysql import SMALLINT
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import CATALOG_ID, Base
 
@@ -34,6 +34,8 @@ class GarmentType(Base):
     slot: Mapped[str] = mapped_column(String(10))
     # Valor que entiende el pipeline 3D (backend-sam3d). NULL = sin modelo 3D por ahora.
     pipeline_code: Mapped[str | None] = mapped_column(String(20))
+
+    category: Mapped["Category"] = relationship()
 
 
 class Size(Base):

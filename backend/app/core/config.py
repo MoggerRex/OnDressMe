@@ -19,8 +19,14 @@ class Settings:
     migrations_database_url: str = os.getenv("MIGRATIONS_DATABASE_URL", "")
     # Sesiones: duración y si la cookie exige HTTPS (true detrás del túnel de Cloudflare).
     session_days: int = int(os.getenv("SESSION_DAYS", "30"))
+    # Límite de intentos de inicio de sesión fallidos por correo.
+    login_max_failures: int = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+    login_window_minutes: int = int(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
     cookie_secure: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
     storage_path: Path = Path(os.getenv("STORAGE_PATH", "./storage"))
+    # Archivos privados (capturas de outfits, recortes de prendas). NO se monta en /storage:
+    # solo se sirven por endpoints que revisan la sesión y el dueño.
+    private_storage_path: Path = Path(os.getenv("PRIVATE_STORAGE_PATH", str(BACKEND_DIR / "private")))
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
     face_detector_model: Path = Path(
         os.getenv("FACE_DETECTOR_MODEL", str(BACKEND_DIR / "models" / "blaze_face_short_range.tflite"))

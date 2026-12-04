@@ -147,6 +147,21 @@ Una tienda manda `"type": "store"`, `name` y opcionalmente `description`, sin da
 
 **Pendiente en el backend:** verificar correo y recuperar contraseña (requieren enviar correos), límite de intentos de inicio de sesión, cambiar correo y contraseña, borrar cuenta.
 
+## 6. Clóset (API)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/catalog` | Catálogos por `code` (público) |
+| `GET /api/garments` | Prendas activas de la persona; filtros `category`, `garment_type`, `favorite`, `season`, `style`; recientes primero |
+| `POST /api/garments` | Crea. `model_status` = `processing`, o `unsupported` si el tipo no tiene 3D |
+| `GET`, `PATCH`, `DELETE /api/garments/{uuid}` | Ver, cambiar solo lo enviado, soft delete |
+
+- Solo cuentas `personal` (`current_person`); una tienda recibe `403`. Una prenda ajena responde `404`.
+- Las tallas deben coincidir con el tipo: calzado con `shoes`, ropa con `clothing`; `one_size` sirve para ambos.
+- **`DELETE` aplica la regla de borrado** en la misma transacción: los outfits con la prenda pierden su captura (se borra el archivo), los que se quedan sin prendas activas reciben `deleted_at`, y sus publicaciones `draft`/`published` pasan a `withdrawn`. Los enlaces de `outfit_garment` se conservan.
+- La lista usa `selectinload`: 8 consultas SQL sin importar cuántas prendas haya (sin problema "N+1").
+- **Aún no:** fotos y modelo 3D (falta integrar el pipeline de `Crear_Ropa_3D_Prueba`), restaurar prendas borradas, paginación.
+
 ## Git: integrar cambios del equipo
 
 Si `git pull` dice *"You have divergent branches"*, tú y alguien más tienen commits que el otro no tiene. Configúralo una vez:
@@ -173,7 +188,8 @@ Así `git pull` pone tus commits locales encima de los del remoto, en línea rec
 - [x] Migración de datos: aviso de privacidad v0.2 (revisión `0c70ee75e8ff`)
 - [x] Registro, inicio y cierre de sesión en la API, con pruebas contra MySQL (2026-12-03)
 - [ ] Conectar el frontend (proxy de Vite + `services/auth.js`): instrucciones en el README, a cargo del equipo de frontend
-- [ ] Regla de borrado de prendas en outfits y publicaciones (con la API del clóset)
+- [x] API del clóset con la regla de borrado de prendas en outfits y publicaciones (2026-12-03)
+- [ ] Fotos de prendas y jobs del pipeline 3D
 - [ ] Tablas de las preguntas abiertas que se aprueben (p. ej. `block`)
 - [ ] Base compartida en `desktop-vs5lm9k`
 - [ ] Respaldo diario automático

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, s
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.database.models import Account
+from app.database.models import Account, Person
 from app.database.session import get_session
 from app.schemas.auth import AccountOut, LoginRequest, PersonOut, RegisterRequest, StoreOut
 from app.services import auth
@@ -24,6 +24,13 @@ def current_account(db: DbSession, token: SessionCookie = None) -> Account:
     if account is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     return account
+
+
+def current_person(account: Annotated[Account, Depends(current_account)]) -> Person:
+    """Para funciones solo de cuentas personales (clóset, outfits, amigos): una tienda recibe 403."""
+    if account.person is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only personal accounts can do this")
+    return account.person
 
 
 def _set_cookie(response: Response, token: str) -> None:

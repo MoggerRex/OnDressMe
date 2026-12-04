@@ -276,7 +276,7 @@ La imagen evita cargar modelos 3D en las listas. Muestra el cuerpo del usuario, 
 | garment_id | FK `garment` | sí | Se permiten varias piezas del mismo tipo, pero no la misma prenda dos veces (PK). `ON DELETE CASCADE` |
 | layer | TINYINT UNSIGNED | sí | Orden de capas: 0 abajo (playera), mayor encima (chamarra). Por defecto 0. En Python, `outfit.items` sale ordenado por capa |
 
-**Regla de borrado:** al borrar una prenda, el outfit muestra las restantes. Si no queda ninguna activa, el backend llena `outfit.deleted_at` en la misma transacción. **Pendiente:** implementarla cuando se haga la API del clóset.
+**Regla de borrado:** al borrar una prenda, el outfit muestra las restantes. Si no queda ninguna activa, el backend llena `outfit.deleted_at` en la misma transacción. Implementada en `DELETE /api/garments/{uuid}` (`app/services/closet.py`), que además borra la captura vieja de cada outfit afectado.
 
 **Lo revisa el backend, no la base:** que todas las prendas de un outfit sean de la misma persona que el outfit.
 

@@ -1,41 +1,11 @@
-"""Registro e inicio de sesión contra MySQL real.
-
-Cada prueba corre dentro de una transacción que se deshace al final: no deja datos.
-Si MySQL no está disponible (DATABASE_URL vacío o contenedor apagado), se omiten.
-"""
+"""Registro e inicio de sesión contra MySQL real (fixtures `db` y `client` en conftest.py)."""
 
 from datetime import date, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
 
 from app.database.models import Account, AccountSession, Consent
-from app.database.session import get_engine, get_session
-from app.main import app
-
-
-@pytest.fixture
-def db():
-    try:
-        connection = get_engine().connect()
-    except Exception:
-        pytest.skip("MySQL is not available")
-    transaction = connection.begin()
-    # create_savepoint: los commit() de los endpoints solo cierran un SAVEPOINT; el rollback final borra todo.
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
-    app.dependency_overrides[get_session] = lambda: session
-    yield session
-    app.dependency_overrides.clear()
-    session.close()
-    transaction.rollback()
-    connection.close()
-
-
-@pytest.fixture
-def client(db):
-    return TestClient(app)
 
 
 def personal(**changes):

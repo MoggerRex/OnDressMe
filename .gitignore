@@ -29,6 +29,8 @@ dist-ssr
 !.env.example
 backend/storage/*
 !backend/storage/.gitkeep
+# Archivos privados de usuarios (capturas, recortes): nunca a git.
+backend/private/
 workers/**/.venv/
 frontend/.vite/
 
