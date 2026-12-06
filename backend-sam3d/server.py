@@ -46,6 +46,7 @@ from services.patterns.service import inspect_shirt
 from services.garment_library import (
     GarmentLibraryError,
     body_fingerprint,
+    delete_garment,
     get_garment,
     list_garments,
     process_or_reuse_garment,
@@ -606,6 +607,20 @@ async def create_from_photos(
         raise HTTPException(status_code=500, detail=str(error)) from error
     result["previews"] = [_jpeg_base64(preview) for preview in result["previews"]]
     return result
+
+
+@app.delete("/wardrobe/{avatar_id}/{item_id}")
+async def delete_wardrobe_item(avatar_id: str, item_id: str):
+    """Borra la prenda y lo que se usó para hacerla (su caché): al subirla otra vez se hace desde cero."""
+    body_mesh, body_landmarks = _cached_avatar(avatar_id)
+    if body_mesh is None or body_landmarks is None:
+        raise HTTPException(status_code=404, detail="Genera el maniquí de nuevo.")
+    try:
+        body_id = await run_in_threadpool(body_fingerprint, body_mesh, body_landmarks)
+        removed = await run_in_threadpool(delete_garment, body_id, item_id)
+    except GarmentLibraryError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return {"deleted": removed}
 
 
 @app.get("/wardrobe/{avatar_id}/{item_id}/model")

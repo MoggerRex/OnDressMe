@@ -18,7 +18,8 @@ import trimesh
 
 UPPER = ("tshirt", "tank", "longsleeve", "jacket")
 LOWER = ("pants", "shorts")
-GARMENT_TYPES = UPPER + LOWER
+SKIRT = "skirt"  # hangs from the waist over both legs: its own cut and sewing (services/skirt.py)
+GARMENT_TYPES = UPPER + LOWER + (SKIRT,)
 # The one measure taken from the size; the photo gives the others in proportion.
 SIZES = {
     "S": {"chest": 48, "waist": 38},
@@ -39,6 +40,7 @@ STANDARD = {
     "tank": {"chest": 50, "length": 68, "hem": 50, "shoulder": 34, "armhole": 26, "neck": 20},
     "pants": {"waist": 42, "hip": 52, "rise": 28, "length": 100, "hem": 19},
     "shorts": {"waist": 42, "hip": 52, "rise": 28, "length": 48, "hem": 27},
+    "skirt": {"waist": 42, "length": 45, "hem": 55},
 }
 # What the photo may change, with limits relative to the standard value.
 FITTED = {
@@ -51,7 +53,7 @@ LABELS = {
     "armhole": "Sisa", "neck": "Escote", "sleeve": "Largo de manga", "cuff": "Puño",
     "angle": "Caída de manga (°)", "waist": "Cintura", "hip": "Cadera", "rise": "Tiro",
     "puff": "Abombado (%)", "slope": "Caída de hombro", "thigh": "Muslo", "knee": "Rodilla", "calf": "Pantorrilla",
-    "style": "Corte",
+    "style": "Corte", "flare": "Vuelo del bajo (%)",
 }
 FLAT_TO_3D = 0.772  # a tube of flat width W is 0.772 W wide when worn (ellipse 1 : 0.6)
 DEPTH = 0.232  # half depth of that tube per cm of flat width
@@ -399,7 +401,53 @@ def _jacket(m: dict) -> dict[str, _Piece]:
     return pieces
 
 
+SKIRT_LEVELS = np.linspace(0.0, 1.0, 11)  # waist (0) to hem (1)
+SKIRT_STYLES = ((0.97, "lápiz"), (1.12, "recta"), (1.6, "línea A"))  # hem / waist width up to which; then "con vuelo"
+
+
+def skirt_profile(mask: np.ndarray) -> dict:
+    """The cut of a skirt laid out in a photo: its width from the waist down, in waist widths.
+
+    The lowest rows are the rounded or slanted hem (or its shadow), not the cut:
+    below 85 % of the height the width carries on with the slope it had above.
+    """
+    rows = np.flatnonzero(mask.any(axis=1))
+    top, bottom = rows[0], rows[-1]
+    height = bottom - top
+
+    def width(t):
+        found = np.flatnonzero(mask[int(round(top + t * height))])
+        return float(found[-1] - found[0]) if len(found) else 0.0
+
+    measured = SKIRT_LEVELS <= 0.85
+    widths = np.array([width(np.clip(t, 0.03, 0.85)) for t in SKIRT_LEVELS])
+    slope = (width(0.85) - width(0.6)) / 0.25
+    widths[~measured] = width(0.85) + slope * (SKIRT_LEVELS[~measured] - 0.85)
+    waist = max(widths[0], 1.0)
+    return {"length": float(height / waist), "widths": [float(max(w / waist, 0.6)) for w in widths]}
+
+
+def skirt_style(profile: dict) -> str:
+    flare = profile["widths"][-1] / profile["widths"][0]
+    return next((name for limit, name in SKIRT_STYLES if flare < limit), "con vuelo")
+
+
+def _skirt_panel(m: dict, back: bool) -> _Piece:
+    """Front or back of a skirt: as wide as the photo at every height, sides sewn to the other panel."""
+    length = float(m["length"])
+    # Without a photo (the standard block): straight from the waistband to the hem.
+    widths = np.array(m["profile"]["widths"] if "profile" in m else np.linspace(1, m["hem"] / m["waist"], len(SKIRT_LEVELS)))
+    y = np.linspace(0.0, length, int(round(length / SPACING)) + 1)
+    half = m["waist"] / 2 * np.interp(1 - y / length, SKIRT_LEVELS, widths)
+    u = np.linspace(-1, 1, int(round(2 * half.max() / SPACING)) | 1)
+    flat = np.stack([u[None, :] * half[:, None], np.repeat(y[:, None], len(u), 1)], -1)
+    depth = DEPTH * 2 * half[:, None] * np.cos(u[None, :] * np.pi / 2)
+    return _Piece(flat, -depth if back else depth)
+
+
 def build_pieces(kind: str, m: dict) -> dict[str, _Piece]:
+    if kind == SKIRT:
+        return {"skirt_front": _skirt_panel(m, False), "skirt_back": _skirt_panel(m, True)}
     if kind in LOWER:
         return {
             f"pant_{face}_{side}": _leg(m, side, face == "back")
@@ -581,6 +629,16 @@ def collar_height(mask: np.ndarray, length: float) -> int:
 def measure_from_photo(kind: str, mask: np.ndarray, size: str = "M") -> tuple[dict, float]:
     """Whole-centimetre measures whose pattern best matches the cut-out garment."""
     standard = STANDARD[kind]
+    if kind == SKIRT:
+        profile = skirt_profile(mask)
+        waist = SIZES[size]["waist"]
+        widths = profile["widths"]
+        measures = {
+            "waist": waist, "length": int(round(np.clip(profile["length"], 0.4, 2.6) * waist)),
+            "hem": int(round(widths[-1] * waist)), "flare": int(round(100 * (widths[-1] / widths[0] - 1))),
+            "style": skirt_style(profile), "profile": profile,
+        }
+        return measures, _overlap(silhouette(kind, measures), _cropped(mask))
     base = "waist" if kind in LOWER else "chest"
     ratio = SIZES[size][base] / STANDARD[kind][base]
     profile = leg_profile(mask) if kind in LOWER else None
@@ -666,7 +724,7 @@ def length_edits(kind: str, m: dict) -> dict:
     """The fitting stretches every garment to the same span; keep this one's length."""
     standard = STANDARD[kind]
     base = "waist" if kind in LOWER else "chest"
-    if kind == "pants":
+    if kind in ("pants", SKIRT):
         return {}
     factor = (m["length"] / m[base]) / (standard["length"] / standard[base])
     factor = float(np.clip(round(factor, 2), 0.75, 1.35))

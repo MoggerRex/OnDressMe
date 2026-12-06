@@ -24,6 +24,7 @@ import {
   Sun,
   Trash2,
   Upload,
+  UserMinus,
   UserPlus,
   UserRound,
   UsersRound,
@@ -31,8 +32,9 @@ import {
   X,
 } from 'lucide-react';
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
+import { priorityOf } from '../features/mannequin/layers.js';
 import AuthScreen from '../features/auth/AuthScreen.jsx';
-import { getCurrentSession, signOut as signOutDemoAccount, updateAccountProfile } from '../services/auth.js';
+import { getCurrentSession, refreshSession, signOut as signOutAccount, updateAccountProfile } from '../services/auth.js';
 import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
 import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
 import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
@@ -44,11 +46,13 @@ import {
   generateAvatar,
   generateGarment,
   getAvatarState,
+  deleteGarmentModel,
   getGarmentModel,
   listWardrobe,
   restoreAvatar,
 } from '../services/ondressmeApi.js';
 import {
+  adoptLegacyDevice,
   bodyKeyOf,
   clearDevice,
   deleteGarment,
@@ -57,7 +61,29 @@ import {
   loadGarments,
   saveAvatar,
   saveGarment,
+  selectDeviceAccount,
 } from '../services/deviceStore.js';
+import {
+  acceptConnection,
+  createCloudOutfit,
+  declineConnection,
+  deleteCloudAvatar,
+  deleteCloudGarment,
+  deleteCloudOutfit,
+  downloadCloudAvatar,
+  downloadCloudGarment,
+  getCloudAvatar,
+  getConnections,
+  listCloudGarments,
+  listCloudOutfits,
+  outfitImageUrl,
+  removeConnection,
+  renameCloudOutfit,
+  requestConnection,
+  searchPeople,
+  uploadCloudAvatar,
+  uploadCloudGarment,
+} from '../services/cloudStore.js';
 
 // Ícono del clóset (ropero de dos puertas), dibujado con el mismo estilo de trazo que los de lucide
 function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
@@ -100,6 +126,7 @@ const GARMENT_TYPE_IDS = {
   Blazer: 'blazer',
   Pants: 'pants',
   Shorts: 'shorts',
+  Skirt: 'skirt',
   Shoes: 'shoes',
 };
 const GARMENT_3D_INFO = {
@@ -110,6 +137,7 @@ const GARMENT_3D_INFO = {
   blazer: { name: 'Blazer', category: 'Outerwear', kind: 'blazer' },
   pants: { name: 'Pants', category: 'Bottoms', kind: 'trousers' },
   shorts: { name: 'Shorts', category: 'Bottoms', kind: 'trousers' },
+  skirt: { name: 'Skirt', category: 'Bottoms', kind: 'skirt' },
   shoes: { name: 'Shoes', category: 'Shoes', kind: 'loafers' },
 };
 const SIZE_OPTIONS = ['S', 'M', 'L', 'XL'];
@@ -174,6 +202,83 @@ async function photoThumbnail(file, side = 320) {
 }
 
 // Las prendas guardadas en el dispositivo para este cuerpo, como tarjetas del clóset (lo más nuevo primero).
+// Une la copia del dispositivo con la base de datos: sube lo que solo está aquí (hecho sin conexión o
+// de antes de las cuentas), baja lo que se hizo en otro dispositivo y quita lo que se borró en otro lado.
+async function syncWithDatabase() {
+  let avatar = await loadAvatar();
+  let downloaded = false;
+  const remote = await getCloudAvatar();
+  if (remote && (!avatar || (avatar.synced && avatar.synced !== remote.version))) {
+    const files = await downloadCloudAvatar(); // hecho o ajustado en otro dispositivo
+    avatar = { ...files, shape: remote.shape, source: remote.source, baseKey: remote.baseKey, synced: remote.version };
+    await deleteGarmentsOtherThan(avatar.baseKey);
+    await saveAvatar(avatar);
+    downloaded = true;
+  } else if (avatar && !avatar.synced) {
+    const saved = await uploadCloudAvatar(avatar, bodyKeyOf(avatar.baseKey, avatar.shape));
+    avatar = { ...avatar, synced: saved.version };
+    await saveAvatar(avatar);
+  } else if (!remote && avatar) {
+    await clearDevice(); // se borró desde otro dispositivo (Borrado temporal)
+    return { avatar: null, garments: [], downloaded: true };
+  }
+
+  const remoteGarments = avatar ? await listCloudGarments() : [];
+  const remoteIds = new Set(remoteGarments.map((garment) => garment.id));
+  for (const record of await loadGarments()) {
+    if (record.remoteId && !remoteIds.has(record.remoteId)) {
+      await deleteGarment(record.garmentId); // borrada en otro dispositivo
+    } else if (!record.remoteId && avatar && record.bodyKey.startsWith(`${avatar.baseKey}|`)) {
+      const saved = await uploadCloudGarment(record);
+      await saveGarment({ ...record, remoteId: saved.id });
+    }
+  }
+  const known = new Set((await loadGarments()).map((record) => record.remoteId));
+  for (const garment of remoteGarments.filter((item) => !known.has(item.id))) {
+    const files = await downloadCloudGarment(garment);
+    await saveGarment({
+      garmentId: garment.id,
+      remoteId: garment.id,
+      sam3dId: garment.sam3dId || null,
+      bodyKey: garment.bodyKey,
+      garmentType: garment.garmentType,
+      name: garment.name,
+      detail: garment.detail,
+      category: garment.category,
+      size: garment.size,
+      fit: garment.fit,
+      image: files.image,
+      glb: files.glb,
+      createdAt: Date.parse(garment.createdAt),
+    });
+  }
+  return { avatar, garments: await loadGarments(), downloaded };
+}
+
+// Outfit guardado en la cuenta -> tarjeta de "Saved outfits". Sus prendas son ids de la base (remoteId).
+function lookFromOutfit(outfit) {
+  const count = outfit.garmentIds.length;
+  return {
+    id: outfit.id,
+    title: outfit.name,
+    image: outfit.hasImage ? outfitImageUrl(outfit.id) : null,
+    detail: `${count} ${count === 1 ? 'piece' : 'pieces'}`,
+    garmentIds: outfit.garmentIds,
+    colors: [],
+  };
+}
+
+// Ids de las prendas 3D que llevaba puestas el maniquí de esta cuenta.
+const WORN_KEY = 'ondressme.worn';
+function readWornIds(accountId) {
+  try {
+    const ids = JSON.parse(localStorage.getItem(`${WORN_KEY}.${accountId}`) || '[]');
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
 function closetItemsFrom(records, previous) {
   return [...records]
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -224,11 +329,26 @@ const MARKETPLACE_SEED = [
   { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
 ];
 
-const COMMUNITY_MEMBERS = [
-  { id: 'amara-lee', name: 'Amara Lee', initials: 'AL', role: 'Vintage curator', style: 'Vintage · Warm tones', accent: '#9b7464', online: true },
-  { id: 'naomi-brooks', name: 'Naomi Brooks', initials: 'NB', role: 'Creative director', style: 'Minimal · Tailored', accent: '#75806b', online: true },
-  { id: 'luca-moretti', name: 'Luca Moretti', initials: 'LM', role: 'Personal stylist', style: 'Classic · Relaxed', accent: '#6f7d8b', online: false },
-];
+// Conexiones: personas reales de la base de datos. Cada una con sus iniciales y un tono fijo de la paleta.
+const MEMBER_ACCENTS = ['#9b7464', '#75806b', '#6f7d8b', '#8e8d77', '#765746', '#727b51'];
+const NO_CONNECTIONS = { friends: [], incoming: [], outgoing: [] };
+const CONNECTIONS_POLL_MS = 15000;
+
+function memberInitials(name) {
+  const words = (name || '?').trim().split(/\s+/);
+  return ((words[0]?.[0] || '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+}
+
+function memberAccent(username) {
+  let hash = 0;
+  for (const char of username || '') hash = (hash * 31 + char.charCodeAt(0)) % 9973;
+  return MEMBER_ACCENTS[hash % MEMBER_ACCENTS.length];
+}
+
+function connectedSince(value) {
+  if (!value) return 'Connected';
+  return `Connected since ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value))}`;
+}
 
 const SHARED_OUTFIT_SEED = [
   { id: 'plan-gallery-opening', title: 'Gallery opening', lookName: 'City neutrals', date: 'Tonight · 7:00 PM', host: 'Amara Lee', members: ['Amara Lee', 'Naomi Brooks'], colors: ['#765746', '#c4b8a5', '#654632'] },
@@ -314,6 +434,12 @@ function GarmentArt({ item }) {
           <path d="M48 22h64l-4 44-4 60H80l-5-51-6 51H46l-2-60z" fill={item.color} />
           <path d="M48 31h63M76 25l4 50" fill="none" stroke="#51483e" strokeWidth="2" opacity=".55" />
           <path d="M49 65h20M90 65h17" fill="none" stroke="#f0e9dd" strokeWidth="1.5" opacity=".6" />
+        </g>
+      )}
+      {item.kind === 'skirt' && (
+        <g>
+          <path d="M54 30h52l22 84H32z" fill={item.color} />
+          <path d="M55 40h50M68 41l-8 72M80 41v73M92 41l8 72" fill="none" stroke="#51483e" strokeWidth="2" opacity=".45" />
         </g>
       )}
       {item.kind === 'knit' && (
@@ -746,7 +872,8 @@ export default function Main() {
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('ondressme-theme') === 'dark');
   const [wardrobe, setWardrobe] = useState(SEED_WARDROBE);
   const [selectedIds, setSelectedIds] = useState(SAVED_LOOKS[0].pieces);
-  const [savedLooks, setSavedLooks] = useState(SAVED_LOOKS);
+  const [savedLooks, setSavedLooks] = useState([]); // outfits de la cuenta (base de datos)
+  const [lookNotice, setLookNotice] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const [colorFilter, setColorFilter] = useState('Color');
   const [seasonFilter, setSeasonFilter] = useState('Season');
@@ -792,6 +919,7 @@ export default function Main() {
   const [shapeDraft, setShapeDraft] = useState(null);
   const [closet3d, setCloset3d] = useState([]); // prendas del dispositivo hechas para este cuerpo (con su GLB)
   const [wornModels, setWornModels] = useState({}); // { garmentId: GLB }: lo que lleva puesto el maniquí
+  const wornReadyRef = useRef(false); // no guardar lo puesto hasta haber leído lo que había guardado
   const [trashItemId, setTrashItemId] = useState(null); // prenda del clóset que muestra su basura
   const [deviceResetOpen, setDeviceResetOpen] = useState(false);
   const avatarPhotoInputRef = useRef(null);
@@ -818,11 +946,19 @@ export default function Main() {
   const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', condition: '', description: '' });
   const [marketplacePhoto, setMarketplacePhoto] = useState('');
   const [marketplaceNotice, setMarketplaceNotice] = useState('');
-  const [connectedMemberIds, setConnectedMemberIds] = useState([]);
+  const [connections, setConnections] = useState(NO_CONNECTIONS); // amigos y solicitudes (base de datos)
+  const [peopleQuery, setPeopleQuery] = useState('');
+  const [peopleResults, setPeopleResults] = useState([]);
+  const [peopleSearching, setPeopleSearching] = useState(false);
+  const [connectionBusyId, setConnectionBusyId] = useState(null);
+  const [connectionToast, setConnectionToast] = useState(null); // aviso de solicitud nueva
+  const [toastPlace, setToastPlace] = useState(null); // { top, right }: debajo de "Save look"
+  const [friendToRemove, setFriendToRemove] = useState(null); // amigo por quitar (pide confirmación)
+  const notifiedRequestsRef = useRef(new Set());
   const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
   const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
   const [showPlanForm, setShowPlanForm] = useState(false);
-  const [planDraft, setPlanDraft] = useState({ title: '', lookId: SAVED_LOOKS[0].id, date: '' });
+  const [planDraft, setPlanDraft] = useState({ title: '', lookId: '', date: '' });
   const [lobbyNotice, setLobbyNotice] = useState('');
   const uploadInputRef = useRef(null);
   const uploadBackInputRef = useRef(null);
@@ -852,22 +988,127 @@ export default function Main() {
   const lightingTriggerRef = useRef(null);
   const lightingHoldTimerRef = useRef(null);
 
-  // Al abrir la app: el maniquí y su ropa salen del dispositivo, sin esperar al backend.
+  // La sesión guardada se confirma con la base de datos (pudo vencer o cerrarse en otro dispositivo).
   useEffect(() => {
+    if (!getCurrentSession()) return;
+    refreshSession().then((account) => setAuthUser(account)).catch(() => {}); // sin conexión: sigue la copia
+  }, []);
+
+  // Al entrar a una cuenta: primero el maniquí y la ropa que guarda el dispositivo (abre al instante), luego
+  // se ponen al día con la base de datos (lo hecho en otros dispositivos baja, lo hecho aquí sube).
+  const accountId = authUser?.role === 'personal' ? authUser.id : null;
+  useEffect(() => {
+    if (!accountId) return undefined;
     let active = true;
-    (async () => {
-      const saved = await loadAvatar();
+    selectDeviceAccount(accountId);
+    function show(saved, records) {
       if (!active || !saved?.glb) return;
       const bodyKey = bodyKeyOf(saved.baseKey, saved.shape);
-      const records = (await loadGarments()).filter((record) => record.bodyKey === bodyKey);
-      if (!active) return;
+      const own = records.filter((record) => record.bodyKey === bodyKey);
       setAvatar({ blob: saved.glb, state: saved.state, shape: saved.shape, source: saved.source, baseKey: saved.baseKey });
       setShapeDraft(saved.shape);
-      setCloset3d(records);
-      setWardrobe(closetItemsFrom(records, new Map()));
-    })().catch((error) => setClosetNotice(`Your saved mannequin could not be loaded: ${error.message}`));
-    return () => { active = false; };
-  }, []);
+      showCloset3d(own);
+      // Vuelve a vestir lo que llevaba puesto antes de recargar (si esas prendas siguen en el clóset).
+      const worn = readWornIds(accountId);
+      setWornModels(Object.fromEntries(
+        own.filter((record) => worn.includes(record.garmentId)).map((record) => [record.garmentId, record.glb]),
+      ));
+      wornReadyRef.current = true;
+    }
+    (async () => {
+      await adoptLegacyDevice();
+      show(await loadAvatar(), await loadGarments());
+      const synced = await syncWithDatabase();
+      if (!active) return;
+      if (synced.downloaded) avatarIdRef.current = null; // otro cuerpo: el servidor 3D lo recibe de nuevo
+      if (synced.avatar) show(synced.avatar, synced.garments);
+      else forgetMannequin();
+      const outfits = await listCloudOutfits(); // después del clóset: sus prendas ya están en el dispositivo
+      if (active) setSavedLooks(outfits.map(lookFromOutfit));
+    })().catch((error) => {
+      if (!active) return;
+      if (error.status === 401) setAuthUser(null);
+      else setClosetNotice(`Your closet could not be synced with your account: ${error.message}`);
+    });
+    return () => {
+      active = false;
+      setSavedLooks([]); // otra cuenta (o ninguna): sus outfits no son de esta
+    };
+  }, [accountId]);
+
+  // Conexiones: se consultan al entrar y cada pocos segundos; una solicitud nueva llega como notificación.
+  useEffect(() => {
+    if (!accountId) {
+      setConnections(NO_CONNECTIONS);
+      notifiedRequestsRef.current = new Set();
+      return undefined;
+    }
+    let active = true;
+    const refresh = () => getConnections()
+      .then((data) => { if (active) applyConnections(data); })
+      .catch(() => {}); // sin conexión: se intenta en la siguiente vuelta
+    refresh();
+    const timer = setInterval(refresh, CONNECTIONS_POLL_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!connectionToast) return undefined;
+    const timer = setTimeout(() => setConnectionToast(null), 9000);
+    return () => clearTimeout(timer);
+  }, [connectionToast]);
+
+  // La notificación se acomoda justo debajo del botón "Save look" (en otras secciones queda en su lugar por CSS).
+  useLayoutEffect(() => {
+    if (!connectionToast) return undefined;
+    const place = () => {
+      const button = document.querySelector('.studio-save-button')?.getBoundingClientRect();
+      setToastPlace(button?.width && button.bottom > 0 // si se desplazó fuera de la vista, queda arriba a la derecha
+        ? { top: Math.round(button.bottom + 10), right: Math.round(document.documentElement.clientWidth - button.right) }
+        : null);
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true });
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place);
+    };
+  }, [connectionToast, activeSection]);
+
+  // Buscar personas mientras se escribe (desde 2 letras).
+  useEffect(() => {
+    const query = peopleQuery.trim();
+    if (!accountId || query.replace(/^@/, '').length < 2) {
+      setPeopleResults([]);
+      setPeopleSearching(false);
+      return undefined;
+    }
+    let active = true;
+    setPeopleSearching(true);
+    const timer = setTimeout(() => {
+      searchPeople(query)
+        .then((people) => { if (active) setPeopleResults(people); })
+        .catch((error) => { if (active) setLobbyNotice(error.message); })
+        .finally(() => { if (active) setPeopleSearching(false); });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [accountId, peopleQuery]);
+
+  // Lo que lleva puesto el maniquí se recuerda en este dispositivo (por cuenta) para que siga puesto al recargar.
+  useEffect(() => {
+    if (accountId && wornReadyRef.current) {
+      localStorage.setItem(`${WORN_KEY}.${accountId}`, JSON.stringify(Object.keys(wornModels)));
+    }
+  }, [accountId, wornModels]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
@@ -972,6 +1213,7 @@ export default function Main() {
     blob,
     type: closet3d.find((record) => record.garmentId === id)?.garmentType,
   })), [closet3d, wornModels]);
+  const wornItems = wardrobe.filter((item) => item.garmentId && wornModels[item.garmentId]);
   const isItemSelected = (item) => (
     item.garmentId ? Boolean(wornModels[item.garmentId]) : Object.values(selectedIds).includes(item.id)
   );
@@ -1019,8 +1261,10 @@ export default function Main() {
   }
 
   function handleSignOut() {
-    signOutDemoAccount();
+    signOutAccount();
     setAuthUser(null);
+    forgetMannequin(); // el maniquí es de esa cuenta
+    setGarmentJobs([]);
     setProfileBanner(null);
     setProfileBannerError('');
     setActiveSection('studio');
@@ -1034,10 +1278,10 @@ export default function Main() {
     setStoreProfileEditorOpen(true);
   }
 
-  function saveStoreProfile(event) {
+  async function saveStoreProfile(event) {
     event.preventDefault();
     try {
-      const account = updateAccountProfile(storeProfileDraft);
+      const account = await updateAccountProfile(storeProfileDraft);
       setAuthUser(account);
       setProfile((current) => ({ ...current, name: account.name }));
       setMarketplaceListings((current) => current.map((listing) => (
@@ -1079,7 +1323,9 @@ export default function Main() {
 
   // Guarda el maniquí en el dispositivo y muestra la ropa que ya tiene hecha para ese cuerpo.
   async function keepAvatar(record) {
+    record = { ...record, synced: null }; // aún no está en la base de datos
     await saveAvatar(record);
+    shareAvatar(record);
     const bodyKey = bodyKeyOf(record.baseKey, record.shape);
     const records = (await loadGarments()).filter((garment) => garment.bodyKey === bodyKey);
     setAvatar({ blob: record.glb, state: record.state, shape: record.shape, source: record.source, baseKey: record.baseKey });
@@ -1088,15 +1334,60 @@ export default function Main() {
     showCloset3d(records);
   }
 
+  // Sube el maniquí a la cuenta sin hacer esperar a la página. Sin conexión se queda pendiente y se sube
+  // en la próxima sincronización.
+  function shareAvatar(record) {
+    const bodyKey = bodyKeyOf(record.baseKey, record.shape);
+    uploadCloudAvatar(record, bodyKey)
+      .then(async (saved) => {
+        const latest = await loadAvatar(); // si mientras subía se cambió otra vez, ese cambio sube después
+        if (latest && bodyKeyOf(latest.baseKey, latest.shape) === bodyKey) await saveAvatar({ ...latest, synced: saved.version });
+      })
+      .catch((error) => setAvatarMessage(`Saved on this device; it will be uploaded to your account later (${error.message})`));
+  }
+
+  // Sube la prenda a la cuenta en segundo plano (misma idea que shareAvatar).
+  function shareGarment(record) {
+    uploadCloudGarment(record)
+      .then(async (saved) => {
+        const current = (await loadGarments()).find((garment) => garment.garmentId === record.garmentId);
+        if (!current) {
+          await deleteCloudGarment(saved.id); // la borraron mientras subía
+          return;
+        }
+        await saveGarment({ ...current, remoteId: saved.id });
+        setCloset3d((records) => records.map((garment) => (
+          garment.garmentId === record.garmentId ? { ...garment, remoteId: saved.id } : garment
+        )));
+      })
+      .catch((error) => setClosetNotice(`Saved on this device; it will be uploaded to your account later (${error.message})`));
+  }
+
   // Vestir / quitar una prenda 3D (tanto en Studio como en My closet): su GLB ya está en el dispositivo.
   function toggleWear(item) {
     const record = closet3d.find((garment) => garment.garmentId === item.garmentId);
     setWornModels((current) => {
-      const next = { ...current };
-      if (next[item.garmentId]) delete next[item.garmentId];
-      else if (record) next[item.garmentId] = record.glb;
-      return next;
+      if (current[item.garmentId]) {
+        const next = { ...current };
+        delete next[item.garmentId];
+        return next;
+      }
+      return record ? putOn(current, record.garmentId, record.glb, record.garmentType) : current;
     });
+  }
+
+  // Una sola prenda por capa: la nueva reemplaza a la de su misma prioridad
+  // (una camisa quita a la otra camisa o a la playera). Un tipo sin capa solo
+  // reemplaza a otro de su mismo tipo.
+  function putOn(current, garmentId, glb, garmentType) {
+    const mine = priorityOf(garmentType);
+    const sameLayer = (type) => (mine === undefined ? type === garmentType : priorityOf(type) === mine);
+    return {
+      ...Object.fromEntries(Object.entries(current).filter(([id]) => (
+        !sameLayer(closet3dRef.current.find((other) => other.garmentId === id)?.garmentType)
+      ))),
+      [garmentId]: glb,
+    };
   }
 
   async function handleGenerateAvatar() {
@@ -1111,7 +1402,7 @@ export default function Main() {
       const baseKey = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       await deleteGarmentsOtherThan(baseKey); // otra persona: la ropa del maniquí anterior ya no le queda
       await keepAvatar({ glb: result.blob, state, shape: result.shape, source: result.shapeSource, baseKey });
-      setAvatarMessage('Your mannequin is ready and saved on this device.');
+      setAvatarMessage('Your mannequin is ready and saved to your account.');
     } catch (error) {
       setAvatarMessage(error.message);
     } finally {
@@ -1141,11 +1432,19 @@ export default function Main() {
     removeClosetItem(item);
   }
 
-  // Borrado temporal: el dispositivo olvida el maniquí y su ropa; se puede generar todo de cero.
+  // Borrado temporal: la cuenta (base de datos y este dispositivo) olvida el maniquí y su ropa; se puede
+  // generar todo de cero.
   async function resetDevice() {
     setDeviceResetOpen(false);
+    await deleteCloudAvatar();
     await clearDevice();
+    forgetMannequin();
+  }
+
+  // La página deja de mostrar un maniquí (borrado, o se cerró la sesión de su dueño).
+  function forgetMannequin() {
     avatarIdRef.current = null;
+    wornReadyRef.current = false; // al cerrar sesión se conserva lo que tenía puesto para la próxima vez
     setAvatar({ blob: null, state: null, shape: null, source: null, baseKey: null });
     setShapeDraft(null);
     setAvatarPhoto(null);
@@ -1222,15 +1521,26 @@ export default function Main() {
     setSearchQuery('');
   }
 
+  // Ponerse un outfit guardado: el maniquí lleva exactamente sus prendas (las que tiene el clóset).
   function applySavedLook(look) {
+    const records = look.garmentIds
+      .map((id) => closet3d.find((record) => record.remoteId === id))
+      .filter(Boolean);
+    if (!records.length) {
+      setLookNotice(`"${look.title}" has no garments left in your closet.`);
+      return;
+    }
+    setLookNotice(records.length < look.garmentIds.length
+      ? `Some garments of "${look.title}" are not in your closet anymore.`
+      : '');
     resetWardrobeFilters();
-    setSelectedIds(look.pieces);
+    setWornModels(Object.fromEntries(records.map((record) => [record.garmentId, record.glb])));
     navigateTo('studio');
   }
 
   // Guardar look: primero sale el panel con el nombre (Outfit N), la captura del maniquí y las prendas puestas.
   function openSaveLook() {
-    captureStudioStage((image) => setSavePrompt({ image, name: `Outfit ${savedLooks.length + 1}` }));
+    captureStudioStage((image) => setSavePrompt({ image, name: `Outfit ${savedLooks.length + 1}`, error: '', saving: false }));
   }
 
   // Modo edición de Saved outfits (como la galería del iPhone): nombres editables, selección y borrar.
@@ -1241,10 +1551,15 @@ export default function Main() {
   }
 
   function finishEditingLooks() {
-    setSavedLooks((current) => current.map((look) => {
-      const title = lookDrafts[look.id]?.trim();
-      return title && title !== look.title ? { ...look, title } : look;
-    }));
+    savedLooks.forEach((look) => {
+      const title = lookDrafts[look.id]?.trim().slice(0, 80);
+      if (!title || title === look.title) return;
+      setSavedLooks((current) => current.map((other) => (other.id === look.id ? { ...other, title } : other)));
+      renameCloudOutfit(look.id, title).catch((error) => {
+        setLookNotice(`"${title}" could not be renamed: ${error.message}`);
+        setSavedLooks((current) => current.map((other) => (other.id === look.id ? { ...other, title: look.title } : other)));
+      });
+    });
     setEditingLooks(false);
     setSelectedLookIds([]);
   }
@@ -1254,26 +1569,25 @@ export default function Main() {
   }
 
   function deleteSelectedLooks() {
+    const removed = savedLooks.filter((look) => selectedLookIds.includes(look.id));
     setSavedLooks((current) => current.filter((look) => !selectedLookIds.includes(look.id)));
+    removed.forEach((look) => deleteCloudOutfit(look.id).catch((error) => {
+      setLookNotice(`"${look.title}" could not be deleted: ${error.message}`);
+      setSavedLooks((current) => [look, ...current]);
+    }));
     setSelectedLookIds([]);
     setConfirmDeleteLooks(false);
   }
 
-  function saveCurrentLook(title, image) {
-    const pieceCount = Object.values(selectedGarments).filter(Boolean).length;
-    const look = {
-      id: `saved-${Date.now()}`,
-      title,
-      image,
-      detail: `Just now · ${pieceCount} ${pieceCount === 1 ? 'piece' : 'pieces'}`,
-      pieces: { ...selectedIds },
-      colors: [
-        selectedGarments.shirt?.color,
-        selectedGarments.pants?.color,
-        selectedGarments.shoes?.color,
-      ].filter(Boolean),
-    };
-    setSavedLooks((current) => [look, ...current]);
+  // Guarda el outfit en la cuenta: las prendas 3D que lleva puestas (como referencias) y la captura.
+  async function saveCurrentLook(title, image) {
+    const remoteIds = wornItems.map((item) => closet3d.find((record) => record.garmentId === item.garmentId)?.remoteId);
+    if (!remoteIds.length) throw new Error('Put on garments from your closet first.');
+    if (remoteIds.some((id) => !id)) {
+      throw new Error('Some garments are still being uploaded to your account. Try again in a moment.');
+    }
+    const outfit = await createCloudOutfit(title, remoteIds, image);
+    setSavedLooks((current) => [lookFromOutfit(outfit), ...current]);
     setSavedNotice('Look saved to your profile.');
   }
 
@@ -1282,6 +1596,7 @@ export default function Main() {
       name: profile.name,
       email: authUser.email,
       phone: authUser.phone || '',
+      username: authUser.username || '',
       fit: profile.fit,
       style: profile.style,
       height: measurements.height,
@@ -1291,7 +1606,7 @@ export default function Main() {
     setProfileEditorOpen(true);
   }
 
-  function saveProfile(event) {
+  async function saveProfile(event) {
     event.preventDefault();
     const name = profileDraft.name.trim();
     const nextMeasurements = {
@@ -1308,10 +1623,11 @@ export default function Main() {
       return;
     }
     try {
-      const account = updateAccountProfile({
+      const account = await updateAccountProfile({
         name,
         email: profileDraft.email,
         phone: profileDraft.phone,
+        username: authUser.username ? profileDraft.username : undefined,
       });
       setAuthUser(account);
       setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
@@ -1447,20 +1763,25 @@ export default function Main() {
         if (result.notice) setClosetNotice(result.notice);
       }
       // Al dispositivo: la prenda queda en el clóset aunque se cierre la app o se reinicie el backend.
-      record = { ...record, garmentType, bodyKey, createdAt: Date.now() };
+      record = {
+        ...record,
+        garmentType,
+        bodyKey,
+        category: info.category,
+        size: shoes ? '' : size,
+        fit: shoes ? 'regular' : FIT_3D_OPTIONS[fit],
+        remoteId: null,
+        createdAt: Date.now(),
+      };
       await saveGarment(record);
+      shareGarment(record);
       // Mientras se hacía pudo cambiar el maniquí (borrado temporal, otras medidas): entonces no se muestra.
       if (bodyKeyRef.current === bodyKey) {
         const item = closetItemsFrom([record], new Map())[0];
         setCloset3d((current) => [record, ...current.filter((other) => other.garmentId !== record.garmentId)]);
         setWardrobe((current) => [item, ...current.filter((other) => other.id !== item.id)]);
-        // La prenda nueva reemplaza a la del mismo tipo que llevaba puesta.
-        setWornModels((current) => ({
-          ...Object.fromEntries(Object.entries(current).filter(([id]) => (
-            closet3dRef.current.find((other) => other.garmentId === id)?.garmentType !== garmentType
-          ))),
-          [record.garmentId]: record.glb,
-        }));
+        // La prenda nueva reemplaza a la de su misma capa que llevaba puesta.
+        setWornModels((current) => putOn(current, record.garmentId, record.glb, garmentType));
       }
       setGarmentJobs((current) => current.map((job) => (job.id === jobId ? { ...job, status: 'done' } : job)));
       setTimeout(() => {
@@ -1546,8 +1867,17 @@ export default function Main() {
 
   function removeClosetItem(item) {
     setWardrobe((current) => current.filter((wardrobeItem) => wardrobeItem.id !== item.id));
-    if (item.garmentId) { // prenda 3D: también se borra del dispositivo
+    if (item.garmentId) { // prenda 3D: también se borra del dispositivo y de la cuenta
+      const record = closet3dRef.current.find((other) => other.garmentId === item.garmentId);
       deleteGarment(item.garmentId).catch((error) => setClosetNotice(error.message));
+      if (record?.remoteId) deleteCloudGarment(record.remoteId).catch((error) => setClosetNotice(error.message));
+      // También su caché del servidor 3D: al volver a subirla se procesa desde cero.
+      // (Las hechas aquí usan el id del servidor 3D; las bajadas de la cuenta lo traen en sam3dId.)
+      const sam3dId = record?.sam3dId || (/^[0-9a-f]{32}$/.test(item.garmentId) ? item.garmentId : null);
+      if (sam3dId && avatar) {
+        withBackendAvatar((id) => deleteGarmentModel(id, sam3dId))
+          .catch((error) => setClosetNotice(`Removed from your closet, but the 3D server kept its copy (${error.message})`));
+      }
       setCloset3d((current) => current.filter((record) => record.garmentId !== item.garmentId));
       setWornModels((current) => Object.fromEntries(
         Object.entries(current).filter(([id]) => id !== item.garmentId),
@@ -1651,18 +1981,45 @@ export default function Main() {
     ));
   }
 
-  function toggleMemberConnection(memberId) {
-    setConnectedMemberIds((current) => (
-      current.includes(memberId)
-        ? current.filter((id) => id !== memberId)
-        : [...current, memberId]
-    ));
+  function applyConnections(data) {
+    const fresh = data.incoming.filter((person) => !notifiedRequestsRef.current.has(person.id));
+    fresh.forEach((person) => notifiedRequestsRef.current.add(person.id));
+    if (fresh.length) {
+      setConnectionToast(fresh.length === 1
+        ? `${fresh[0].name} wants to connect with you.`
+        : `You have ${fresh.length} new connection requests.`);
+    }
+    setConnections(data);
+  }
+
+  // Conectar, aceptar, rechazar o cancelar: se guarda en la base y se actualizan la lista y la búsqueda.
+  async function changeConnection(person, action) {
+    const calls = {
+      request: requestConnection,
+      accept: acceptConnection,
+      decline: declineConnection,
+      cancel: async (id) => { await removeConnection(id); return { relation: 'none' }; },
+      remove: async (id) => { await removeConnection(id); return { relation: 'none' }; },
+    };
+    setConnectionBusyId(person.id);
+    setLobbyNotice('');
+    try {
+      const { relation } = await calls[action](person.id);
+      setPeopleResults((current) => current.map((other) => (other.id === person.id ? { ...other, relation } : other)));
+      if (relation === 'friends') setLobbyNotice(`You and ${person.name} are now connected.`);
+      if (action === 'remove') setLobbyNotice(`${person.name} was removed from your connections.`);
+      applyConnections(await getConnections());
+    } catch (error) {
+      setLobbyNotice(error.message);
+    } finally {
+      setConnectionBusyId(null);
+    }
   }
 
   function createSharedOutfit(event) {
     event.preventDefault();
     const title = planDraft.title.trim();
-    const look = savedLooks.find((savedLook) => savedLook.id === planDraft.lookId);
+    const look = savedLooks.find((savedLook) => savedLook.id === (planDraft.lookId || savedLooks[0]?.id));
     if (!title || !planDraft.date || !look) {
       setLobbyNotice('Add a name, choose a saved look, and set a date.');
       return;
@@ -1682,9 +2039,7 @@ export default function Main() {
       lookName: look.title,
       date: dateLabel,
       host: profile.name,
-      members: connectedMemberIds
-        .map((memberId) => COMMUNITY_MEMBERS.find((member) => member.id === memberId)?.name)
-        .filter(Boolean),
+      members: connections.friends.map((friend) => friend.name),
       colors: look.colors,
     }, ...current]);
     setPlanDraft({ title: '', lookId: savedLooks[0]?.id || '', date: '' });
@@ -2464,14 +2819,66 @@ export default function Main() {
     );
   }
 
+  function renderMemberCard(person, note, actions) {
+    return (
+      <article className="community-member-card" key={person.id}>
+        <div className="community-member-avatar" style={{ '--member-accent': memberAccent(person.username) }} aria-hidden="true">
+          {memberInitials(person.name)}
+        </div>
+        <div className="community-member-copy">
+          <strong>{person.name}</strong>
+          <span>@{person.username}</span>
+          {note && <small>{note}</small>}
+        </div>
+        {actions}
+      </article>
+    );
+  }
+
+  function renderConnectionActions(person) {
+    const busy = connectionBusyId === person.id;
+    if (person.relation === 'received') {
+      return (
+        <div className="community-member-actions">
+          <button className="button community-connect-button is-connected" type="button" disabled={busy} onClick={() => changeConnection(person, 'accept')}>
+            <Check size={14} /> Accept
+          </button>
+          <button className="button community-connect-button community-decline-button" type="button" disabled={busy} aria-label={`Decline ${person.name}`} title="Decline" onClick={() => changeConnection(person, 'decline')}>
+            <X size={14} />
+          </button>
+        </div>
+      );
+    }
+    if (person.relation === 'friends') {
+      return (
+        <span className="button community-connect-button is-connected" aria-label={`Connected with ${person.name}`}>
+          <Check size={14} /> Connected
+        </span>
+      );
+    }
+    if (person.relation === 'sent') {
+      return (
+        <button className="button community-connect-button is-pending" type="button" disabled={busy} title="Cancel request" onClick={() => changeConnection(person, 'cancel')}>
+          <Check size={14} /> Requested
+        </button>
+      );
+    }
+    return (
+      <button className="button community-connect-button" type="button" disabled={busy} onClick={() => changeConnection(person, 'request')}>
+        <UserPlus size={14} /> Connect
+      </button>
+    );
+  }
+
   function renderLobby() {
+    const searching = peopleQuery.trim().replace(/^@/, '').length >= 2;
     return (
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
         <div className="community-page-heading">
           <div>
             <h1 id="lobby-heading">Lobby</h1>
           </div>
-          <span className="community-stat"><UsersRound size={17} /> {connectedMemberIds.length} connections</span>
+          <span className="community-stat"><UsersRound size={17} /> {connections.friends.length} connections</span>
         </div>
 
         <div className="lobby-intro">
@@ -2483,42 +2890,94 @@ export default function Main() {
           <span className="lobby-intro-icon"><UsersRound size={27} /></span>
         </div>
 
+        {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
+
         <div className="lobby-layout">
-          <section className="lobby-panel" aria-labelledby="community-members-heading">
-            <div className="lobby-panel-heading">
-              <div>
-                <h2 id="community-members-heading">People to connect with</h2>
+          <div className="lobby-column">
+            {connections.incoming.length > 0 && (
+              <section className="lobby-panel lobby-requests-panel" aria-labelledby="connection-requests-heading">
+                <div className="lobby-panel-heading">
+                  <div>
+                    <h2 id="connection-requests-heading">Connection requests</h2>
+                  </div>
+                  <span>{connections.incoming.length} pending</span>
+                </div>
+                <div className="community-member-list">
+                  {connections.incoming.map((person) => renderMemberCard(
+                    person,
+                    'Wants to connect with you',
+                    renderConnectionActions({ ...person, relation: 'received' }),
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="lobby-panel" aria-labelledby="community-members-heading">
+              <div className="lobby-panel-heading">
+                <div>
+                  <h2 id="community-members-heading">People to connect with</h2>
+                </div>
+                {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
               </div>
-              <span>{COMMUNITY_MEMBERS.length} members</span>
-            </div>
-            <div className="community-member-list">
-              {COMMUNITY_MEMBERS.map((member) => {
-                const isConnected = connectedMemberIds.includes(member.id);
-                return (
-                  <article className="community-member-card" key={member.id}>
-                    <div className="community-member-avatar" style={{ '--member-accent': member.accent }} aria-hidden="true">
-                      {member.initials}
-                      {member.online && <span />}
-                    </div>
-                    <div className="community-member-copy">
-                      <strong>{member.name}</strong>
-                      <span>{member.role}</span>
-                      <small>{member.style}</small>
-                    </div>
+              <label className="marketplace-search lobby-search">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Search people by name or username"
+                  placeholder="Search by name or @username"
+                  value={peopleQuery}
+                  onChange={(event) => setPeopleQuery(event.target.value)}
+                />
+              </label>
+              <div className="community-member-list">
+                {searching && peopleResults.map((person) => renderMemberCard(
+                  person,
+                  person.relation === 'received' ? 'Wants to connect with you' : null,
+                  renderConnectionActions(person),
+                ))}
+              </div>
+              {!searching && <p className="lobby-empty">Type at least 2 letters of a name or username to find people.</p>}
+              {searching && !peopleSearching && peopleResults.length === 0 && (
+                <p className="lobby-empty">No one matches “{peopleQuery.trim()}”.</p>
+              )}
+            </section>
+          </div>
+
+          <div className="lobby-column">
+            <section className="lobby-panel" aria-labelledby="your-connections-heading">
+              <div className="lobby-panel-heading">
+                <div>
+                  <h2 id="your-connections-heading">Your connections</h2>
+                </div>
+                <span>{connections.friends.length} {connections.friends.length === 1 ? 'friend' : 'friends'}</span>
+              </div>
+              <div className="community-member-list">
+                {connections.friends.map((friend) => renderMemberCard(
+                  friend,
+                  connectedSince(friend.since),
+                  <div className="community-member-actions">
+                    {renderConnectionActions({ ...friend, relation: 'friends' })}
                     <button
-                      className={`button community-connect-button${isConnected ? ' is-connected' : ''}`}
+                      className="button community-connect-button community-decline-button"
                       type="button"
-                      aria-pressed={isConnected}
-                      onClick={() => toggleMemberConnection(member.id)}
+                      disabled={connectionBusyId === friend.id}
+                      aria-label={`Remove ${friend.name} from your connections`}
+                      title="Remove connection"
+                      onClick={() => setFriendToRemove(friend)}
                     >
-                      {isConnected ? <Check size={14} /> : <UserPlus size={14} />}
-                      {isConnected ? 'Connected' : 'Connect'}
+                      <UserMinus size={14} />
                     </button>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
+                  </div>,
+                ))}
+              </div>
+              {connections.friends.length === 0 && (
+                <p className="lobby-empty">
+                  {connections.outgoing.length
+                    ? `Waiting for ${connections.outgoing.length} ${connections.outgoing.length === 1 ? 'person' : 'people'} to accept your request.`
+                    : 'Search for people and send them a request. Once they accept, they appear here.'}
+                </p>
+              )}
+            </section>
 
           <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
             <div className="lobby-panel-heading">
@@ -2560,7 +3019,7 @@ export default function Main() {
                   Start with a saved look
                   <select
                     required
-                    value={planDraft.lookId}
+                    value={planDraft.lookId || savedLooks[0]?.id || ''}
                     onChange={(event) => setPlanDraft((current) => ({ ...current, lookId: event.target.value }))}
                   >
                     {savedLooks.map((look) => <option key={look.id} value={look.id}>{look.title}</option>)}
@@ -2578,7 +3037,6 @@ export default function Main() {
                 <button className="button button-dark button-small" type="submit"><CalendarDays size={14} /> Create shared plan</button>
               </form>
             )}
-            {lobbyNotice && <p className="inline-notice" role="status">{lobbyNotice}</p>}
             <div className="shared-plan-list">
               {sharedOutfits.map((outfit) => {
                 const hasJoined = joinedOutfitIds.includes(outfit.id);
@@ -2610,8 +3068,36 @@ export default function Main() {
               })}
             </div>
           </section>
+          </div>
         </div>
-        <p className="community-demo-note">Preview only: connections and shared plans stay in this browser session.</p>
+        <p className="community-demo-note">Preview only: shared plans stay in this browser session.</p>
+
+        {friendToRemove && (
+          <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setFriendToRemove(null);
+          }}>
+            <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-friend-title">
+              <h2 id="remove-friend-title" className="confirm-dialog-title">
+                Remove {friendToRemove.name} from your connections?
+              </h2>
+              <div className="confirm-dialog-actions">
+                <button className="button confirm-cancel" type="button" autoFocus onClick={() => setFriendToRemove(null)}>
+                  <X size={15} /> Cancel
+                </button>
+                <button
+                  className="button confirm-delete"
+                  type="button"
+                  onClick={() => {
+                    changeConnection(friendToRemove, 'remove');
+                    setFriendToRemove(null);
+                  }}
+                >
+                  <UserMinus size={15} /> Remove
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
       </section>
     );
   }
@@ -2792,7 +3278,8 @@ export default function Main() {
             <ProfileAvatar photo={profilePhoto} name={profile.name} />
             <div className="profile-identity-copy">
              
-              <h2>{profile.name}</h2>
+              <h2 className={authUser.username ? 'profile-handle' : undefined}>{authUser.username ? `@${authUser.username}` : profile.name}</h2>
+              {authUser.username && <p className="profile-username">{profile.name}</p>}
               <p>Finding your fit, one look at a time.</p>
             </div>
           </div>
@@ -2827,7 +3314,7 @@ export default function Main() {
             <button className="text-link" type="button" onClick={() => navigateTo('closet')}>My closet <ArrowRight size={15} /></button>
           </div>
           <div className="saved-look-grid">
-            {savedLooks.slice(0, 4).map((look) => (
+            {savedLooks.map((look) => (
               <SavedLookCard
                 key={look.id}
                 look={look}
@@ -2839,6 +3326,7 @@ export default function Main() {
               />
             ))}
           </div>
+          {lookNotice && <p className="inline-notice" role="status">{lookNotice}</p>}
           <button
             className="button button-outline device-reset-button"
             type="button"
@@ -2889,6 +3377,11 @@ export default function Main() {
             onClick={() => navigateTo('lobby')}
           >
             <UserGroup size={19} />
+            {connections.incoming.length > 0 && (
+              <span className="header-badge" aria-label={`${connections.incoming.length} connection requests`}>
+                {connections.incoming.length}
+              </span>
+            )}
           </button>
         )}
         {activeSection === 'lobby' && (
@@ -3033,6 +3526,19 @@ export default function Main() {
         </div>
       )}
 
+      {connectionToast && (
+        <div className="connection-toast" role="status" style={toastPlace || undefined}>
+          <UserPlus size={16} aria-hidden="true" />
+          <span>{connectionToast}</span>
+          {activeSection !== 'lobby' && (
+            <button type="button" className="text-link" onClick={() => { navigateTo('lobby'); setConnectionToast(null); }}>View</button>
+          )}
+          <button type="button" className="connection-toast-close" aria-label="Dismiss" onClick={() => setConnectionToast(null)}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {garmentJobs.length > 0 && (
         <div className="garment-jobs" aria-live="polite">
           {garmentJobs.map((job) => (
@@ -3061,7 +3567,7 @@ export default function Main() {
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="device-reset-title">
             <h2 id="device-reset-title" className="confirm-dialog-title">
-              ¿Borrar el maniquí y toda la ropa guardada en este dispositivo?
+              ¿Borrar el maniquí y toda su ropa de tu cuenta y de este dispositivo?
             </h2>
             <div className="confirm-dialog-actions">
               <button className="button confirm-cancel" type="button" autoFocus onClick={() => setDeviceResetOpen(false)}>
@@ -3142,8 +3648,11 @@ export default function Main() {
             </div>
             <form onSubmit={(event) => {
               event.preventDefault();
-              saveCurrentLook(savePrompt.name.trim() || `Outfit ${savedLooks.length + 1}`, savePrompt.image);
-              setSavePrompt(null);
+              if (savePrompt.saving) return;
+              setSavePrompt((current) => ({ ...current, saving: true, error: '' }));
+              saveCurrentLook((savePrompt.name.trim() || `Outfit ${savedLooks.length + 1}`).slice(0, 80), savePrompt.image)
+                .then(() => setSavePrompt(null))
+                .catch((error) => setSavePrompt((current) => current && { ...current, saving: false, error: error.message }));
             }}>
               <label className="form-field">
                 Outfit name
@@ -3158,16 +3667,20 @@ export default function Main() {
               <img className="share-preview save-look-preview" src={savePrompt.image} alt="Preview of your outfit" />
               <p className="save-look-label">Pieces</p>
               <ul className="save-look-pieces">
-                {Object.values(selectedGarments).filter(Boolean).map((item) => (
+                {wornItems.map((item) => (
                   <li key={item.id}>
                     <span className="save-look-piece-art"><GarmentArt item={item} /></span>
                     <span className="save-look-piece-name">{item.name}</span>
                   </li>
                 ))}
               </ul>
+              {!wornItems.length && <p className="inline-notice" role="status">Put on garments from your closet first.</p>}
+              {savePrompt.error && <p className="inline-notice" role="alert">{savePrompt.error}</p>}
               <div className="dialog-actions">
                 <button className="button dialog-button" type="button" onClick={() => setSavePrompt(null)}>Cancel</button>
-                <button className="button dialog-button" type="submit">Save look <Check size={15} /></button>
+                <button className="button dialog-button" type="submit" disabled={savePrompt.saving || !wornItems.length}>
+                  {savePrompt.saving ? 'Saving…' : 'Save look'} <Check size={15} />
+                </button>
               </div>
             </form>
           </section>
@@ -3233,6 +3746,26 @@ export default function Main() {
                   <label className="form-field">Name
                     <input type="text" value={profileDraft.name} onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })} required />
                   </label>
+                  {authUser.username && (
+                    <label className="form-field">Username
+                      <span className="username-field">
+                        <span aria-hidden="true">@</span>
+                        <input
+                          type="text"
+                          autoComplete="username"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          minLength={3}
+                          maxLength={30}
+                          pattern="@?[A-Za-z0-9._]{3,30}"
+                          title="3 to 30 letters, numbers, dots or underscores"
+                          value={profileDraft.username}
+                          onChange={(event) => setProfileDraft({ ...profileDraft, username: event.target.value.toLowerCase() })}
+                          required
+                        />
+                      </span>
+                    </label>
+                  )}
                   <label className="form-field">Email
                     <input
                       type="email"

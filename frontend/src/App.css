@@ -212,15 +212,6 @@
   line-height: 1.5;
 }
 
-.auth-demo-note {
-  margin: 20px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.55;
-}
-
 .site-header {
   width: min(100% - 72px, 1360px);
   min-height: 82px;
@@ -3233,6 +3224,184 @@
   border-color: #777;
   background: #333;
   color: #fff;
+}
+
+/* Conexiones del lobby: columnas, búsqueda, solicitudes y notificación */
+.lobby-column {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+}
+
+.lobby-search {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.lobby-notice {
+  margin: 0 0 14px;
+}
+
+.lobby-empty {
+  margin: 4px 2px 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.community-member-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.community-connect-button.is-pending {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.community-connect-button.community-decline-button {
+  width: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+.community-connect-button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.lobby-requests-panel {
+  border-color: var(--olive);
+}
+
+.header-context-action {
+  position: relative;
+}
+
+.header-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: #9b5a46;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Arriba a la derecha, debajo de "Save look", sin tapar al maniquí */
+.connection-toast {
+  position: fixed;
+  top: 96px;
+  right: max(24px, calc((100vw - 1360px) / 2 + 24px));
+  z-index: 30;
+  display: flex;
+  max-width: min(320px, calc(100vw - 24px));
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  color: var(--ink);
+  font-size: 11px;
+  animation: garment-job-in 220ms ease-out;
+}
+
+.connection-toast > svg {
+  flex: 0 0 auto;
+  color: var(--olive-dark);
+}
+
+.connection-toast > span {
+  flex: 1;
+}
+
+.connection-toast .text-link {
+  border: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.connection-toast-close {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.profile-identity-copy h2.profile-handle {
+  font-size: 42px;
+  overflow-wrap: anywhere; /* un username largo baja de línea en vez de salirse */
+}
+
+.profile-identity-copy p.profile-username {
+  margin: 0 0 7px;
+  opacity: 1;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+@media (max-width: 640px) {
+  .profile-identity-copy h2.profile-handle {
+    font-size: 31px;
+  }
+
+  .profile-identity-copy p.profile-username {
+    margin-bottom: 5px;
+    font-size: 13px;
+  }
+}
+
+/* El "@" va dentro del campo, antes del texto */
+.username-field {
+  position: relative;
+  display: block;
+}
+
+.username-field > span {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  color: var(--muted);
+  font: 600 12px var(--font-body);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.form-field .username-field input {
+  padding-left: 24px;
+}
+
+@media (max-width: 640px) {
+  .connection-toast {
+    top: 76px;
+    right: 12px;
+    max-width: 200px;
+    gap: 8px;
+    padding: 9px 9px 9px 11px;
+    font-size: 10px;
+  }
+
+  .connection-toast .text-link {
+    font-size: 10px;
+  }
 }
 
 .shared-plan-toggle-icon {

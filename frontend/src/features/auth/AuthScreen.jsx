@@ -9,6 +9,9 @@ export default function AuthScreen({ onAuthenticated }) {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [heightCm, setHeightCm] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isRegistering = mode === 'signup';
@@ -20,8 +23,8 @@ export default function AuthScreen({ onAuthenticated }) {
 
     try {
       const account = isRegistering
-        ? registerAccount({ name, email, phone, password, role })
-        : signIn({ email, password });
+        ? await registerAccount({ name, email, phone, password, role, username, birthDate, heightCm })
+        : await signIn({ email, password });
       onAuthenticated(account);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to continue. Try again.');
@@ -111,6 +114,50 @@ export default function AuthScreen({ onAuthenticated }) {
               </label>
             </>
           )}
+          {isRegistering && role === 'personal' && (
+            <>
+              <label className="auth-field">
+                Username
+                <input
+                  type="text"
+                  autoComplete="username"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  pattern="[a-z0-9._]{3,30}"
+                  title="3 to 30 lowercase letters, numbers, dots or underscores"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value.toLowerCase())}
+                  placeholder="e.g. maya.chen"
+                />
+              </label>
+              <label className="auth-field">
+                Birth date
+                <input
+                  type="date"
+                  autoComplete="bday"
+                  required
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={birthDate}
+                  onChange={(event) => setBirthDate(event.target.value)}
+                />
+              </label>
+              <label className="auth-field">
+                Height (cm)
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  required
+                  min={100}
+                  max={250}
+                  step={0.1}
+                  value={heightCm}
+                  onChange={(event) => setHeightCm(event.target.value)}
+                  placeholder="e.g. 168"
+                />
+              </label>
+            </>
+          )}
           {isRegistering && (
             <label className="auth-field">
               Phone number (WhatsApp, include country code)
@@ -154,9 +201,6 @@ export default function AuthScreen({ onAuthenticated }) {
           </button>
         </form>
 
-        <p className="auth-demo-note">
-          Demo mode: accounts are kept in this browser tab. Passwords are not stored or verified; connect a secure backend before production.
-        </p>
       </section>
     </main>
   );

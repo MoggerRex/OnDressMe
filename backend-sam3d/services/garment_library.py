@@ -28,7 +28,7 @@ from services.garment_pipeline import (
 )
 from services.jacket import segment_jacket
 from services.photo_texture import PhotoError, photo_garment
-from services.patterns.lower_segmenter import segment_lower
+from services.patterns.lower_segmenter import segment_lower, segment_skirt
 from services.patterns.segmenter import SegmentationError, segment
 from services.patterns.service import PIECE_COLORS
 from services.patterns.sewing import SewingError
@@ -236,6 +236,7 @@ def save_garment(
     garment_type: str,
     glb: bytes,
     pipeline_info: str,
+    base_id: str | None = None,
 ) -> tuple[dict[str, str], Path]:
     if len(glb) < 12 or glb[:4] != b"glTF":
         raise GarmentLibraryError("No se guardó una malla GLB válida.")
@@ -267,6 +268,8 @@ def save_garment(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "pipeline_info": pipeline_info,
     }
+    if base_id:  # made from another item (its photo version): deleting it deletes that one too
+        item["base_id"] = base_id
 
     with _store_lock:
         items = _read_items(body_id)
@@ -276,6 +279,55 @@ def save_garment(
         )
     return item, file_path
 
+
+
+def _base_of(items: list[dict], item: dict) -> dict | None:
+    """The item a photo version was made from (older items do not record it)."""
+    if item.get("base_id"):
+        return next((entry for entry in items if entry["id"] == item["base_id"]), None)
+    if not item["source_filename"].endswith("_foto.glb"):
+        return None
+    # The latest garment with that name, type and data saved before it.
+    name = item["source_filename"][: -len("_foto.glb")] + ".glb"
+    earlier = [
+        entry for entry in items
+        if entry["source_filename"] == name
+        and entry["garment_type"] == item["garment_type"]
+        and entry["pipeline_info"] == item["pipeline_info"]
+        and entry.get("created_at", "") <= item.get("created_at", "")
+    ]
+    return max(earlier, key=lambda entry: entry.get("created_at", ""), default=None)
+
+
+def delete_garment(body_id: str, item_id: str) -> list[str]:
+    """Remove a garment and what it was made from, so making it again starts from zero.
+
+    Its photo version, the simulated garment under it and their source meshes go,
+    and with them the cache entries that would have been reused. Returns the ids removed.
+    """
+    if not _ITEM_ID_PATTERN.fullmatch(item_id):
+        raise GarmentLibraryError("El identificador de prenda no es válido.")
+    with _store_lock:
+        items = _read_items(body_id)
+        item = next((entry for entry in items if entry["id"] == item_id), None)
+        if item is None:
+            return []
+        doomed = {item_id}
+        base = _base_of(items, item)
+        if base is not None:
+            doomed.add(base["id"])
+        # Photo versions of a removed garment would be reused too: they go as well.
+        bases = {entry["id"]: (_base_of(items, entry) or {}).get("id") for entry in items}
+        doomed |= {other for other, made_from in bases.items() if made_from in doomed}
+        _write_json_atomic(
+            _body_directory(body_id) / "manifest.json",
+            {"version": 1, "items": [entry for entry in items if entry["id"] not in doomed]},
+        )
+        for removed in doomed:
+            _artifact_path(body_id, removed).unlink(missing_ok=True)
+            for source in _body_directory(body_id).glob(f"{removed}.source.*"):
+                source.unlink(missing_ok=True)
+        return sorted(doomed)
 
 def _processing_lock(key: str) -> threading.Lock:
     with _store_lock:
@@ -435,8 +487,10 @@ def texture_garment(
             return segment(mesh)
 
     made_here = upper and item["source_filename"].startswith("creada_")
+    skirt = item["garment_type"] == "skirt"
     glb, previews = photo_garment(
-        sources(), fitted, jacket_pieces if jacket else segment if upper else segment_lower,
+        sources(), fitted,
+        jacket_pieces if jacket else segment if upper else segment_skirt if skirt else segment_lower,
         front, back, PIECE_COLORS, made_here and not jacket, made_here, jacket, item["garment_type"] == "blazer",
     )
 
@@ -449,6 +503,7 @@ def texture_garment(
             return cached[0], previews
         stem = Path(item["source_filename"]).stem
         saved, _ = save_garment(
-            body_id, photo_id, f"{stem}_foto.glb", item["garment_type"], glb, item["pipeline_info"]
+            body_id, photo_id, f"{stem}_foto.glb", item["garment_type"], glb, item["pipeline_info"],
+            item["id"],
         )
     return saved, previews

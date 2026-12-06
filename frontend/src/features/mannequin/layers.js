@@ -9,6 +9,7 @@ export const LAYER_PRIORITY = {
   shoes: -1,
   pants: 0,
   shorts: 0,
+  skirt: 0.5, // over pants or leggings, under a top worn over its waistband
   tshirt: 1,
   tank: 1,
   longsleeve: 1,

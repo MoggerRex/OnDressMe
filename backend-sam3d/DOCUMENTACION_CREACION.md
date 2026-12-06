@@ -78,7 +78,7 @@ llega al suelo; algún puño queda con un pliegue suelto.
 
 ## Límites
 
-- Solo cinco tipos: no hay vestidos, faldas, chaquetas, cuellos, bolsillos ni capuchas.
+- No hay vestidos, cuellos, bolsillos ni capuchas (las faldas y chaquetas tienen su propia sección).
 - La sin mangas y el short no se probaron con fotos reales.
 - Las fotos: prenda entera, de frente y de espalda, fondo liso de otro color.
 - El escote y el ancho no se leen de la foto en las camisas.
@@ -107,3 +107,28 @@ llega al suelo; algún puño queda con un pliegue suelto.
 - **Fondo verde**: si la foto llega sobre el verde plano del navegador (`src/services/greenBackdrop.js`), `garment_mask` toma la prenda solo por color (`CHROMA_*`); DINO se comía partes de las mangas.
 - **Frontend**: opción "Saco de vestir" en el panel; prioridad 2 y abierto en `layers.js`, como la chaqueta.
 - **Probado** con `Saco_frente.jpeg`/`Saco_detras.jpeg` (pasadas a verde): la V sigue las solapas hasta su cruce y la espalda sale limpia. **Límites**: el corte 3D en V es fijo (no se lee de la foto); la vista previa de los patrones muestra unos picos en las axilas (solo en la vista previa, la tela es del mismo color); sin probar dentro de la app.
+
+## Faldas (tipo `skirt`)
+
+- **De la foto** (`garment_creator.skirt_profile`): DINOv2 + GrabCut recortan la falda; se mide su ancho en
+  once alturas, de la pretina (0) al bajo (1), en anchos de cintura. Las filas bajo el 85 % del alto son el
+  dobladillo redondeado o su sombra: ahí el ancho sigue la pendiente de arriba. La talla da la cintura en cm;
+  el largo y el bajo salen en proporción. El corte (`skirt_style`), por bajo / cintura: menos de 0.97
+  **lápiz**, menos de 1.12 **recta**, menos de 1.6 **línea A**, si no **con vuelo**.
+- **Piezas**: delantero y trasero (`skirt_front`, `skirt_back`), cada uno tan ancho como la foto a cada altura,
+  unidos por los costados. Son las dos islas UV que reciben las fotos (`segment_skirt`).
+- **Caída** (`services/skirt.py`): las piezas forman un tubo alrededor de cadera y piernas. La pretina es la
+  cintura del maniquí más la holgura del ajuste. Cada fila de abajo se ensancha como en la foto, y nunca menos
+  de lo que piden cadera y piernas; si la cadera la empuja, sigue abriéndose desde ahí. Las filas se separan
+  por el largo real de la tela (una fila con vuelo queda más afuera y un poco más arriba). En Blender se sujeta
+  la pretina y el resto cae con gravedad: el vuelo se dobla en pliegues sobre las piernas. La tela es más rígida
+  que la de una playera (`BENDING = 0.6`, tejido plano), así una línea A conserva algo de su forma.
+- **Largo**: los cm de la talla, un poco más en un maniquí alto (`TYPICAL_HEIGHT`); nunca llega al suelo.
+- **Ajuste**: holgura de cintura y cadera (`EASE`: ajustado, normal, holgado).
+- **Capas**: prioridad 0.5 en `layers.js`: encima del pantalón y debajo de las playeras.
+- **Base de datos**: `mysql/init/03-faldas.sql` agrega el tipo `skirt` al catálogo.
+- **Probado** con `Falda_frente.jpg` / `Falda_detras.jpg` (minifalda plisada de cuadros): coincide con la
+  silueta en 95 %, sale «línea A» (vuelo 50 %), 39 cm de largo en talla M. Cosida en los dos maniquíes
+  guardados con los tres ajustes, en unos 32 s cada una, sin cruces con el cuerpo. Pruebas: `tests/test_skirt.py`.
+- **Límites**: los pliegues de la tabla se ven en la textura de la foto, no en la forma 3D; solo se crea desde
+  fotos (no se puede subir un modelo de falda); las manos no chocan con la falda (como con el pantalón).

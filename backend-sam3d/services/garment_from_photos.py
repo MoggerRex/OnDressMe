@@ -17,6 +17,7 @@ from services.garment_creator import (
     LABELS,
     LOWER,
     SIZES,
+    SKIRT,
     STANDARD,
     export_glb,
     garment_glb,
@@ -41,6 +42,7 @@ from services.jacket_shape import (
     JACKET_LIFT, close_front, cuff_from_photo, drape, hang_front, hug_neck, jacket_volume, lift_upper, press, puff_from_photo, snug_sleeves,
 )
 from services.lower_shape import faces_down_to_the_photo_hem, restore_leg_shape
+from services.skirt import sew_skirt
 from services.patterns.analyzer import boundary_edges, weld_ids
 from services.patterns.segmenter import PIECE_NAMES, SegmentationError
 from services.patterns.service import PIECE_COLORS
@@ -64,7 +66,7 @@ LAPEL_HALF = 0.075  # metres a blazer's front is cut away each side of the middl
 LAPEL_SLIT = 0.012  # metres each side of the middle cut below a blazer's button (its fronts meet there)
 LAPEL_BUTTON = 0.5  # share of the front's height, from the top, where its V closes at the button
 NAMES = {"jacket": "chaqueta", "blazer": "saco", "tshirt": "camiseta", "tank": "sin_mangas", "longsleeve": "manga_larga",
-         "pants": "pantalon", "shorts": "short"}
+         "pants": "pantalon", "shorts": "short", "skirt": "falda"}
 
 
 def _stray(body_mesh, vertices: np.ndarray) -> bool:
@@ -288,6 +290,23 @@ def _shaped_pants(body_mesh, body_landmarks, body_id, measures, kind, filename, 
     return _save_built(body_id, filename, kind, source, source_id, final, faces, uv, metrics)
 
 
+def _skirt(body_mesh, body_landmarks, body_id, measures, filename, fit):
+    """Hang the skirt from the waist and let it fall (services/skirt.py)."""
+    source = _refined(garment_glb(SKIRT, measures))
+    source_id = source_fingerprint(source + json.dumps([fit, measures["length"], "skirt-v1"]).encode())
+    cached = _cached(body_id, source_id, SKIRT)
+    if cached is not None:
+        return cached
+    flat, faces, uv = _arrays(source)
+    try:
+        final, report = sew_skirt(flat, faces, body_mesh, body_landmarks, measures, fit)
+    except RuntimeError as error:
+        logger.warning("No se pudo simular la falda: %s", error)
+        raise PhotoError("No se pudo simular la falda en el maniquí. Prueba con otro ajuste.") from error
+    metrics = {**report, "simulation": "blender_draped", "fit": fit, "shape": measures["style"]}
+    return _save_built(body_id, filename, SKIRT, source, source_id, final, faces, uv, metrics)
+
+
 def create_garment(
     body_mesh,
     body_landmarks,
@@ -320,7 +339,9 @@ def create_garment(
         measures["cuff_ratio"] = int(round(100 * cuff_from_photo(mask)))
     filename = f"creada_{NAMES[garment_type]}_{size}.glb"
     result = None
-    if kind == "jacket":  # a blazer is always worn open
+    if kind == SKIRT:
+        result = _skirt(body_mesh, body_landmarks, body_id, measures, filename, fit)
+    elif kind == "jacket":  # a blazer is always worn open
         result = _open_jacket(body_mesh, body_landmarks, body_id, measures, filename, fit,
                               open_front or garment_type == "blazer", garment_type)
     elif garment_type == "tshirt":

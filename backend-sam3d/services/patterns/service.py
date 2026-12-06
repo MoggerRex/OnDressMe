@@ -38,6 +38,8 @@ PIECE_COLORS = {
     "pant_back_left": "#3e9be0",
     "pant_back_right": "#e5484d",
     "waistband": "#b46ae0",
+    "skirt_front": "#e5484d",
+    "skirt_back": "#3e9be0",
 }
 PREVIEW_HEIGHT = 1.1  # where the viewer looks
 

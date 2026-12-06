@@ -99,6 +99,18 @@ def _from_geometry(mesh: GarmentMesh) -> Segmentation:
     return _compact(names, "geometry")
 
 
+def segment_skirt(mesh: GarmentMesh) -> Segmentation:
+    """Front and back panels of a skirt made from photos: its two UV islands (front on the left)."""
+    if mesh.uv is not None:
+        u = mesh.uv[mesh.faces][..., 0].mean(axis=1)
+        front = u < 0.5
+    else:
+        front = mesh.vertices[mesh.faces][..., 2].mean(axis=1) >= np.median(mesh.vertices[:, 2])
+    if front.all() or not front.any():
+        raise SegmentationError("No se pudieron separar el delantero y el trasero de la falda.")
+    return Segmentation(np.where(front, 0, 1), ["skirt_front", "skirt_back"], "uv")
+
+
 def segment_lower(mesh: GarmentMesh, method: str = "auto") -> Segmentation:
     result = _from_uv(mesh) if method in ("auto", "uv") else None
     if result is None:

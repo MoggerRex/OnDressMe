@@ -23,14 +23,22 @@ dist-ssr
 *.sln
 *.sw?
 
-# Repositorios clonados de Meta y cachés en backend
+# Caché de Python (en cualquier carpeta): se regenera sola al ejecutar
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Repositorios clonados de Meta en backend
 backend-sam3d/sam-3d-body/
-backend-sam3d/__pycache__/
-backend-sam3d/services/__pycache__/
-backend-sam3d/tests/__pycache__/
 backend-sam3d/storage/wardrobe/
 
 # Archivos 3D exportados de prueba
 *.obj
 *.glb
 !backend-sam3d/templates/*.glb
+
+# Base de datos: contraseñas, entorno de Python y archivos de los usuarios
+base de datos/.env
+base de datos/.venv/
+almacenamiento/*
+!almacenamiento/LEEME.md

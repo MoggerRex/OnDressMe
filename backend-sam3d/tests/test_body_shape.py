@@ -80,7 +80,10 @@ class BustShapeTests(unittest.TestCase):
         vertices, faces, landmarks = chest_body()
         small, _ = shape_bust(vertices, faces, landmarks, 0.035)
         large, _ = shape_bust(vertices, faces, landmarks, 0.09)
-        self.assertGreater(large[:, 2].max(), small[:, 2].max() + 0.03)
+        # How far out of the oval torso it reaches (1 = on it). The wide breast sits
+        # where the narrow oval curves back, so plain depth would hide it.
+        outside = lambda p: np.sqrt((p[:, 0] / 0.16) ** 2 + ((p[:, 1] - 1.2) / 0.45) ** 2 + (p[:, 2] / 0.11) ** 2).max()
+        self.assertGreater(outside(large), outside(small) + 0.15)
         tip = lambda points: points[np.argmax(np.where(points[:, 0] > 0.02, points[:, 2], -9)), 1]
         self.assertLess(tip(large), tip(small))
         self.assertGreater(breast_proportions(0.09, 0.36)["drop"], breast_proportions(0.035, 0.36)["drop"])
@@ -106,6 +109,22 @@ class BustMeasureTests(unittest.TestCase):
             self.assertIsNone(
                 measure_bust(image, image[:, :, 0] > 0, vertices, faces, landmarks, 500.0)
             )
+
+
+    def test_relief_and_figure_give_the_bust(self):
+        import services.bust as bust
+
+        cases = (  # (relief seen in the photo, hips over waist) -> bust
+            (0.02, 1.2, 0.0),  # flat chest, a man's waist
+            (0.02, 1.4, bust.SMALL_BUST),  # unreadable chest on a woman's figure
+            (0.059, 1.35, 0.062),  # medium (Mujer_4)
+            (0.072, 1.45, 0.088),  # large (Mujer_3)
+            (0.5, 1.4, bust.MAX_BUST),
+        )
+        for relief, curves, expected in cases:
+            with patch.object(bust, "_relief", return_value=relief), \
+                    patch.object(bust, "_hip_to_waist", return_value=curves):
+                self.assertAlmostEqual(bust.measure_bust(None, None, None, None, None, 1.0), expected, delta=0.001)
 
 
 if __name__ == "__main__":

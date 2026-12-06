@@ -1,0 +1,34 @@
+# Base de datos de OnDressMe (MySQL 8.4).
+# Arranque, desde esta carpeta:   docker compose up -d
+# La primera vez crea la base "ondressme" con mysql/init/*.sql (esquema + catálogos + cambios).
+# Los datos viven en el volumen "ondressme_mysql-data": sobreviven a reinicios y a "docker compose down".
+name: ondressme
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: ondressme-mysql
+    # Todas las fechas en UTC (convención del diccionario de datos).
+    command: ["--default-time-zone=+00:00", "--character-set-server=utf8mb4"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ondressme
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en base de datos/.env}
+      # Usuario con el que se conecta la API de datos (solo tiene permisos sobre la base ondressme).
+      MYSQL_USER: ondressme_app
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Falta MYSQL_APP_PASSWORD en base de datos/.env}
+    ports:
+      # 127.0.0.1 = solo esta computadora. Cuando la base viva en otra computadora, cambia
+      # MYSQL_BIND_IP en .env (por ejemplo a su IP de Tailscale). 3307 evita chocar con otro MySQL.
+      - "${MYSQL_BIND_IP:-127.0.0.1}:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h127.0.0.1 -uondressme_app -e 'SELECT 1' ondressme"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql-data:

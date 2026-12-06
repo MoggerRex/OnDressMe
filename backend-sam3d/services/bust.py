@@ -2,8 +2,12 @@
 
 Measuring: a silhouette barely shows depth, so a monocular depth network
 (Depth Anything V2 Small, run locally with OpenCV) gives the relief of the chest
-in the photo, also in frontal views. Its depth has no units; the scale comes from
-the roundness of thighs, arms and belly, whose size the predicted mesh knows.
+in the photo, also in frontal views. It is compared with the depth of the body
+the model predicted, drawn over the photo: that body already has the pose, the
+lean, the neck and a flat chest, so what the photo has on top of it at the
+bust, side by side, is the bust. The same comparison gives the scale (the
+network's depth has no units). A body with a woman's waist and hips whose chest
+cannot be read (thick knit, arms in front) gets a small bust, not a flat chest.
 
 Shaping: the predicted chest is flattened back to the ribcage and each breast is
 rebuilt there as a teardrop (long upper slope, round lower pole, slightly turned
@@ -22,15 +26,22 @@ import cv2
 import numpy as np
 import trimesh
 
-# Chest relief (metres) read from the photo. Calibrated on the test photos: flat
-# chests measure about 4.5 cm; below FLAT_RELIEF nothing is added (pectorals stay
-# with the "chest" factor).
-FLAT_REFERENCE = 0.045
-FLAT_RELIEF = 0.055
-RELIEF_GAIN = 2.3  # metres of bust per metre of relief (networks flatten relief)
+# Bust from the photo (metres of the `bust` factor; the breast projects 0.8 of it).
+# Calibrated on Mujer_2/3/4 and three men (see DOCUMENTACION_COMPLEXION.md):
+# men stand out of the predicted body by 1.5-2.5 cm, women by 6-7 cm.
+FLAT_RELIEF = 0.032  # below this the chest reads as flat
+RELIEF_ZERO = 0.028  # relief that would mean no bust at all
+RELIEF_GAIN = 2.0  # bust per metre of relief beyond RELIEF_ZERO
 MAX_BUST = 0.11  # metres
-LEVELS = np.linspace(0.40, 0.95, 30)  # share of the hip-to-neck axis
-LATERALS = np.linspace(-0.12, 0.12, 13)  # metres from the middle
+# Women's waist is narrower against the hips: 1.35-1.46 times in the test bodies,
+# men 1.14-1.24. From CURVES on, a chest the photo cannot read gets SMALL_BUST.
+CURVES = 1.30
+CLEAVAGE = 0.013  # metres from the middle of the chest to the inner edge of each breast
+SMALL_BUST = 0.045
+BUST_ZONE = (0.48, 0.82)  # share of the hip-to-neck axis
+BELOW_BUST = (0.36, 0.46)
+TORSO = (0.25, 0.98)
+HALF_CHEST = 0.15  # metres either side of the middle
 
 
 def depth_model_path() -> Path:
@@ -54,102 +65,97 @@ def relative_depth(image_rgb: np.ndarray) -> np.ndarray | None:
     return cv2.GaussianBlur(depth, (0, 0), max(height / 700, 1.0))
 
 
-def _relief(grid: np.ndarray) -> float | None:
-    """How far the chest stands out from the line upper chest -> under the bust.
+def _hip_to_waist(vertices: np.ndarray, landmarks) -> float | None:
+    """Width of the body at the hips over that at the waist (arms left out)."""
+    from services.body_shape import _torso_frame
+    from services.body_skeleton import without_arms
 
-    `grid[i, j]` is the nearness at LEVELS[i], LATERALS[j] (NaN = not visible).
-    """
-    visible = np.isfinite(grid)
-    columns = visible[:4].any(axis=0) & visible[-4:].any(axis=0)
-    if columns.sum() < 4:
-        return None
-    grid = grid[:, columns]
-    top = np.nanmedian(grid[-4:], axis=0)
-    bottom = np.nanmedian(grid[:4], axis=0)
-    ramp = (LEVELS - LEVELS[1]) / (LEVELS[-2] - LEVELS[1])
-    residual = grid - (bottom + (top - bottom) * ramp[:, None])
-    core = residual[(LEVELS > 0.55) & (LEVELS < 0.82)]
-    values = core[np.isfinite(core)]
-    return float(np.percentile(values, 85)) if len(values) > 20 else None
+    hip, up, length, lateral, _ = _torso_frame(landmarks)
+    relative = vertices - hip
+    height = float(np.ptp(relative @ up))
+    body, _ = without_arms(vertices, landmarks, height)
+    relative = body - hip
+    level = relative @ up / length
+    across = relative @ lateral
+
+    def width(at):
+        near = across[np.abs(level - at) < 0.03]
+        return float(np.percentile(near, 98) - np.percentile(near, 2)) if len(near) > 20 else None
+
+    hips, waist = width(0.0), width(0.4)
+    return hips / waist if hips and waist else None
 
 
-def measure_bust(image_rgb, mask, vertices, faces, landmarks, focal) -> float | None:
-    """Bust projection (metres) seen in the photo; inputs in camera coordinates.
-
-    It does not depend on what the body model predicted for the chest.
-    0 when the chest reads as flat; None when it cannot be measured.
-    """
-    # Imported here: body_shape imports this module for the shaping step.
+def _relief(image_rgb, mask, vertices, faces, landmarks, focal) -> float | None:
+    """How far the bust stands out of the predicted body in the photo (metres), or None."""
     from services.body_shape import _part_image, _project, _torso_frame, vertex_parts
 
     depth = relative_depth(image_rgb)
     if depth is None:
         return None
     height, width = mask.shape
-    size = (width, height)
-    codes = vertex_parts(vertices, landmarks)
-    pixels = _project(vertices, focal, size)
-    parts = _part_image(pixels, vertices[:, 2], faces, codes, size)
-    mesh_z = np.zeros((height, width), np.float32)
+    pixels = _project(vertices, focal, (width, height))
+    parts = _part_image(pixels, vertices[:, 2], faces, vertex_parts(vertices, landmarks), (width, height))
+    mesh_z = np.full((height, width), np.nan, np.float32)
     triangles = np.round(pixels[faces]).astype(np.int32)
     face_z = vertices[:, 2][faces].mean(axis=1)
     for index in np.argsort(-face_z):
         cv2.fillConvexPoly(mesh_z, triangles[index], float(face_z[index]))
-    point = lambda p: _project(np.atleast_2d(p), focal, size)[0]
 
-    # Scale of the depth map: compare how round limbs and belly look in it with
-    # how round the mesh says they are (metres).
-    scales = []
-
-    def roundness(first, second, code, positions):
-        a, b = point(first), point(second)
-        axis = b - a
-        if np.linalg.norm(axis) < 8:
-            return
-        normal = np.array([-axis[1], axis[0]]) / np.linalg.norm(axis)
-        for t in positions:
-            center = a + axis * t
-            reach = []
-            for sign in (-1, 1):
-                step = 0
-                while step < width:
-                    x, y = np.round(center + normal * sign * step).astype(int)
-                    if not (0 <= x < width and 0 <= y < height) or parts[y, x] != code or not mask[y, x]:
-                        break
-                    step += 1
-                reach.append(sign * step * 0.8)
-            if reach[1] - reach[0] < 14:
-                continue
-            offsets = np.linspace(reach[0], reach[1], 31)
-            samples = np.clip(np.round(center + normal * offsets[:, None]).astype(int), 0, [width - 1, height - 1])
-            across = np.linspace(-1, 1, 31)
-            in_photo = np.polyfit(across, depth[samples[:, 1], samples[:, 0]], 2)[0]
-            in_mesh = np.polyfit(across, mesh_z[samples[:, 1], samples[:, 0]], 2)[0]
-            if in_mesh > 0.004 and in_photo < 0:
-                scales.append(-in_photo / in_mesh)
-
+    ys, xs = np.nonzero((parts == 2) & mask & np.isfinite(mesh_z))
+    if len(ys) < 200:
+        return None
+    z = mesh_z[ys, xs].astype(np.float64)
+    points = np.stack([(xs - width / 2) * z / focal, (ys - height / 2) * z / focal, z], axis=1)
     hip, up, length, lateral, forward = _torso_frame(landmarks)
-    for side in ("left", "right"):
-        roundness(landmarks[f"{side}-hip"], landmarks[f"{side}-knee"], 4, np.linspace(0.25, 0.75, 5))
-        roundness(landmarks[f"{side}-knee"], landmarks[f"{side}-ankle"], 4, np.linspace(0.25, 0.6, 4))
-        roundness(landmarks[f"{side}-shoulder"], landmarks[f"{side}-elbow"], 3, np.linspace(0.35, 0.7, 3))
-    roundness(hip, hip + up * length, 2, [0.15, 0.25, 0.35])
-    if len(scales) < 5:
-        return None
+    level = (points - hip) @ up / length
+    across = (points - hip) @ lateral
+    torso = (level > TORSO[0]) & (level < TORSO[1]) & (np.abs(across) < 0.25)
+    zone = (level > BUST_ZONE[0]) & (level < BUST_ZONE[1]) & (np.abs(across) < HALF_CHEST)
+    below = (level > BELOW_BUST[0]) & (level < BELOW_BUST[1]) & (np.abs(across) < HALF_CHEST)
 
-    photo = np.full((len(LEVELS), len(LATERALS)), np.nan)
-    for i, level in enumerate(LEVELS):
-        for j, side_offset in enumerate(LATERALS):
-            x, y = np.round(point(hip + up * level * length + lateral * side_offset + forward * 0.11)).astype(int)
-            if 0 <= x < width and 0 <= y < height and mask[y, x] and parts[y, x] != 3:
-                photo[i, j] = depth[y, x]
-    seen = _relief(photo)
-    if seen is None:
+    # Photo depth = scale * nearness of the predicted body + a tilted plane, fitted
+    # on the torso around the bust (robustly: hair, folds and hands are outliers).
+    seen = depth[ys, xs].astype(np.float64)
+    terms = np.column_stack([-z, np.ones_like(z), across, level])
+    used = torso & ~zone
+    if used.sum() < 100:
         return None
-    seen /= float(np.median(scales))
-    if seen <= FLAT_RELIEF:
-        return 0.0
-    return float(np.clip((seen - FLAT_REFERENCE) * RELIEF_GAIN, 0.0, MAX_BUST))
+    rows = np.flatnonzero(used)
+    for _ in range(4):
+        coef = np.linalg.lstsq(terms[rows], seen[rows], rcond=None)[0]
+        residual = np.abs(seen[used] - terms[used] @ coef)
+        rows = np.flatnonzero(used)[residual < 2.5 * np.median(residual) + 1e-9]
+    if coef[0] <= 0:
+        return None
+    excess = (seen - terms @ coef) / coef[0]  # metres in front of the predicted body
+    if below.sum() < 20:
+        return None
+    reference = float(np.median(excess[below]))
+    # Each breast on its own: hair, a turned torso or an arm can hide one of them.
+    sides = [excess[torso & zone & (across * side > 0.03)] for side in (-1, 1)]
+    if max(len(values) for values in sides) < 30:
+        return None
+    relief = max(float(np.percentile(values, 90)) for values in sides if len(values) >= 30) - reference
+    # Turned away from the camera, the bust comes forward partly sideways.
+    towards = float(np.clip(forward @ (-hip / np.linalg.norm(hip)), 0.6, 1.0))
+    return relief / towards
+
+
+def measure_bust(image_rgb, mask, vertices, faces, landmarks, focal) -> float | None:
+    """Bust (metres) seen in the photo; inputs in camera coordinates.
+
+    It does not depend on what the body model predicted for the chest.
+    0 when the chest reads as flat; None when it cannot be measured.
+    """
+    relief = _relief(image_rgb, mask, vertices, faces, landmarks, focal)
+    if relief is None:
+        return None
+    curves = _hip_to_waist(vertices, landmarks)
+    small = SMALL_BUST if curves is not None and curves >= CURVES else 0.0
+    if relief <= FLAT_RELIEF:
+        return small
+    return float(np.clip(max((relief - RELIEF_ZERO) * RELIEF_GAIN, small), 0.0, MAX_BUST))
 
 
 def _neighbour_mean(values: np.ndarray, edges: np.ndarray, degree: np.ndarray) -> np.ndarray:
@@ -205,50 +211,76 @@ def _smoothstep(x):
 
 
 def breast_proportions(size: float, shoulder_width: float) -> dict[str, float]:
-    """Dimensions (metres) of one breast for a measured bust `size`.
+    """Dimensions (metres) of one breast for a measured bust `size` (0.8 of it is the projection).
 
-    The base is always much larger than the projection (a narrow base with a long
-    reach reads as a cone that floats off the chest).
+    From anatomy: the base sits on the chest wall from the edge of the sternum to
+    the front of the armpit, about 11 cm across on a small bust and 16 cm on a
+    large one; it grows less than the projection does. The fullest point (where
+    the nipple would be) sits low in the base: the upper pole is long, the lower
+    one short. A larger breast reaches further towards the armpit and its weight
+    pulls the lower pole down over the fold.
     """
-    apart = float(np.clip(0.24 * shoulder_width, 0.074, 0.098))
+    projection = 0.80 * size
+    apart = float(np.clip(0.26 * shoulder_width, 0.082, 0.10))
+    radius = 0.046 + 0.36 * projection  # half the width of the base
+    heavy = float(np.clip((projection - 0.025) / 0.05, 0.0, 1.0))  # 0 small .. 1 large
     return {
-        "apart": apart,  # centre of the base from the middle of the chest
-        "half_width": min(0.058 + 0.22 * size, apart * 0.99),  # no overlap in the middle
-        "upper": 0.100 + 0.35 * size,  # long slope that starts high on the chest
-        "lower": 0.055 + 0.22 * size,  # round underside
-        "projection": 0.80 * size,
-        "apex": -(0.008 + 0.16 * size),  # fullest point, below the base centre
-        "drop": 0.004 + 0.16 * size,  # extra sag of the fuller part
-        "outward": 0.20,  # the fullest part points slightly outwards
+        "apart": apart,  # fullest point from the middle of the chest
+        "inner": apart - CLEAVAGE,  # to the edge of the sternum: the gap between them stays
+        "outer": radius * (1.05 + 0.25 * heavy),  # towards the armpit, more when larger
+        "upper": max(radius * (1.40 + 0.30 * heavy), 0.095),  # long upper pole from the 2nd rib, melting into the chest
+        "lower": radius * (0.95 + 0.30 * heavy),  # full, round lower pole: the mass hangs below the tip
+        "half_width": radius * (1.05 + 0.25 * heavy),
+        "projection": projection,
+        "drop": projection * 0.30 * heavy,  # the whole breast settles, more when heavier
+        "heavy": heavy,
+        "outward": 0.12 + 0.10 * heavy,  # they point a little outwards, more when larger
     }
 
 
-def breast_height(du: np.ndarray, dv: np.ndarray, shape: dict[str, float]) -> np.ndarray:
-    """How far the chest wall comes forward at (du outwards, dv up), 0..1.
+# Profiles along each ray from the fullest point (r = 0) to the edge of the base (r = 1).
+# Below: an arc, (1 - r^2)^ROUND, full all the way down and turning in at the fold.
+# Above: (1 - r^2.5)^2, flat at the fullest point, a straight slope, then concave
+# where it melts into the chest (the teardrop of a side view). Neither profile has a
+# second bend near the tip, which is what folded a band across the lower pole.
+ROUND = 0.55
+SLOPE = (2.5, 2.0)
+FULLEST = 0.645  # height of the fullest point, share of the hip-to-neck axis (about the 4th rib)
 
-    One value per point, so the surface can never fold over itself. Seen from
-    the side: an almost straight slope above, a broad round end and a full curve
-    below. Seen from the front: an egg whose narrow top leans to the armpit.
+
+def breast_base(du: np.ndarray, dv: np.ndarray, shape: dict[str, float]) -> np.ndarray:
+    """1 at the fullest point, falling evenly to 0 at the edge of the base (no steep step)."""
+    across = du / np.where(du >= 0, shape["outer"], shape["inner"])
+    vertical = dv / np.where(dv >= 0, shape["upper"], shape["lower"])
+    return np.clip(1.0 - across ** 2 - vertical ** 2, 0.0, 1.0)
+
+
+def breast_height(du: np.ndarray, dv: np.ndarray, shape: dict[str, float]) -> np.ndarray:
+    """How far the chest wall comes forward at (du outwards, dv up) from the fullest point, 0..1.
+
+    One value per point, so the surface can never fold over itself. The footprint
+    is four quarter-ellipses (inner, outer, upper, lower extents) and the profile
+    changes with the direction: round and crisp below, a long soft slope above.
     """
-    half, upper, lower, apex = shape["half_width"], shape["upper"], shape["lower"], shape["apex"]
-    above = dv >= apex
-    rise = np.clip((dv - apex) / (upper - apex), 0.0, 1.0)
-    fall = np.clip((apex - dv) / (lower + apex), 0.0, 1.0)
-    width = half * np.where(above, 1.0 - 0.18 * rise, 1.0)
-    centre = np.where(above, 0.16 * half * rise, 0.0)
-    across = (du - centre) / width
-    vertical = np.where(above, rise, fall)
+    across = du / np.where(du >= 0, shape["outer"], shape["inner"])
+    vertical = dv / np.where(dv >= 0, shape["upper"], shape["lower"])
     radius = np.clip(np.sqrt(across ** 2 + vertical ** 2), 0.0, 1.0)
-    # Round everywhere, blending towards a straight slope straight above. Both are
-    # flat at the middle, so there is no tip.
-    # Only underneath does it meet the chest sharply (the fold); at the sides and
-    # above it melts into the chest.
-    downward = np.clip(np.where(above, 0.0, fall / np.maximum(radius, 1e-9)), 0.0, 1.0)
-    rounded = np.clip(1.0 - radius ** 2, 0.0, None) ** (0.80 - 0.25 * downward ** 2)
-    slope = 1.0 - radius ** 1.5
-    upward = np.where(above, rise / np.maximum(radius, 1e-9), 0.0)
-    upward = np.clip(upward, 0.0, 1.0) ** 2
-    return (1.0 - upward) * rounded + upward * slope
+    towards = vertical / np.maximum(radius, 1e-9)  # +1 straight above, -1 straight below
+    rounded = (1.0 - radius ** 2) ** ROUND
+    # Flat at the fullest point (the round lower pole shapes it), then a straight
+    # slope that melts into the chest with no step.
+    sloped = (1.0 - radius ** SLOPE[0]) ** SLOPE[1]
+    # Round below and towards the armpit; sloped above and towards the sternum, so
+    # the cleavage is a gentle valley and not a slot.
+    inwards = np.clip(-across / np.maximum(radius, 1e-9), 0.0, 1.0)
+    # Only the lower pole ends at a crisp fold; the sides melt into the chest like
+    # the top (a round edge there made a small bust look like a disc stuck on). A
+    # heavy breast fills out towards the armpit, so its sides get rounder.
+    # The blend turns slowly with the direction: the two profiles differ most half
+    # way out, and a quick turn there creased the breast across.
+    start = 0.95 - 0.25 * shape["heavy"]
+    upper = _smoothstep((np.maximum(towards, inwards) + start) / 1.7)
+    return (1.0 - upper) * rounded + upper * sloped
 
 
 def shape_bust(vertices, faces, landmarks, size: float):
@@ -267,7 +299,7 @@ def shape_bust(vertices, faces, landmarks, size: float):
     shoulders = float(np.linalg.norm(landmarks["left-shoulder"] - landmarks["right-shoulder"]))
     shape = breast_proportions(size, shoulders)
     apart, half = shape["apart"], shape["half_width"]
-    base = hip + up * 0.665 * length
+    base = hip + up * FULLEST * length  # the fullest point of the breasts
 
     def coordinates(points):
         relative = points - base
@@ -302,12 +334,22 @@ def shape_bust(vertices, faces, landmarks, size: float):
     # The hanging shape stretches the middle of the base: refine it once more.
     core = (
         (np.abs(np.abs(across - middle) - apart) < half)
-        & (rise < shape["upper"] * 0.7)
+        & (rise < shape["upper"] + 0.03)
         & (rise > -shape["lower"] - 0.01)
         & (depth > behind + 0.02)
         & (arm_distance(vertices) > 0.055)
     )
     vertices, faces = refine_region(vertices, faces, core)
+    across, rise, depth = coordinates(vertices)
+    # The round lower pole turns almost vertical at the fold: one more level over the
+    # whole breast (a border inside it would show, the flattening runs faster on finer mesh).
+    fold = (
+        (np.abs(np.abs(across - middle) - apart) < half * 1.1)
+        & (rise < shape["upper"] + 0.03) & (rise > -shape["lower"] - 0.02)
+        & (depth > behind + 0.02)
+        & (arm_distance(vertices) > 0.055)
+    )
+    vertices, faces = refine_region(vertices, faces, fold)
     across, rise, depth = coordinates(vertices)
     across = across - middle
 
@@ -316,13 +358,53 @@ def shape_bust(vertices, faces, landmarks, size: float):
     free = _smoothstep((arm_distance(vertices) - 0.045) / 0.025)  # arms never move
     front = _smoothstep((depth - behind) / 0.04) * free
 
-    # 1. Flatten whatever the model predicted there, back to the ribcage.
+    # 1. Flatten whatever the model predicted there (its own bust and the fold
+    # under it), back to the ribcage.
+    reach_up, reach_down = 0.08, max(0.075, shape["lower"] * 1.05)
     footprint = front * np.exp(
-        -(((np.abs(across) - apart) / (half * 1.15)) ** 4
-          + (rise / np.where(rise > 0, 0.09, 0.075)) ** 4)
+        -((np.maximum(np.abs(across) - apart, 0.0) / (half * 1.15)) ** 4  # all of the sternum between them
+          + (rise / np.where(rise > 0, reach_up, reach_down)) ** 4)
+    )
+    # The ribcage is a smooth surface fitted to the chest around the footprint
+    # (averaging neighbours instead was too slow on the refined mesh and left the
+    # model's fold as a crease across the new lower pole).
+    def terms(a, r):
+        return np.stack([np.ones_like(a), a, a ** 2, a ** 3, a ** 4, r, r ** 2, r ** 3, a * r, a ** 2 * r, a * r ** 2], axis=1)
+
+    ring = (
+        (footprint < 0.03) & (front > 0.5)
+        & (np.abs(across) < apart + half * 1.15 + 0.07)
+        & (rise < reach_up + 0.07) & (rise > -reach_down - 0.07)
     )
     wall = vertices.copy()
-    for _ in range(80):
+    if ring.sum() > 40:
+        scale = 0.1  # keep the powers near 1
+        design = terms(across[ring] / scale, rise[ring] / scale)
+        weights = np.ones(int(ring.sum()))
+        for _ in range(3):  # robust: hair, hands or a garment fold barely count
+            coef, *_ = np.linalg.lstsq(design * weights[:, None], depth[ring] * weights, rcond=None)
+            residual = np.abs(design @ coef - depth[ring])
+            weights = 1.0 / np.maximum(residual / max(float(np.median(residual)) * 3.0, 1e-4), 1.0)
+        ribs = terms(across / scale, rise / scale) @ coef
+        # Pinned to the chest all around: what the fit misses at the edge of the
+        # footprint is carried smoothly inside. Unpinned, a muscular chest stood
+        # out of the fit at the top and left a level step across it.
+        missed = depth[ring] - design @ coef
+        inside = footprint > 1e-3  # only where it is used
+        spot = np.stack([across, rise], axis=1)[inside]
+        known = np.stack([across, rise], axis=1)[ring]
+        pinned = np.zeros(len(spot))
+        total = np.zeros(len(spot))
+        for start in range(0, len(known), 256):
+            gap = spot[:, None, :] - known[None, start:start + 256, :]
+            kernel = np.exp(-(gap ** 2).sum(axis=2) / (2 * 0.03 ** 2))
+            pinned += kernel @ missed[start:start + 256]
+            total += kernel.sum(axis=1)
+        ribs[inside] += pinned / np.maximum(total, 1e-9)
+        # Never more than the model's bust (or the groove of its fold) could be: a pose the fit reads badly
+        # (arms up, a hand on the chest) cannot tear the chest open.
+        wall += np.outer(footprint * np.clip(ribs - depth, -0.05, 0.03), forward)
+    for _ in range(15):  # spread the facets evenly over the new surface
         wall += 0.6 * footprint[:, None] * (_neighbour_mean(wall, edges, degree) - wall)
 
     # 2. One frame on the chest wall per side, mirrored so both are equal.
@@ -355,11 +437,28 @@ def shape_bust(vertices, faces, landmarks, size: float):
         du = (wall - centre) @ tangent_out
         dv = (wall - centre) @ tangent_up
         share = breast_height(du, dv, shape) * front * (w_depth > behind)
+        # Melt the edge into the chest everywhere but along the fold: a few rounds
+        # of averaging over the skin, held where the lower pole tucks in.
+        vertical = dv / np.where(dv >= 0, shape["upper"], shape["lower"])
+        across_ = du / np.where(du >= 0, shape["outer"], shape["inner"])
+        towards = vertical / np.maximum(np.hypot(vertical, across_), 1e-9)
+        melt = _smoothstep((towards + 0.95) / 1.2)
+        peak = float(share.max())
+        smooth = share.copy()
+        for _ in range(40):
+            smooth += 0.5 * front * (_neighbour_mean(smooth, edges, degree[:, 0]) - smooth)
+        # Mixed by a weight that turns slowly: holding some points while averaging
+        # their neighbours creased the breast at the border between them.
+        share = share + melt * (smooth - share)
+        if share.max() > 0:
+            share *= peak / float(share.max())
         direction = axis + side * shape["outward"] * lateral
         direction /= np.linalg.norm(direction)
         offset = (
             np.outer(share * shape["projection"], direction)
-            - np.outer(share ** 2 * shape["drop"], up)
+            # The whole breast settles. Weighted by the even base, not by the height:
+            # the height rises steeply at the fold and would fold the skin over itself.
+            - np.outer(breast_base(du, dv, shape) * front * (w_depth > behind) * shape["drop"], up)
         )
         # The two footprints barely touch: adding them keeps the middle continuous.
         reached = np.maximum(reached, share)
@@ -369,7 +468,7 @@ def shape_bust(vertices, faces, landmarks, size: float):
     # Relax facets and the crease where the two sides meet, without losing volume.
     soften = (footprint > 0.05) | (reached > 0)
     weight = np.where(soften, free, 0.0)[:, None]
-    for _ in range(14):
+    for _ in range(22):  # the breast is refined twice: more, finer facets
         for step in (0.55, -0.57):
             result += step * weight * (_neighbour_mean(result, edges, degree) - result)
     return result, faces

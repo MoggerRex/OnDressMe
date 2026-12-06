@@ -172,6 +172,22 @@ export async function getGarmentModel(avatarId, garmentId) {
   }
 }
 
+// Borra la prenda del servidor 3D junto con lo que se usó para hacerla (su caché),
+// para que al volver a subirla se procese desde cero.
+export async function deleteGarmentModel(avatarId, garmentId) {
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}`,
+      { method: 'DELETE' },
+    );
+  } catch {
+    throw connectionError('No se pudo conectar con FastAPI para borrar la prenda del servidor 3D.');
+  }
+  if (!response.ok) throw await responseError(response);
+  return response.json();
+}
+
 export function getGarmentModelUrl(avatarId, garmentId) {
   return `${API_BASE_URL}/wardrobe/${encodeURIComponent(avatarId)}/${encodeURIComponent(garmentId)}/model`;
 }

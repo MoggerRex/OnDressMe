@@ -50,6 +50,9 @@ PIECE_NAMES = {
     "pant_back_left": "Trasero izquierdo",
     "pant_back_right": "Trasero derecho",
     "waistband": "Pretina",
+    # Skirts (services/skirt.py).
+    "skirt_front": "Delantero de la falda",
+    "skirt_back": "Trasero de la falda",
 }
 MIN_ISLAND_SHARE = 0.002  # islands smaller than this are merged into a neighbour
 
