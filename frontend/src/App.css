@@ -5627,12 +5627,19 @@
   fill: #e5383b;
 }
 
-/* Barrita tipo iPhone del panel de ropa (solo celular): oculta o regresa el panel para ver al maniquí a pantalla casi completa */
+/* Barrita tipo iPhone del panel de ropa (solo celular). --collapse (0 abierto, 1 oculto) lo mueve el código y todo lo
+   demás se deriva de él, así sigue al dedo o se anima sin saltos: el escenario crece, el panel baja, el maniquí se
+   centra sin cambiar de tamaño y, al final, el panel se desvanece y su contenedor se acorta hasta quedar como píldora */
 .wardrobe-handle {
   display: none;
 }
 
 @media (max-width: 640px) {
+  .studio-page {
+    --collapse: 0;
+    --fade: clamp(0, calc((1 - var(--collapse)) / .35), 1); /* 1 mientras el panel está conectado; baja a 0 al separarse */
+  }
+
   .wardrobe-handle {
     display: flex;
     justify-content: center;
@@ -5648,14 +5655,27 @@
   .wardrobe-controls.has-handle > .wardrobe-handle {
     position: absolute;
     top: 0;
-    left: 50%;
+    left: 0;
     z-index: 2;
-    width: 120px;
-    height: 22px;
+    width: 100%;
+    height: 24px;
+  }
+
+  /* contenedor de la barrita: del ancho del panel (conectado) a una píldora de 140px (separado) */
+  .wardrobe-handle-shell {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: calc(140px + (100% - 140px) * var(--fade));
+    height: 24px;
+    border-radius: calc(12px + 12px * var(--fade)) calc(12px + 12px * var(--fade)) calc(12px * (1 - var(--fade))) calc(12px * (1 - var(--fade)));
+    background: var(--surface);
+    box-shadow: 0 2px 10px rgb(0 0 0 / calc(.18 * (1 - var(--fade))));
     transform: translateX(-50%);
   }
 
   .wardrobe-handle-bar {
+    position: relative;
     width: 44px;
     height: 5px;
     border-radius: 999px;
@@ -5663,40 +5683,61 @@
     opacity: .85;
   }
 
-  [data-theme="dark"] .wardrobe-handle-bar,
-  .dark .wardrobe-handle-bar {
+  :root[data-theme="dark"] .wardrobe-handle-bar {
     background: #f1f1f1;
   }
 
-  /* Panel oculto: solo queda la barrita, sobre la barra de navegación, y el escenario crece */
-  .wardrobe-handle.is-docked {
-    position: fixed;
-    z-index: 40;
-    bottom: calc(86px + env(safe-area-inset-bottom));
-    left: 50%;
-    width: 130px;
-    height: 26px;
-    border-radius: 999px;
+  /* El escenario crece hasta el borde inferior; el maniquí conserva su tamaño y solo se centra en el espacio libre */
+  .studio-page .studio-stage {
+    height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse));
+  }
+
+  .studio-page .stage-canvas {
+    --canvas-h: calc(min(110vw, 435px) + 24px - 74px);
+    top: calc(19px + var(--collapse) * ((100dvh - 159px - var(--canvas-h)) / 2 - 19px));
+    right: -10px;
+    bottom: auto;
+    left: -10px;
+    height: var(--canvas-h);
+  }
+
+  /* El panel baja con el escenario y la barrita lo sigue; su fondo y su contenido se desvanecen al separarse */
+  .studio-page > .studio-wardrobe {
+    position: relative;
+    z-index: 13; /* con transform es su propio plano: debe quedar sobre el escenario (z-index 12) */
+    background: transparent;
+    box-shadow: none;
+    transform: translateY(calc(var(--collapse) * -87px));
+  }
+
+  .studio-page > .studio-wardrobe::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 24px 24px 0 0;
     background: var(--surface);
-    box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
-    transform: translateX(-50%);
+    box-shadow: 0 70vh 0 0 var(--surface);
+    opacity: var(--fade);
   }
 
-  .studio-page.is-wardrobe-collapsed .studio-wardrobe {
-    display: none;
+  .studio-page > .studio-wardrobe .wardrobe-controls {
+    background: transparent;
   }
 
-  .studio-stage {
-    transition: height 320ms cubic-bezier(.2, .8, .2, 1);
+  .studio-page .studio-wardrobe .wardrobe-controls > :not(.wardrobe-handle),
+  .studio-page .studio-garment-grid,
+  .studio-page .studio-wardrobe .empty-state {
+    opacity: var(--fade);
   }
 
-  .studio-page.is-wardrobe-collapsed .studio-stage {
-    height: calc(100dvh - 72px);
+  .studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving) .studio-wardrobe .wardrobe-controls > :not(.wardrobe-handle),
+  .studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving) .studio-garment-grid {
+    visibility: hidden;
   }
 
-  /* con el panel oculto el maniquí queda completo entre la barra superior y la barrita/navegación */
-  .studio-page.is-wardrobe-collapsed .stage-canvas {
-    inset: 44px -10px calc(112px + env(safe-area-inset-bottom));
+  html:has(.studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving)) {
+    overflow: hidden;
   }
 }
 

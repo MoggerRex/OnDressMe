@@ -941,6 +941,9 @@ export default function Main() {
   const [savedSignature, setSavedSignature] = useState(null); // prendas del último look guardado: si cambian, vuelve "Save look"
   const [wardrobeCollapsed, setWardrobeCollapsed] = useState(false); // panel de ropa oculto (celular): el maniquí ocupa la pantalla
   const wardrobeHandleRef = useRef(null);
+  const studioPageRef = useRef(null);
+  const collapseRef = useRef(0); // 0 = panel abierto, 1 = oculto (se anima entre los dos)
+  const collapseFrameRef = useRef(0);
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
@@ -2214,38 +2217,95 @@ export default function Main() {
     event.stopPropagation();
   }
 
-  // Barrita tipo iPhone: deslizar hacia abajo (o tocar) oculta el panel de ropa; hacia arriba (o tocar) lo regresa.
-  function renderWardrobeHandle(docked) {
-    const toggle = () => setWardrobeCollapsed((collapsed) => !collapsed);
+  // Barrita tipo iPhone del panel de ropa (celular). --collapse (0 = panel abierto, 1 = oculto) mueve el panel y agranda o
+  // aleja al maniquí a la vez; sigue al dedo al arrastrar y se anima solo al tocar o soltar.
+  const COLLAPSE_PEEK = 87; // px que el panel queda asomando (la barrita) sobre la barra de navegación
+  function setCollapse(value) {
+    collapseRef.current = value;
+    studioPageRef.current?.style.setProperty('--collapse', String(value));
+  }
+
+  function collapseTravel() {
+    const expandedStage = Math.min(window.innerWidth * 1.1, 435) + 24;
+    return Math.max(80, window.innerHeight - 72 - expandedStage - COLLAPSE_PEEK);
+  }
+
+  function animateCollapse(target) {
+    cancelAnimationFrame(collapseFrameRef.current);
+    const from = collapseRef.current;
+    const duration = 120 + 300 * Math.abs(target - from);
+    const t0 = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - t0) / duration);
+      setCollapse(from + (target - from) * (1 - (1 - progress) ** 3));
+      if (progress < 1) {
+        collapseFrameRef.current = requestAnimationFrame(tick);
+      } else {
+        studioPageRef.current?.classList.remove('is-wardrobe-moving');
+        setWardrobeCollapsed(target === 1);
+      }
+    };
+    studioPageRef.current?.classList.add('is-wardrobe-moving');
+    collapseFrameRef.current = requestAnimationFrame(tick);
+  }
+
+  function renderWardrobeHandle() {
     return (
       <div
-        className={`wardrobe-handle${docked ? ' is-docked' : ''}`}
+        className="wardrobe-handle"
         role="button"
         tabIndex={0}
         aria-label={wardrobeCollapsed ? 'Show wardrobe panel' : 'Hide wardrobe panel'}
         aria-expanded={!wardrobeCollapsed}
         onPointerDown={(event) => {
           event.stopPropagation();
-          wardrobeHandleRef.current = { pointerId: event.pointerId, startY: event.clientY };
+          cancelAnimationFrame(collapseFrameRef.current);
+          if (window.scrollY > 0) window.scrollTo(0, 0);
+          studioPageRef.current?.classList.add('is-wardrobe-moving');
+          wardrobeHandleRef.current = {
+            pointerId: event.pointerId,
+            startY: event.clientY,
+            startCollapse: collapseRef.current,
+            travel: collapseTravel(),
+            lastY: event.clientY,
+            lastT: performance.now(),
+            velocity: 0,
+          };
           event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const gesture = wardrobeHandleRef.current;
+          if (!gesture || gesture.pointerId !== event.pointerId) return;
+          const now = performance.now();
+          gesture.velocity = (event.clientY - gesture.lastY) / Math.max(1, now - gesture.lastT);
+          gesture.lastY = event.clientY;
+          gesture.lastT = now;
+          const next = gesture.startCollapse + (event.clientY - gesture.startY) / gesture.travel;
+          setCollapse(Math.min(1, Math.max(0, next)));
         }}
         onPointerUp={(event) => {
           const gesture = wardrobeHandleRef.current;
           if (!gesture || gesture.pointerId !== event.pointerId) return;
           wardrobeHandleRef.current = null;
-          const deltaY = event.clientY - gesture.startY;
-          if (deltaY > 18) setWardrobeCollapsed(true);
-          else if (deltaY < -18) setWardrobeCollapsed(false);
-          else toggle();
+          const moved = Math.abs(event.clientY - gesture.startY);
+          let target;
+          if (moved < 6) target = gesture.startCollapse > 0.5 ? 0 : 1; // toque: alterna
+          else if (Math.abs(gesture.velocity) > 0.5) target = gesture.velocity > 0 ? 1 : 0; // deslizó rápido
+          else target = collapseRef.current > 0.5 ? 1 : 0;
+          animateCollapse(target);
         }}
-        onPointerCancel={() => { wardrobeHandleRef.current = null; }}
+        onPointerCancel={() => {
+          wardrobeHandleRef.current = null;
+          animateCollapse(collapseRef.current > 0.5 ? 1 : 0);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            toggle();
+            animateCollapse(collapseRef.current > 0.5 ? 0 : 1);
           }
         }}
       >
+        <span className="wardrobe-handle-shell" />
         <span className="wardrobe-handle-bar" />
       </div>
     );
@@ -2263,7 +2323,7 @@ export default function Main() {
         onPointerCancel={finishWardrobePull}
         onClickCapture={suppressWardrobeClick}
       >
-        {withHandle && renderWardrobeHandle(false)}
+        {withHandle && renderWardrobeHandle()}
         <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
@@ -2291,7 +2351,14 @@ export default function Main() {
     const shoes = selectedGarments.shoes;
 
     return (
-      <section className={`page-content studio-page${wardrobeCollapsed ? ' is-wardrobe-collapsed' : ''}`} aria-labelledby="studio-heading">
+      <section
+        className={`page-content studio-page${wardrobeCollapsed ? ' is-wardrobe-collapsed' : ''}`}
+        aria-labelledby="studio-heading"
+        ref={(element) => {
+          studioPageRef.current = element;
+          element?.style.setProperty('--collapse', String(collapseRef.current));
+        }}
+      >
         <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
             <div className="stage-left-actions">
@@ -2395,7 +2462,6 @@ export default function Main() {
             {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
           </div>
         </div>
-        {wardrobeCollapsed && renderWardrobeHandle(true)}
       </section>
     );
   }
@@ -3709,6 +3775,8 @@ export default function Main() {
                   setColorimetryOpen(false);
                   setProfileScreenDirection('');
                   openProfileEditor();
+                  // Abre el editor ya en la parte del maniquí y la foto de cuerpo completo.
+                  setTimeout(() => document.getElementById('profile-editor-mannequin')?.scrollIntoView({ block: 'start' }), 60);
                 }}
               >
                 Continue to settings <ArrowRight size={15} />
@@ -3869,7 +3937,7 @@ export default function Main() {
                 </div>
               </section>
 
-              <div className="profile-editor-layout">
+              <div className="profile-editor-layout" id="profile-editor-mannequin">
                 <div className="profile-editor-viewer">
                   <div className="profile-editor-viewer-heading"><Sparkles size={15} /> 3D view</div>
                   <div className="profile-editor-canvas">
