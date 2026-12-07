@@ -5620,3 +5620,119 @@
 .stage-share-button {
   background: #ffffff;
 }
+
+/* Save look: al guardar, el corazón se rellena de rojo y dice "Saved"; si cambia una prenda vuelve a "Save look" */
+.studio-save-button svg.is-saved {
+  color: #e5383b;
+  fill: #e5383b;
+}
+
+/* Barrita tipo iPhone del panel de ropa (solo celular): oculta o regresa el panel para ver al maniquí a pantalla casi completa */
+.wardrobe-handle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .wardrobe-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls.has-handle {
+    padding-top: 24px;
+  }
+
+  .wardrobe-controls.has-handle > .wardrobe-handle {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 2;
+    width: 120px;
+    height: 22px;
+    transform: translateX(-50%);
+  }
+
+  .wardrobe-handle-bar {
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: #111111;
+    opacity: .85;
+  }
+
+  [data-theme="dark"] .wardrobe-handle-bar,
+  .dark .wardrobe-handle-bar {
+    background: #f1f1f1;
+  }
+
+  /* Panel oculto: solo queda la barrita, sobre la barra de navegación, y el escenario crece */
+  .wardrobe-handle.is-docked {
+    position: fixed;
+    z-index: 40;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    left: 50%;
+    width: 130px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+    transform: translateX(-50%);
+  }
+
+  .studio-page.is-wardrobe-collapsed .studio-wardrobe {
+    display: none;
+  }
+
+  .studio-stage {
+    transition: height 320ms cubic-bezier(.2, .8, .2, 1);
+  }
+
+  .studio-page.is-wardrobe-collapsed .studio-stage {
+    height: calc(100dvh - 72px);
+  }
+
+  /* con el panel oculto el maniquí queda completo entre la barra superior y la barrita/navegación */
+  .studio-page.is-wardrobe-collapsed .stage-canvas {
+    inset: 44px -10px calc(112px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Primer ingreso sin cuerpo cargado */
+.body-prompt-dialog {
+  display: flex;
+  max-width: 420px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.body-prompt-dialog h2 {
+  margin: 0;
+}
+
+.body-prompt-dialog p {
+  margin: 0;
+  color: var(--muted, #6f6f68);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.body-prompt-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--olive-dark, #111);
+  color: #fff;
+}
+
+.body-prompt-actions {
+  width: 100%;
+  margin-top: 6px;
+  justify-content: center;
+}

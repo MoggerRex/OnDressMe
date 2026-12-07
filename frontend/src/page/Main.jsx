@@ -938,6 +938,10 @@ export default function Main() {
   const [closetItemError, setClosetItemError] = useState('');
   const [closetDeleteItem, setClosetDeleteItem] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
+  const [savedSignature, setSavedSignature] = useState(null); // prendas del último look guardado: si cambian, vuelve "Save look"
+  const [wardrobeCollapsed, setWardrobeCollapsed] = useState(false); // panel de ropa oculto (celular): el maniquí ocupa la pantalla
+  const wardrobeHandleRef = useRef(null);
+  const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
@@ -1022,7 +1026,10 @@ export default function Main() {
       if (!active) return;
       if (synced.downloaded) avatarIdRef.current = null; // otro cuerpo: el servidor 3D lo recibe de nuevo
       if (synced.avatar) show(synced.avatar, synced.garments);
-      else forgetMannequin();
+      else {
+        forgetMannequin();
+        setBodyPromptOpen(true); // primera vez: aún no hay cuerpo cargado
+      }
       const outfits = await listCloudOutfits(); // después del clóset: sus prendas ya están en el dispositivo
       if (active) setSavedLooks(outfits.map(lookFromOutfit));
     })().catch((error) => {
@@ -1217,6 +1224,9 @@ export default function Main() {
   const isItemSelected = (item) => (
     item.garmentId ? Boolean(wornModels[item.garmentId]) : Object.values(selectedIds).includes(item.id)
   );
+  // "Saved" mientras las prendas puestas sean las del último look guardado; al cambiar una vuelve a "Save look".
+  const lookSignature = wornItems.map((item) => item.garmentId).sort().join('|');
+  const lookIsSaved = savedSignature !== null && savedSignature === lookSignature;
   const profilePreviewMeasurements = profileDraft
     ? { ...measurements, height: Number(profileDraft.height) || measurements.height }
     : measurements;
@@ -1263,6 +1273,8 @@ export default function Main() {
   function handleSignOut() {
     signOutAccount();
     setAuthUser(null);
+    setSavedSignature(null);
+    setBodyPromptOpen(false);
     forgetMannequin(); // el maniquí es de esa cuenta
     setGarmentJobs([]);
     setProfileBanner(null);
@@ -1588,6 +1600,7 @@ export default function Main() {
     }
     const outfit = await createCloudOutfit(title, remoteIds, image);
     setSavedLooks((current) => [lookFromOutfit(outfit), ...current]);
+    setSavedSignature(lookSignature);
     setSavedNotice('Look saved to your profile.');
   }
 
@@ -2201,10 +2214,47 @@ export default function Main() {
     event.stopPropagation();
   }
 
-  function renderCategoryTabs() {
+  // Barrita tipo iPhone: deslizar hacia abajo (o tocar) oculta el panel de ropa; hacia arriba (o tocar) lo regresa.
+  function renderWardrobeHandle(docked) {
+    const toggle = () => setWardrobeCollapsed((collapsed) => !collapsed);
     return (
       <div
-        className="wardrobe-controls"
+        className={`wardrobe-handle${docked ? ' is-docked' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-label={wardrobeCollapsed ? 'Show wardrobe panel' : 'Hide wardrobe panel'}
+        aria-expanded={!wardrobeCollapsed}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          wardrobeHandleRef.current = { pointerId: event.pointerId, startY: event.clientY };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={(event) => {
+          const gesture = wardrobeHandleRef.current;
+          if (!gesture || gesture.pointerId !== event.pointerId) return;
+          wardrobeHandleRef.current = null;
+          const deltaY = event.clientY - gesture.startY;
+          if (deltaY > 18) setWardrobeCollapsed(true);
+          else if (deltaY < -18) setWardrobeCollapsed(false);
+          else toggle();
+        }}
+        onPointerCancel={() => { wardrobeHandleRef.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            toggle();
+          }
+        }}
+      >
+        <span className="wardrobe-handle-bar" />
+      </div>
+    );
+  }
+
+  function renderCategoryTabs(withHandle = false) {
+    return (
+      <div
+        className={`wardrobe-controls${withHandle ? ' has-handle' : ''}`}
         ref={wardrobeFiltersRef}
         style={{ touchAction: wardrobeFiltersOpen ? 'auto' : 'pan-x' }}
         onPointerDown={startWardrobePull}
@@ -2213,6 +2263,7 @@ export default function Main() {
         onPointerCancel={finishWardrobePull}
         onClickCapture={suppressWardrobeClick}
       >
+        {withHandle && renderWardrobeHandle(false)}
         <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
@@ -2240,7 +2291,7 @@ export default function Main() {
     const shoes = selectedGarments.shoes;
 
     return (
-      <section className="page-content studio-page" aria-labelledby="studio-heading">
+      <section className={`page-content studio-page${wardrobeCollapsed ? ' is-wardrobe-collapsed' : ''}`} aria-labelledby="studio-heading">
         <div className="studio-stage" data-lighting={lightingMode} ref={studioStageRef}>
           <div className="stage-topline">
             <div className="stage-left-actions">
@@ -2306,8 +2357,8 @@ export default function Main() {
               </div>
             </div>
             <button className="button dialog-button studio-save-button" type="button" onClick={openSaveLook}>
-              {savedNotice ? <Check size={14} /> : <Heart size={14} />}
-              {savedNotice ? 'Saved' : 'Save look'}
+              <Heart size={14} className={lookIsSaved ? 'is-saved' : undefined} />
+              {lookIsSaved ? 'Saved' : 'Save look'}
             </button>
             {savedNotice && <span className="sr-only" role="status">{savedNotice}</span>}
           </div>
@@ -2331,7 +2382,7 @@ export default function Main() {
           <div className="section-heading">
 
           </div>
-          {renderCategoryTabs()}
+          {renderCategoryTabs(true)}
           <div className="studio-garment-grid">
             {filteredWardrobe.map((item) => (
               <GarmentCard
@@ -2344,6 +2395,7 @@ export default function Main() {
             {filteredWardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
           </div>
         </div>
+        {wardrobeCollapsed && renderWardrobeHandle(true)}
       </section>
     );
   }
@@ -3632,6 +3684,35 @@ export default function Main() {
                     : <p className="listing-contact-unavailable">WhatsApp contact isn't available for this preview listing.</p>}
                 </div>
               </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {bodyPromptOpen && !profileEditorOpen && (
+        <div className="dialog-backdrop body-prompt-backdrop">
+          <section className="profile-dialog body-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="body-prompt-title">
+            <span className="body-prompt-icon"><UserRound size={26} /></span>
+            <h2 id="body-prompt-title">Let's build your mannequin</h2>
+            <p>
+              Before you continue, we need a full-body photo of you standing up. We use it to create the 3D body of your
+              mannequin, so every outfit fits you.
+            </p>
+            <div className="dialog-actions body-prompt-actions">
+              <button
+                className="button dialog-button"
+                type="button"
+                autoFocus
+                onClick={() => {
+                  setBodyPromptOpen(false);
+                  setActiveSection('profile');
+                  setColorimetryOpen(false);
+                  setProfileScreenDirection('');
+                  openProfileEditor();
+                }}
+              >
+                Continue to settings <ArrowRight size={15} />
+              </button>
             </div>
           </section>
         </div>
