@@ -7,8 +7,10 @@ cualquier computadora o celular, la página descarga su maniquí y su ropa y los
 OnDressMe/
 ├── base de datos/            ← esta carpeta
 │   ├── docker-compose.yml    MySQL 8.4 (contenedor ondressme-mysql, puerto 3307)
-│   ├── mysql/init/           esquema + catálogos (01) y cambios de OnDressMe (02)
-│   ├── api/                  API de datos (FastAPI, puerto 8002)
+│   ├── mysql/init/           esquema + catálogos (01), cambios de OnDressMe (02), faldas (03), workers y admin (04)
+│   ├── api/                  API de datos (FastAPI, puerto 8002) + coordinador de workers (modo central)
+│   ├── respaldo/             copia de la base + archivos entre computadoras (comandos y agente)
+│   ├── tests/                pruebas del reparto (pytest) y un worker simulado
 │   ├── consultas.sql         consultas de solo lectura para revisar los datos
 │   ├── .env.example          plantilla de configuración (.env no se sube a git)
 │   └── requirements.txt
@@ -43,6 +45,32 @@ dirección, así la cookie de sesión funciona igual en la PC, en la red local y
 - **Conexiones (Lobby):** se busca a otras personas por nombre o username y se les pide conexión (tabla
   `friendship`). La solicitud le llega como notificación (la página consulta `/friends` cada 15 s); al
   aceptarla quedan conectados y aparecen en "Your connections".
+
+## Modo central + workers (opcional)
+
+Con `ONDRESSME_MODE=central` en `.env`, esta API también reparte la generación de avatares y ropa entre
+computadoras workers (ver [../docs/modo-central-workers.md](../docs/modo-central-workers.md)). Con
+`local` (por defecto) no cambia nada.
+
+- **Tabla `worker`** y `account.type = 'admin'`: `mysql/init/04-workers-admin.sql`. En una base que ya existe,
+  aplícalo una sola vez (se puede repetir sin daño):
+  ```powershell
+  Get-Content "mysql/init/04-workers-admin.sql" -Raw | docker exec -i ondressme-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot ondressme'
+  ```
+- **Cuenta admin:** al arrancar, la API crea (o actualiza) la cuenta con `ADMIN_USERNAME` y `ADMIN_PASSWORD` de `.env`
+  y guarda solo su hash Argon2. No tiene maniquí ni clóset; en la página entra directo a la ventana *Workers*.
+  Con `ADMIN_PASSWORD` vacío no se crea.
+- **Endpoints** `/admin/workers` (listar, agregar, pausar, quitar, comprobar): solo admin.
+- **Variables:** `ONDRESSME_MODE`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `WORKER_TOKEN`, `LOCAL_3D_URL`,
+  `WORKER_CHECK_SECONDS` (en `.env.example`). Dependencia nueva: `httpx`.
+- **Pruebas:** `.\.venv\Scripts\python -m pip install -r requirements-dev.txt` y `.\.venv\Scripts\python -m pytest tests -q`.
+
+## Respaldo entre computadoras
+
+`python -m respaldo estado|enviar|traer` (agente: `python -m respaldo.servidor`) copia la base y
+`almacenamiento/` entre la central y el worker de respaldo, reescribiendo por completo el destino y guardando
+antes lo que tenía en `../respaldos/anterior`. Variables `BACKUP_*` y `MYSQL_CONTAINER` en `.env.example`.
+Pasos completos en [../docs/modo-central-workers.md](../docs/modo-central-workers.md#respaldo-de-la-base-entre-computadoras).
 
 ## Primera vez en una computadora
 

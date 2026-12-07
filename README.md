@@ -13,6 +13,12 @@ Aplicación local para generar y visualizar un maniquí 3D a partir de una foto 
 - Una GPU CUDA compatible para generar maniquís.
 - Blender 4.2 instalado para simular y exportar prendas. Si no está en el PATH o en la ruta predeterminada, define `ONDRESSME_BLENDER_PATH` con la ruta a `blender.exe`.
 
+## Varias computadoras (central + workers)
+
+Además del modo local (todo en una computadora), la generación de avatares y ropa puede repartirse entre
+computadoras conectadas por Tailscale. Mira [docs/modo-central-workers.md](docs/modo-central-workers.md) y
+la sección 11 de [docs/instalacion.md](docs/instalacion.md).
+
 ## Iniciar el backend
 
 En una terminal de Anaconda:

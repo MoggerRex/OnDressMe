@@ -42,3 +42,10 @@ base de datos/.env
 base de datos/.venv/
 almacenamiento/*
 !almacenamiento/LEEME.md
+
+# Configuración local del worker (token e IP de Tailscale)
+backend-sam3d/.env
+
+# Copia de lo que había antes de restaurar un respaldo
+respaldos/
+.respaldo-entrante/

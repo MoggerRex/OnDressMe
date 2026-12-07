@@ -232,5 +232,62 @@ vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
 | Error 401/403 al bajar el modelo | Falta el acceso en Hugging Face o no hiciste `hf auth login`. |
 | La complexión o el busto no cambian | Faltan los `.onnx` (paso 5.4). |
 | `No se encontró Blender` | Instala Blender 4.2 o define `ONDRESSME_BLENDER_PATH`. |
+| La página dice «No worker is connected…» | Modo central sin workers vivos y sin servidor 3D local: conecta un worker o arranca el servidor 3D de la central. |
+| Un worker sale «Offline» con «token» | El `WORKER_TOKEN` del worker no es el de la central. |
 | Puerto 3307 ocupado | Cambia `MYSQL_PORT` en `base de datos/.env` y el puerto de la API. |
 | Tras restaurar el respaldo los acentos salen mal | El volcado se hizo con `>` de PowerShell: repítelo con `cmd /c` (paso 4). |
+
+## 11. Varias computadoras: central + workers (opcional)
+
+Todo lo anterior es el **modo local** (una sola computadora) y sigue funcionando igual. Para repartir la
+generación de avatares y ropa entre varias computadoras de la misma cuenta de Tailscale, mira
+[modo-central-workers.md](modo-central-workers.md) (arquitectura, flujo y seguridad). Resumen:
+
+| Rol | Instala (de esta guía) | Arranca |
+|---|---|---|
+| **Frontend + túnel** | paso 7 y `cloudflared` | `npm run dev` con `ONDRESSME_MODE=central` y `ONDRESSME_DATA_API=http://<IP Tailscale de la central>:8002`; `cloudflared` |
+| **Central** | pasos 3 y 4 (y 5 si quieres que también sea respaldo) | MySQL + API de datos con `ONDRESSME_MODE=central` (IP Tailscale: `--host <IP>`) |
+| **Worker** | solo el paso 5 (servidor 3D) | `python run_server.py` en modo worker |
+
+**Central** (`base de datos/.env`, ver `.env.example`):
+
+```
+ONDRESSME_MODE=central
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<la contraseña del admin>
+WORKER_TOKEN=<token compartido>
+```
+
+Si la base ya existía, aplica una vez el script nuevo y reinicia la API:
+
+```powershell
+cd "base de datos"
+Get-Content "mysql/init/04-workers-admin.sql" -Raw | docker exec -i ondressme-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot ondressme'
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn api.main:app --host <IP Tailscale de la central> --port 8002
+```
+
+(`httpx` es la dependencia nueva de la API.) Con `--host <IP Tailscale>` la API queda alcanzable por la red
+privada; si el frontend corre en la misma computadora, `127.0.0.1` basta.
+
+**Worker** (`backend-sam3d/.env`, copia de `.env.example`): el mismo `WORKER_TOKEN`, y `WORKER_BIND_IP` con la IP
+Tailscale de esa computadora (la ves en el menú de Tailscale). Abre el puerto 8000 al firewall solo para
+Tailscale. Arranque (entorno `sam3d` activo, desde `backend-sam3d`):
+
+```powershell
+python run_server.py
+```
+
+Comprueba desde la central: `curl -H "X-Worker-Token: <token>" http://<IP del worker>:8000/worker/health`.
+
+**Agregar el worker:** abre la página, entra con el usuario `admin` (y su contraseña del `.env`) y en la ventana
+*Workers* agrega la IP. Cuando se vea «Connected», ya recibe trabajos. Quitar o pausar se hace en la misma
+ventana.
+
+Sin workers conectados la central usa su propio servidor 3D (`LOCAL_3D_URL`), así que no se pierde nada si
+todos se apagan.
+
+**Computadora de respaldo de la base:** un worker puede guardar una copia completa de la base y de
+`almacenamiento/` (con su propio MySQL de los pasos 3). Se envía o se trae con
+`python -m respaldo enviar|traer`; reescribe la otra por completo. Detalle y requisitos en
+[modo-central-workers.md](modo-central-workers.md#respaldo-de-la-base-entre-computadoras).

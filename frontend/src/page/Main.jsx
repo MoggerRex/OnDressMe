@@ -34,6 +34,7 @@ import {
 import MannequinScene from '../features/mannequin/MannequinScene.jsx';
 import { priorityOf } from '../features/mannequin/layers.js';
 import AuthScreen from '../features/auth/AuthScreen.jsx';
+import AdminScreen from '../features/admin/AdminScreen.jsx';
 import { getCurrentSession, refreshSession, signOut as signOutAccount, updateAccountProfile } from '../services/auth.js';
 import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
 import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
@@ -3342,6 +3343,11 @@ export default function Main() {
 
   if (!authUser) {
     return <AuthScreen onAuthenticated={handleAuthentication} />;
+  }
+
+  // La cuenta admin no es personal ni de tienda: no tiene maniquí ni clóset, solo administra los workers.
+  if (authUser.role === 'admin') {
+    return <AdminScreen account={authUser} onSignOut={handleSignOut} />;
   }
 
   return (

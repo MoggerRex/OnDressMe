@@ -173,14 +173,14 @@ export default function AuthScreen({ onAuthenticated }) {
             </label>
           )}
           <label className="auth-field">
-            Email
+            {isRegistering ? 'Email' : 'Email or username'}
             <input
-              type="email"
-              autoComplete="email"
+              type={isRegistering ? 'email' : 'text'}
+              autoComplete={isRegistering ? 'email' : 'username'}
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
+              placeholder={isRegistering ? 'you@example.com' : 'you@example.com or admin'}
             />
           </label>
           <label className="auth-field">

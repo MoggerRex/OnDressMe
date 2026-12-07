@@ -148,3 +148,11 @@ export const renameCloudOutfit = async (id, name) => (
   await request(`/outfits/${encodeURIComponent(id)}`, { method: 'PATCH', ...json({ name }) })
 ).json();
 export const deleteCloudOutfit = (id) => request(`/outfits/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+// ---------- Administración de workers (solo la cuenta admin) ----------
+// { mode, alive, total, central: {status, load, gpu} | null, workers: [{ id, host, port, label, status, load, ... }] }
+export const listWorkers = async () => (await request('/admin/workers')).json();
+export const addWorker = async (body) => (await request('/admin/workers', { method: 'POST', ...json(body) })).json();
+export const removeWorker = (id) => request(`/admin/workers/${id}`, { method: 'DELETE' });
+export const setWorkerActive = async (id, active) => (await request(`/admin/workers/${id}`, { method: 'PATCH', ...json({ active }) })).json();
+export const checkWorkers = async () => (await request('/admin/workers/check', { method: 'POST' })).json();
