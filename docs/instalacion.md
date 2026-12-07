@@ -198,7 +198,9 @@ VITE_API_BASE_URL=/color
 npm run dev
 ```
 
-Abre <http://127.0.0.1:5173>. El proxy manda `/data` a :8002, `/sam3d` a :8000 y `/color` a :8001.
+Abre <http://127.0.0.1:5173>. El proxy manda `/data` a :8002, `/sam3d` a :8000 (o al coordinador
+de :8002 en modo central) y `/color` a :8001. Mantén `VITE_SAM3D_URL=/sam3d`: así el navegador usa el
+proxy y no intenta conectarse a `127.0.0.1:8000` desde el dispositivo que abre la página.
 Si alguna API corre en otra computadora, cambia su destino en `frontend/vite.config.js`
 (`/data` también se puede redirigir con la variable `ONDRESSME_DATA_API`).
 
@@ -245,7 +247,7 @@ generación de avatares y ropa entre varias computadoras de la misma cuenta de T
 
 | Rol | Instala (de esta guía) | Arranca |
 |---|---|---|
-| **Frontend + túnel** | paso 7 y `cloudflared` | `npm run dev` con `ONDRESSME_MODE=central` y `ONDRESSME_DATA_API=http://<IP Tailscale de la central>:8002`; `cloudflared` |
+| **Frontend + túnel** | paso 7 y `cloudflared` | `npm run dev` con `ONDRESSME_MODE=central`, `ONDRESSME_DATA_API=http://<IP Tailscale de la central>:8002` y `VITE_SAM3D_URL=/sam3d`; `cloudflared` |
 | **Central** | pasos 3 y 4 (y 5 si quieres que también sea respaldo) | MySQL + API de datos con `ONDRESSME_MODE=central` (IP Tailscale: `--host <IP>`) |
 | **Worker** | solo el paso 5 (servidor 3D) | `python run_server.py` en modo worker |
 
