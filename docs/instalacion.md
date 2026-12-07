@@ -1,0 +1,236 @@
+# Instalar OnDressMe en otra computadora
+
+Guía para dejar todo el proyecto funcionando en una computadora nueva (Windows) a partir de la rama
+`Aplicacion_web`. Probado con Windows 11, GPU NVIDIA RTX 4050 (6 GB), Docker Desktop, Node 22,
+Python 3.11 (API de datos y colorimetría) y Python 3.10 (servidor 3D).
+
+## 0. Qué lleva git y qué no
+
+Git lleva el código. **No** lleva lo siguiente, y hay que ponerlo en cada computadora:
+
+| Falta | Qué es | Dónde se resuelve |
+|---|---|---|
+| `base de datos/.env` | Contraseñas de MySQL y de la API | Paso 3 |
+| `frontend/.env.local` | Dónde están los backends | Paso 7 |
+| `backend-sam3d/sam-3d-body/` | Repositorio de Meta (se clona aparte) | Paso 5 |
+| Pesos de SAM 3D Body (2.3 GB) | Se bajan de Hugging Face (acceso con solicitud) | Paso 5 |
+| 3 modelos `.onnx` (~450 MB) | Silueta, fondo verde y profundidad | Paso 5 |
+| Entornos de Python y `node_modules` | Se crean con `pip` / `npm` | Pasos 3 a 7 |
+| Blender 4.2 | Simula las prendas | Paso 5 |
+| `almacenamiento/` y los datos de MySQL | Cuentas, maniquíes y ropa ya creados | Paso 4 (opcional) |
+
+## 1. Requisitos
+
+- **GPU NVIDIA con CUDA.** SAM 3D Body no arranca sin ella. Con 6 GB de memoria funciona.
+- **Docker Desktop** (para MySQL), abierto antes de empezar.
+- **Node.js 20 o más nuevo.**
+- **Python 3.11** (`py -3.11`) para la API de datos y la de colorimetría.
+- **Miniconda** para el servidor 3D (Python 3.10).
+- **Blender 4.2** en `C:\Program Files\Blender Foundation\Blender 4.2\`. Si está en otra ruta, define
+  `ONDRESSME_BLENDER_PATH` con la ruta a `blender.exe`.
+- **Git**, y una cuenta de Hugging Face (paso 5).
+
+## 2. Bajar el proyecto
+
+```powershell
+git clone -b Aplicacion_web https://github.com/MoggerRex/OnDressMe.git
+cd OnDressMe
+```
+
+Si ya lo tienes clonado: `git fetch` y `git checkout Aplicacion_web`.
+
+## 3. Base de datos (Docker) y API de datos (:8002)
+
+Desde la carpeta `base de datos`:
+
+```powershell
+cd "base de datos"
+Copy-Item .env.example .env
+```
+
+Abre `.env` y llena `MYSQL_ROOT_PASSWORD` y `MYSQL_APP_PASSWORD`. Genera cada una con:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(24))"
+```
+
+Arranca MySQL. La primera vez crea la base `ondressme` con los scripts de `mysql/init/` (esquema, cambios
+de OnDressMe y faldas):
+
+```powershell
+docker compose up -d
+```
+
+Comprueba que está sano (tarda unos segundos la primera vez; debe decir `healthy`):
+
+```powershell
+docker compose ps
+```
+
+Crea el entorno de la API y arráncala:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn api.main:app --host 127.0.0.1 --port 8002
+```
+
+Comprueba <http://127.0.0.1:8002/health>: debe responder `{"status":"ok","database":"ok",...}`.
+
+Notas:
+- Los scripts de `mysql/init/` **solo corren con el volumen vacío**. Para empezar de cero (borra todo):
+  `docker compose down -v` y luego `docker compose up -d`.
+- Si cambias las contraseñas de `.env` después de crear la base, MySQL conserva las anteriores: borra el
+  volumen con el comando de arriba.
+- `.env` tiene una copia de las contraseñas en texto: no lo subas a git (ya está ignorado).
+
+## 4. Llevar tus datos de la otra computadora (opcional)
+
+Sirve para conservar cuentas, maniquíes, ropa y outfits. Si empiezas de cero, salta este paso y crea una
+cuenta nueva en la página.
+
+**En la computadora de origen**, con MySQL encendido. Usa `cmd` para el volcado: el `>` de PowerShell
+guarda el archivo en UTF-16 y se rompe al restaurarlo.
+
+```powershell
+cmd /c 'docker exec ondressme-mysql sh -c "MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -uroot --default-character-set=utf8mb4 ondressme" > respaldo.sql'
+```
+
+Copia `respaldo.sql` y la carpeta `almacenamiento/` completa (los GLB y fotos) a la computadora nueva.
+
+**En la nueva**, con MySQL ya arriba (paso 3) y la carpeta `almacenamiento/` en la raíz del proyecto:
+
+```powershell
+Get-Content .\respaldo.sql -Raw -Encoding utf8 | docker exec -i ondressme-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot ondressme'
+```
+
+El respaldo reemplaza las tablas (`DROP TABLE` + `CREATE TABLE`), así que puedes restaurarlo sobre la base
+que creó el paso 3: lo que tuviera esa base se pierde.
+
+La base guarda **rutas relativas**, así que `almacenamiento/` puede estar en otra carpeta o disco: cambia
+`STORAGE_PATH` en `.env`.
+
+## 5. Servidor 3D (:8000): SAM 3D Body + Blender
+
+Es la parte pesada. Procesa el maniquí y las prendas; necesita la GPU.
+
+**5.1 Entorno de Python** (en una terminal de Anaconda / Miniconda):
+
+```powershell
+conda create -n sam3d python=3.10 -y
+conda activate sam3d
+pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+pip install -r backend-sam3d\requirements.txt
+```
+
+Comprueba que ve la GPU: `python -c "import torch; print(torch.cuda.is_available())"` debe imprimir `True`.
+
+**5.2 Repositorio de SAM 3D Body.** Va dentro de `backend-sam3d/` y se usó este commit:
+
+```powershell
+git clone https://github.com/facebookresearch/sam-3d-body.git backend-sam3d\sam-3d-body
+git -C backend-sam3d\sam-3d-body checkout b5c765a0d89d789985e186d396315e7590887b94
+```
+
+**5.3 Pesos del modelo.** Están en Hugging Face y requieren permiso:
+1. Crea una cuenta en <https://huggingface.co> y pide acceso en
+   <https://huggingface.co/facebook/sam-3d-body-vith> (la aprobación puede tardar).
+2. Crea un token de lectura en Settings → Access Tokens y entra con él:
+   ```powershell
+   hf auth login
+   ```
+3. La primera vez que arranca el servidor baja ~2.3 GB a `~\.cache\huggingface`.
+
+**5.4 Modelos `.onnx`.** Sin ellos el servidor arranca, pero esas funciones (silueta, medida del busto y
+fondo de las fotos de prendas) no se aplican. Lo más seguro es **copiarlos de la computadora donde ya funcionan** (tamaños aproximados):
+
+| Archivo | Ruta | Tamaño | Para qué |
+|---|---|---|---|
+| `u2net_human_seg.onnx` | `~\.rembg\models\u2net_human_seg\` | 176 MB | Silueta de la persona (complexión) |
+| `isnet-general-use.onnx` | `~\.rembg\models\isnet-general-use\` | 179 MB | Fondo de las fotos de prendas |
+| `depth_anything_v2_small.onnx` | `~\.ondressme\models\` | 99 MB | Relieve de la foto (busto) |
+
+`~` es la carpeta de usuario (`C:\Users\<tu usuario>`). Se pueden guardar en otra ruta con las variables
+`ONDRESSME_SEGMENTATION_MODEL` y `ONDRESSME_DEPTH_MODEL`.
+
+**5.5 Arrancar.** Con el entorno `sam3d` activo:
+
+```powershell
+cd backend-sam3d
+uvicorn server:app --port 8000
+```
+
+- **No uses `--reload`** (recorre `sam-3d-body` y se traba). Reinicia a mano al cambiar código.
+- Tarda en cargar el modelo en la GPU; está listo cuando imprime «¡Modelo SAM 3D Body cargado exitosamente!».
+- Comprueba <http://127.0.0.1:8000/health>.
+- Pruebas (opcional, ~1 min): `python -m unittest discover -s tests`.
+
+## 6. Colorimetría (:8001)
+
+Es independiente del servidor 3D y no necesita GPU ni Redis (Redis solo lo usa la cola de trabajos de
+los workers, que esta versión de la página no usa).
+
+```powershell
+cd backend
+py -3.11 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+El detector de rostros (`backend/models/blaze_face_short_range.tflite`) ya viene en git.
+
+## 7. Página (:5173)
+
+```powershell
+cd frontend
+npm install
+```
+
+Crea `frontend/.env.local` con este contenido (los backends se llaman por el proxy de Vite, que está en
+`vite.config.js`):
+
+```
+VITE_SAM3D_URL=/sam3d
+VITE_API_BASE_URL=/color
+```
+
+```powershell
+npm run dev
+```
+
+Abre <http://127.0.0.1:5173>. El proxy manda `/data` a :8002, `/sam3d` a :8000 y `/color` a :8001.
+Si alguna API corre en otra computadora, cambia su destino en `frontend/vite.config.js`
+(`/data` también se puede redirigir con la variable `ONDRESSME_DATA_API`).
+
+## 8. Orden de encendido y comprobación
+
+| # | Qué | Puerto | Comprobar |
+|---|---|---|---|
+| 1 | Docker Desktop + `docker compose up -d` (en `base de datos`) | 3307 | `docker compose ps` → healthy |
+| 2 | API de datos | 8002 | <http://127.0.0.1:8002/health> |
+| 3 | Servidor 3D (entorno `sam3d`) | 8000 | <http://127.0.0.1:8000/health> |
+| 4 | Colorimetría | 8001 | <http://127.0.0.1:8001/docs> |
+| 5 | Página | 5173 | <http://127.0.0.1:5173> |
+
+Cada una va en su propia terminal. Después de reiniciar el PC, solo hay que repetir esta tabla: MySQL
+vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
+
+## 9. Usarlo desde el celular u otra computadora
+
+- **Misma red:** `npm run dev -- --host` y abre `http://<IP de la computadora>:5173`.
+- **Desde internet:** un túnel de Cloudflare (`cloudflared tunnel --url http://127.0.0.1:5173`). Ya está
+  permitido en `vite.config.js` (`.trycloudflare.com`). Con HTTPS, pon `COOKIE_SECURE=true` en
+  `base de datos/.env` y reinicia la API de datos.
+
+## 10. Problemas comunes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `Falta MYSQL_ROOT_PASSWORD en base de datos/.env` | No existe `.env`: paso 3. |
+| La página dice «Could not reach the OnDressMe database» | La API de datos (:8002) no está encendida, o MySQL no está `healthy`. |
+| `SAM 3D Body requiere una GPU CUDA disponible` | `torch` quedó sin CUDA: repite `pip install torch==2.5.1 ... --index-url .../cu121`. |
+| Error 401/403 al bajar el modelo | Falta el acceso en Hugging Face o no hiciste `hf auth login`. |
+| La complexión o el busto no cambian | Faltan los `.onnx` (paso 5.4). |
+| `No se encontró Blender` | Instala Blender 4.2 o define `ONDRESSME_BLENDER_PATH`. |
+| Puerto 3307 ocupado | Cambia `MYSQL_PORT` en `base de datos/.env` y el puerto de la API. |
+| Tras restaurar el respaldo los acentos salen mal | El volcado se hizo con `>` de PowerShell: repítelo con `cmd /c` (paso 4). |

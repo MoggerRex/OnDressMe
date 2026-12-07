@@ -2,6 +2,10 @@
 
 Aplicación local para generar y visualizar un maniquí 3D a partir de una foto corporal con SAM 3D Body.
 
+> **¿Computadora nueva?** Sigue la guía paso a paso en [docs/instalacion.md](docs/instalacion.md)
+> (base de datos con Docker, API de datos, servidor 3D, colorimetría y página). Lo de abajo es el
+> detalle original del servidor 3D.
+
 ## Requisitos
 
 - Node.js y npm para el frontend.
