@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
@@ -22,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from api.dispatch import LOCAL, NoWorkerAvailable, Registry, Target, WorkerUnavailable
 
-log = logging.getLogger("ondressme.coordinator")
+log = logging.getLogger("uvicorn.error")  # sale en la terminal de la API
 
 TOKEN_HEADER = "X-Worker-Token"
 # Los que crean un maniquí nuevo y devuelven X-Avatar-Id.
@@ -78,6 +79,7 @@ class Coordinator:
                 timeout=httpx.Timeout(timeout or self.job_timeout, connect=5.0),
             )
         except httpx.HTTPError as error:
+            log.warning("central: %s %s a %s falló: %r", method, path, target.key, error)
             raise WorkerUnavailable(f"{type(error).__name__}: {error}"[:200]) from error
         if response.status_code in (401, 403) and target.kind == "worker":
             raise WorkerUnavailable("The worker rejected the shared token.")
@@ -131,7 +133,10 @@ class Coordinator:
         if avatar_id and registry.avatar_key(avatar_id) is None:
             await self._locate(avatar_id)
 
+        started = time.monotonic()
+
         async def send(target: Target) -> Result:
+            log.info("central: %s %s -> %s (%s)", method, path, target.key, target.url)
             holder = registry.avatar_key(avatar_id) if avatar_id else None
             if avatar_id and holder is not None and holder != target.key:
                 await self._restore(target, avatar_id)  # el worker original cayó: se reconstruye aquí
@@ -149,10 +154,13 @@ class Coordinator:
 
         try:
             result = await registry.run(send, prefer=registry.avatar_key(avatar_id) if avatar_id else None)
+            log.info("central: %s %s listo: HTTP %s en %.1fs", method, path, result.status, time.monotonic() - started)
         except AvatarLost:
+            log.warning("central: %s %s: el cuerpo se perdió (404 a la página)", method, path)
             raise HTTPException(status_code=404, detail="Generate the mannequin again: the computer that held "
                                 "that body is no longer connected.") from None
         except NoWorkerAvailable as error:
+            log.warning("central: %s %s sin a quién mandarlo tras %.1fs: %s", method, path, time.monotonic() - started, error)
             if error.last is not None and error.last.response is not None:
                 return error.last.response  # todos contestaron con un error pasajero: se muestra el último
             raise HTTPException(

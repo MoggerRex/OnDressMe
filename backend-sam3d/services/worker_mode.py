@@ -16,11 +16,14 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import logging
 import socket
+import time
 from pathlib import Path
 from typing import Callable
 
 HEALTH_PATH = "/worker/health"
+log = logging.getLogger("uvicorn.error")  # sale en la terminal del servidor, con el formato de uvicorn
 
 
 def load_env_file(path: Path | None = None) -> None:
@@ -81,10 +84,24 @@ class WorkerGuard:
         if path.startswith("/worker/has-avatar/"):
             return await self._json(send, 200, {"found": bool(self.has_avatar(path.rsplit("/", 1)[-1]))})
         self.active += 1
+        started, status = time.monotonic(), "sin respuesta"
+        label = f"{scope['method']} {path}"
+        log.info("worker: llega %s (en curso: %d)", label, self.active)
+
+        async def watch(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, watch)
+        except BaseException as error:
+            log.error("worker: %s falló: %r", label, error)
+            raise
         finally:
             self.active -= 1
+            log.info("worker: termina %s -> %s en %.1fs (en curso: %d)", label, status, time.monotonic() - started, self.active)
 
 
 def install(app, *, gpu_name: str, has_avatar: Callable[[str], bool]) -> Settings:
