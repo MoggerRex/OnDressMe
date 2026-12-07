@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -944,6 +945,7 @@ export default function Main() {
   const studioPageRef = useRef(null);
   const collapseRef = useRef(0); // 0 = panel abierto, 1 = oculto (se anima entre los dos)
   const collapseFrameRef = useRef(0);
+  const collapseScrollRef = useRef(0); // scroll de la página al abrir el gesto: se recorre a 0 al ocultar y se restaura al abrir
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
@@ -1252,6 +1254,7 @@ export default function Main() {
     : SECTIONS;
 
   function navigateTo(section) {
+    collapseScrollRef.current = 0;
     setActiveSection(section);
     setColorimetryOpen(false);
     setProfileScreenDirection('');
@@ -2223,6 +2226,7 @@ export default function Main() {
   function setCollapse(value) {
     collapseRef.current = value;
     studioPageRef.current?.style.setProperty('--collapse', String(value));
+    if (collapseScrollRef.current > 0) window.scrollTo({ top: collapseScrollRef.current * (1 - value), behavior: 'instant' });
   }
 
   function collapseTravel() {
@@ -2233,6 +2237,7 @@ export default function Main() {
   function animateCollapse(target) {
     cancelAnimationFrame(collapseFrameRef.current);
     const from = collapseRef.current;
+    if (from === 0) collapseScrollRef.current = window.scrollY;
     const duration = 120 + 300 * Math.abs(target - from);
     const t0 = performance.now();
     const tick = (now) => {
@@ -2241,8 +2246,10 @@ export default function Main() {
       if (progress < 1) {
         collapseFrameRef.current = requestAnimationFrame(tick);
       } else {
+        // El estado de reposo se aplica de golpe y la marca de movimiento se quita después: sin un cuadro con el panel
+        // oculto a medias (parpadeo).
+        flushSync(() => setWardrobeCollapsed(target === 1));
         studioPageRef.current?.classList.remove('is-wardrobe-moving');
-        setWardrobeCollapsed(target === 1);
       }
     };
     studioPageRef.current?.classList.add('is-wardrobe-moving');
@@ -2260,7 +2267,7 @@ export default function Main() {
         onPointerDown={(event) => {
           event.stopPropagation();
           cancelAnimationFrame(collapseFrameRef.current);
-          if (window.scrollY > 0) window.scrollTo(0, 0);
+          if (collapseRef.current === 0) collapseScrollRef.current = window.scrollY;
           studioPageRef.current?.classList.add('is-wardrobe-moving');
           wardrobeHandleRef.current = {
             pointerId: event.pointerId,

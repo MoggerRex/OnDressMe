@@ -5701,28 +5701,20 @@
     height: var(--canvas-h);
   }
 
-  /* El panel baja con el escenario y la barrita lo sigue; su fondo y su contenido se desvanecen al separarse */
+  /* El panel baja con el escenario y la barrita lo sigue; su fondo y su contenido se desvanecen al separarse. Se mueve con
+     "top" (sin transform) para no crear un plano propio: así su contenido sigue pasando por debajo del escenario al hacer
+     scroll, y solo la franja de arriba (z-index 13) queda sobre él */
   .studio-page > .studio-wardrobe {
     position: relative;
-    z-index: 13; /* con transform es su propio plano: debe quedar sobre el escenario (z-index 12) */
-    background: transparent;
-    box-shadow: none;
-    transform: translateY(calc(var(--collapse) * -87px));
+    top: calc(var(--collapse) * -87px);
+    background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
+    box-shadow: 0 70vh 0 0 color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
   }
 
-  .studio-page > .studio-wardrobe::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-radius: 24px 24px 0 0;
-    background: var(--surface);
-    box-shadow: 0 70vh 0 0 var(--surface);
-    opacity: var(--fade);
-  }
-
+  /* La franja fija de arriba (barrita + categorías) tiene su propio fondo: al hacer scroll el contenido pasa por debajo sin
+     solaparse, y se desvanece igual que el panel al ocultarlo */
   .studio-page > .studio-wardrobe .wardrobe-controls {
-    background: transparent;
+    background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
   }
 
   .studio-page .studio-wardrobe .wardrobe-controls > :not(.wardrobe-handle),
