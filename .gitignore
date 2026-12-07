@@ -49,3 +49,6 @@ backend-sam3d/.env
 # Copia de lo que había antes de restaurar un respaldo
 respaldos/
 .respaldo-entrante/
+backend/.env
+frontend/.env
+infra/.env
