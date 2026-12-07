@@ -5687,18 +5687,23 @@
     background: #f1f1f1;
   }
 
-  /* El escenario crece hasta el borde inferior; el maniquí conserva su tamaño y solo se centra en el espacio libre */
+  /* El escenario crece hasta el borde inferior y el lienzo cubre todo el fondo gris (el maniquí conserva su tamaño: ver
+     StudioFraming en MannequinScene.jsx) */
   .studio-page .studio-stage {
     height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse));
   }
 
+  /* El lienzo 3D mide siempre lo mismo (todo el alto del escenario abierto) y el escenario lo recorta: no se redimensiona
+     durante la animación, solo se desplaza con CSS junto con el escenario, así que el maniquí no se mueve ni se estira.
+     Con el panel abierto queda donde estaba; con el panel oculto, centrado en el espacio libre sobre la barrita */
   .studio-page .stage-canvas {
-    --canvas-h: calc(min(110vw, 435px) + 24px - 74px);
-    top: calc(19px + var(--collapse) * ((100dvh - 159px - var(--canvas-h)) / 2 - 19px));
+    --stage-open: calc(min(110vw, 435px) + 24px);
+    --stage-full: calc(100dvh - 72px);
+    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse));
     right: -10px;
     bottom: auto;
     left: -10px;
-    height: var(--canvas-h);
+    height: var(--stage-full);
   }
 
   /* El panel baja con el escenario y la barrita lo sigue; su fondo y su contenido se desvanecen al separarse. Se mueve con

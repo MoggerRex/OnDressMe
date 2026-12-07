@@ -3783,7 +3783,17 @@ export default function Main() {
                   setProfileScreenDirection('');
                   openProfileEditor();
                   // Abre el editor ya en la parte del maniquí y la foto de cuerpo completo.
-                  setTimeout(() => document.getElementById('profile-editor-mannequin')?.scrollIntoView({ block: 'start' }), 60);
+                  // Solo se desplaza el cuadro del editor (con scrollIntoView también se corría el fondo del cuadro y quedaba
+                  // un hueco transparente abajo).
+                  setTimeout(() => {
+                    const target = document.getElementById('profile-editor-mannequin');
+                    const dialog = target?.closest('.profile-editor-dialog');
+                    if (!target || !dialog) return;
+                    dialog.scrollTo({
+                      top: target.getBoundingClientRect().top - dialog.getBoundingClientRect().top + dialog.scrollTop - 12,
+                      behavior: 'instant',
+                    });
+                  }, 60);
                 }}
               >
                 Continue to settings <ArrowRight size={15} />
