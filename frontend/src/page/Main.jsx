@@ -4101,7 +4101,14 @@ export default function Main() {
             avatarUrl={avatarUrl}
             ownGarments={sceneGarments}
             measurements={measurements}
-            wardrobe={wardrobe.filter((item) => item.garmentId)}
+            wardrobe={filteredWardrobe.filter((item) => item.garmentId)}
+            pageRef={(element) => {
+              studioPageRef.current = element;
+              element?.style.setProperty('--collapse', String(collapseRef.current));
+            }}
+            pageClassName={wardrobeCollapsed ? ' is-wardrobe-collapsed' : ''}
+            renderWardrobeTabs={() => renderCategoryTabs(true)}
+            lightingMode={lightingMode}
             isItemSelected={isItemSelected}
             onToggleItem={selectGarment}
             renderGarmentCard={(item, selected, onClick) => (

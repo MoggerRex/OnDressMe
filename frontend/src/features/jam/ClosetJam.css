@@ -1,35 +1,14 @@
-.jam-room {
-  position: relative;
-  display: grid;
-  gap: 16px;
-  padding: 20px clamp(12px, 3vw, 32px) 32px;
-  overflow-x: hidden;
-}
+.jam-room { position: relative; }
 
-.jam-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.jam-bar h1 { margin: 0; }
-.jam-count { font-size: 0.6em; color: var(--muted, #8a8178); font-weight: 500; }
+.jam-title { margin: 0; font-size: 1.05rem; font-family: var(--font-body); font-weight: 700; color: #1d1d1d; }
+.jam-count { font-size: 0.8em; opacity: 0.6; font-weight: 500; }
 .jam-bar-actions { display: flex; gap: 10px; }
-
+.jam-topline { align-items: center; }
+.jam-icon-button { position: static; }
+.jam-error { position: absolute; z-index: 3; top: 64px; left: 22px; right: 22px; margin: 0; }
 /* Escenario tipo sala de espera: sin cuadros, los avatares de pie sobre pedestales y el nombre flotando encima. */
-.jam-stage {
-  position: relative;
-  height: clamp(380px, 62vh, 640px);
-  margin: 0 calc(-1 * clamp(12px, 3vw, 32px));
-  border-radius: 12px;
-  /* Mismo gris del escenario del estudio, con un destello claro al piso. */
-  background:
-    radial-gradient(ellipse 65% 50% at 50% 100%, rgb(255 255 255 / 70%), transparent 72%),
-    linear-gradient(180deg, #d4d3cc 0%, #c3c2bb 100%);
-  overflow: hidden;
-}
+.studio-stage.jam-stage { border: 0; }
+.jam-canvas { position: absolute; inset: 0 0 24px; } /* el panel de ropa sube 24px sobre el escenario: así los pies no quedan tapados */
 .jam-stage-inner { position: relative; width: 100%; height: 100%; }
 .jam-names { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .jam-names .jam-name { position: absolute; left: 0; top: 0; visibility: hidden; }
@@ -47,21 +26,7 @@
 }
 .jam-name strong { max-width: 128px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-body); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; }
 .jam-name span { max-width: 128px; overflow: hidden; text-overflow: ellipsis; font-size: 0.72rem; opacity: 0.75; }
-:root[data-theme="dark"] .jam-stage {
-  background:
-    radial-gradient(ellipse 65% 50% at 50% 100%, rgb(255 255 255 / 12%), transparent 72%),
-    linear-gradient(180deg, #2c2c2c 0%, #1b1b1b 100%);
-}
 :root[data-theme="dark"] .jam-name { color: #f0f0f0; }
-:root[data-theme="dark"] 
-.jam-wardrobe h2 { font-size: 1rem; margin: 0 0 8px; }
-.jam-garment-row {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-}
-.jam-garment-row > * { flex: 0 0 150px; }
 
 .jam-panel {
   position: fixed;
@@ -97,7 +62,6 @@
 .jam-friend-state { display: inline-flex; align-items: center; gap: 4px; }
 
 @media (max-width: 760px) {
-  .jam-stage { height: 340px; }
   .jam-name strong { font-size: 0.9rem; }
 }
 

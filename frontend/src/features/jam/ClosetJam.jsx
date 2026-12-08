@@ -59,6 +59,7 @@ function useRemoteLooks(members) {
 export default function ClosetJam({
   jam, maxMembers, error, busy, onLeave, friends, avatarUrl, ownGarments, measurements,
   wardrobe, isItemSelected, onToggleItem, renderGarmentCard,
+  pageRef, pageClassName, renderWardrobeTabs, lightingMode,
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inviting, setInviting] = useState(null);
@@ -81,39 +82,39 @@ export default function ClosetJam({
     }
   }
 
+  // Misma estructura y clases que el Studio (escenario sin bordes + panel de ropa con barrita y categorías).
   return (
-    <section className="jam-room" aria-labelledby="jam-heading">
-      <header className="jam-bar">
-        <div>
-          <p className="eyebrow">CLOSET COMPARTIDO</p>
-          <h1 id="jam-heading">Shared closet <span className="jam-count">{jam.members.length}/{maxMembers}</span></h1>
+    <section className={`page-content studio-page jam-room${pageClassName}`} aria-labelledby="jam-heading" ref={pageRef}>
+      <div className="studio-stage jam-stage" data-lighting={lightingMode} aria-label="Shared closet avatars">
+        <div className="stage-topline jam-topline">
+          <h1 id="jam-heading" className="jam-title">Shared closet <span className="jam-count">{jam.members.length}/{maxMembers}</span></h1>
+          <div className="jam-bar-actions">
+            <button className="stage-share-button jam-icon-button" type="button" aria-label="Invite friends" title="Invite friends" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+              <UserPlus size={16} />
+            </button>
+            <button className="stage-share-button jam-icon-button" type="button" aria-label="Leave jam" title="Leave jam" disabled={busy} onClick={onLeave}>
+              <LogOut size={16} />
+            </button>
+          </div>
         </div>
-        <div className="jam-bar-actions">
-          <button className="button button-outline" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
-            <UserPlus size={15} /> Invite friends
-          </button>
-          <button className="button jam-leave-button" type="button" disabled={busy} onClick={onLeave}>
-            <LogOut size={15} /> Leave jam
-          </button>
+        {error && <p className="inline-notice error-notice jam-error" role="alert">{error}</p>}
+        <div className="jam-canvas">
+          <JamStage
+            members={jam.members}
+            avatarUrl={avatarUrl}
+            ownGarments={ownGarments}
+            measurements={measurements}
+            looks={looks}
+          />
         </div>
-      </header>
-      {error && <p className="inline-notice error-notice" role="alert">{error}</p>}
-
-      <div className="jam-stage" aria-label="Shared closet avatars">
-        <JamStage
-          members={jam.members}
-          avatarUrl={avatarUrl}
-          ownGarments={ownGarments}
-          measurements={measurements}
-          looks={looks}
-        />
       </div>
 
-      <div className="jam-wardrobe">
-        <h2>Your closet</h2>
-        <div className="jam-garment-row">
+      <div className="studio-wardrobe">
+        <div className="section-heading" />
+        {renderWardrobeTabs()}
+        <div className="studio-garment-grid">
           {wardrobe.map((item) => renderGarmentCard(item, isItemSelected(item), () => onToggleItem(item)))}
-          {wardrobe.length === 0 && <p className="empty-state">Add 3D garments to your closet to dress your avatar here.</p>}
+          {wardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
         </div>
       </div>
 
