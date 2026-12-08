@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Download,
   Heart,
+  Mail,
   MessageCircle,
   Moon,
   Palette,
@@ -32,7 +33,6 @@ import {
   UserRoundCheck,
   UserRoundPlus,
   UserRoundStar,
-  UsersRound,
   UserGroup,
   X,
 } from 'lucide-react';
@@ -1058,6 +1058,10 @@ export default function Main() {
   const [toastPlace, setToastPlace] = useState(null); // { top, right }: debajo de "Save look"
   const [friendToRemove, setFriendToRemove] = useState(null); // amigo por quitar (pide confirmación)
   const notifiedRequestsRef = useRef(new Set());
+  const [mobilePeopleSearchOpen, setMobilePeopleSearchOpen] = useState(false);
+  const connectionRequestsRef = useRef(null);
+  const mobileNotificationsRef = useRef(null);
+  const [mobileNotificationsOpen, setMobileNotificationsOpen] = useState(false);
   const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
   const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
   const [showPlanForm, setShowPlanForm] = useState(false);
@@ -1168,6 +1172,25 @@ export default function Main() {
     const timer = setTimeout(() => setConnectionToast(null), 9000);
     return () => clearTimeout(timer);
   }, [connectionToast]);
+
+  useEffect(() => {
+    if (!mobileNotificationsOpen) return undefined;
+
+    function closeNotifications(event) {
+      if (event.type === 'keydown'
+        ? event.key === 'Escape'
+        : !mobileNotificationsRef.current?.contains(event.target)) {
+        setMobileNotificationsOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', closeNotifications);
+    document.addEventListener('keydown', closeNotifications);
+    return () => {
+      document.removeEventListener('pointerdown', closeNotifications);
+      document.removeEventListener('keydown', closeNotifications);
+    };
+  }, [mobileNotificationsOpen]);
 
   // La notificación se acomoda justo debajo del botón "Save look" (en otras secciones queda en su lugar por CSS).
   useLayoutEffect(() => {
@@ -3183,9 +3206,88 @@ export default function Main() {
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
         <div className="community-page-heading">
           <div>
-            <h1 id="lobby-heading">Lobby</h1>
+            <h1 id="lobby-heading">Community</h1>
           </div>
-          <span className="community-stat"><UsersRound size={17} /> {connections.friends.length} connections</span>
+          <button
+            className="icon-button header-context-action community-heading-back-action"
+            type="button"
+            aria-label="Return to 3D view"
+            title="3D view"
+            onClick={() => navigateTo('studio')}
+          >
+            <ArrowLeft size={19} />
+          </button>
+        </div>
+
+        <div className="lobby-mobile-actions" aria-label="Lobby actions">
+          <div className={`search-control lobby-mobile-search-control${mobilePeopleSearchOpen ? ' is-open' : ''}`}>
+            {mobilePeopleSearchOpen && (
+              <label className="search-field">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  autoFocus
+                  type="search"
+                  aria-label="Search people by name or username"
+                  placeholder="Search people"
+                  value={peopleQuery}
+                  onChange={(event) => setPeopleQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      setMobilePeopleSearchOpen(false);
+                    }
+                  }}
+                />
+              </label>
+            )}
+            <button
+              className="icon-button search-toggle"
+              type="button"
+              aria-label={mobilePeopleSearchOpen ? 'Close search' : 'Search people'}
+              onClick={() => {
+                setMobilePeopleSearchOpen((open) => !open);
+                setPeopleQuery('');
+              }}
+            >
+              {mobilePeopleSearchOpen ? <X size={19} /> : <Search size={19} />}
+            </button>
+          </div>
+          <div className="lobby-mobile-notifications" ref={mobileNotificationsRef}>
+            <button
+              className="button button-outline lobby-mobile-action lobby-mobile-requests"
+              type="button"
+              aria-label={`Notifications: ${connections.incoming.length} pending invitations`}
+              aria-expanded={mobileNotificationsOpen}
+              aria-controls="mobile-connection-notifications"
+              title="Notifications"
+              onClick={() => {
+                setConnectionToast(null);
+                setMobileNotificationsOpen((open) => !open);
+              }}
+            >
+              <Mail size={18} />
+              {connections.incoming.length > 0 && <span className="lobby-mobile-action-badge">{connections.incoming.length}</span>}
+            </button>
+            {mobileNotificationsOpen && (
+              <section className="lobby-mobile-notification-panel" id="mobile-connection-notifications" aria-label="Notifications">
+                <div className="lobby-mobile-notification-heading">
+                  <h2>Notifications</h2>
+                  <span>{connections.incoming.length} {connections.incoming.length === 1 ? 'invitation' : 'invitations'}</span>
+                </div>
+                {connections.incoming.length > 0 ? (
+                  <div className="community-member-list">
+                    {connections.incoming.map((person) => renderMemberCard(
+                      person,
+                      'Wants to connect with you',
+                      renderConnectionActions({ ...person, relation: 'received' }),
+                    ))}
+                  </div>
+                ) : (
+                  <p className="lobby-empty">You’re all caught up.</p>
+                )}
+              </section>
+            )}
+          </div>
         </div>
 
         {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
@@ -3193,7 +3295,7 @@ export default function Main() {
         <div className="lobby-layout">
           <div className="lobby-column">
             {connections.incoming.length > 0 && (
-              <section className="lobby-panel lobby-requests-panel" aria-labelledby="connection-requests-heading">
+              <section ref={connectionRequestsRef} className="lobby-panel lobby-requests-panel" aria-labelledby="connection-requests-heading">
                 <div className="lobby-panel-heading">
                   <div>
                     <h2 id="connection-requests-heading">Connection requests</h2>
@@ -3210,11 +3312,14 @@ export default function Main() {
               </section>
             )}
 
-            <section className="lobby-panel" aria-labelledby="community-members-heading">
+            <section
+              className={`lobby-panel lobby-search-results-panel${searching ? ' is-searching' : ''}`}
+              aria-labelledby="community-members-heading"
+            >
               <div className="lobby-panel-heading">
                 {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
               </div>
-              <label className="marketplace-search lobby-search">
+              <label className="marketplace-search lobby-search lobby-desktop-search">
                 <Search size={16} aria-hidden="true" />
                 <input
                   type="search"
@@ -3231,7 +3336,6 @@ export default function Main() {
                   renderConnectionActions(person),
                 ))}
               </div>
-              {!searching && <p className="lobby-empty">Type at least 2 letters of a name or username to find people.</p>}
               {searching && !peopleSearching && peopleResults.length === 0 && (
                 <p className="lobby-empty">No one matches “{peopleQuery.trim()}”.</p>
               )}
@@ -3682,7 +3786,7 @@ export default function Main() {
           )}
           {activeSection === 'lobby' && (
             <button
-              className="icon-button header-context-action"
+              className="icon-button header-context-action lobby-header-back-action"
               type="button"
               aria-label="Return to 3D view"
               title="3D view"
