@@ -3044,9 +3044,6 @@ export default function Main() {
 
             <section className="lobby-panel" aria-labelledby="community-members-heading">
               <div className="lobby-panel-heading">
-                <div>
-                  <h2 id="community-members-heading">People to connect with</h2>
-                </div>
                 {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
               </div>
               <label className="marketplace-search lobby-search">
