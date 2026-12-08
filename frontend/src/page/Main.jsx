@@ -1062,6 +1062,7 @@ export default function Main() {
   const connectionRequestsRef = useRef(null);
   const mobileNotificationsRef = useRef(null);
   const [mobileNotificationsOpen, setMobileNotificationsOpen] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
   const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
   const [showPlanForm, setShowPlanForm] = useState(false);
@@ -1179,7 +1180,7 @@ export default function Main() {
     function closeNotifications(event) {
       if (event.type === 'keydown'
         ? event.key === 'Escape'
-        : !mobileNotificationsRef.current?.contains(event.target)) {
+        : false) {
         setMobileNotificationsOpen(false);
       }
     }
@@ -3003,7 +3004,7 @@ export default function Main() {
         </div>
       )}
       {marketplaceSellFormOpen && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setMarketplaceSellFormOpen(false);
         }}>
           <form
@@ -3107,7 +3108,7 @@ export default function Main() {
             </div>
             <div className="dialog-actions">
               <button className="button dialog-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)}>Cancel</button>
-              <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
+              <button className="button dialog-button" type="submit"><Plus size={15} /> Publish listing</button>
             </div>
             {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
           </form>
@@ -3204,23 +3205,9 @@ export default function Main() {
     const searching = peopleQuery.trim().replace(/^@/, '').length >= 2;
     return (
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
-        <div className="community-page-heading">
-          <div>
-            <h1 id="lobby-heading">Community</h1>
-          </div>
-          <button
-            className="icon-button header-context-action community-heading-back-action"
-            type="button"
-            aria-label="Return to 3D view"
-            title="3D view"
-            onClick={() => navigateTo('studio')}
-          >
-            <ArrowLeft size={19} />
-          </button>
-        </div>
-
-        <div className="lobby-mobile-actions" aria-label="Lobby actions">
-          <div className={`search-control lobby-mobile-search-control${mobilePeopleSearchOpen ? ' is-open' : ''}`}>
+        <div className={`community-page-heading lobby-heading${mobilePeopleSearchOpen ? ' is-search-open' : ''}`}>
+          <h1 id="lobby-heading">Community</h1>
+          <div className={`search-control lobby-search-control${mobilePeopleSearchOpen ? ' is-open' : ''}`}>
             {mobilePeopleSearchOpen && (
               <label className="search-field">
                 <Search size={17} aria-hidden="true" />
@@ -3231,12 +3218,6 @@ export default function Main() {
                   placeholder="Search people"
                   value={peopleQuery}
                   onChange={(event) => setPeopleQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      setMobilePeopleSearchOpen(false);
-                    }
-                  }}
                 />
               </label>
             )}
@@ -3252,43 +3233,100 @@ export default function Main() {
               {mobilePeopleSearchOpen ? <X size={19} /> : <Search size={19} />}
             </button>
           </div>
-          <div className="lobby-mobile-notifications" ref={mobileNotificationsRef}>
-            <button
-              className="button button-outline lobby-mobile-action lobby-mobile-requests"
-              type="button"
-              aria-label={`Notifications: ${connections.incoming.length} pending invitations`}
-              aria-expanded={mobileNotificationsOpen}
-              aria-controls="mobile-connection-notifications"
-              title="Notifications"
-              onClick={() => {
-                setConnectionToast(null);
-                setMobileNotificationsOpen((open) => !open);
-              }}
-            >
-              <Mail size={18} />
-              {connections.incoming.length > 0 && <span className="lobby-mobile-action-badge">{connections.incoming.length}</span>}
-            </button>
-            {mobileNotificationsOpen && (
-              <section className="lobby-mobile-notification-panel" id="mobile-connection-notifications" aria-label="Notifications">
-                <div className="lobby-mobile-notification-heading">
-                  <h2>Notifications</h2>
-                  <span>{connections.incoming.length} {connections.incoming.length === 1 ? 'invitation' : 'invitations'}</span>
-                </div>
-                {connections.incoming.length > 0 ? (
-                  <div className="community-member-list">
-                    {connections.incoming.map((person) => renderMemberCard(
-                      person,
-                      'Wants to connect with you',
-                      renderConnectionActions({ ...person, relation: 'received' }),
-                    ))}
-                  </div>
-                ) : (
-                  <p className="lobby-empty">You’re all caught up.</p>
-                )}
-              </section>
-            )}
-          </div>
+          <button
+            className="icon-button header-context-action community-heading-back-action"
+            type="button"
+            aria-label="Return to 3D view"
+            title="3D view"
+            onClick={() => navigateTo('studio')}
+          >
+            <ArrowLeft size={19} />
+          </button>
         </div>
+
+        <div className="lobby-connections-row">
+          <button
+            className={`lobby-connections-bar${connectionsOpen ? ' is-open' : ''}`}
+            type="button"
+            aria-expanded={connectionsOpen}
+            aria-controls="your-connections-list"
+            onClick={() => setConnectionsOpen((open) => !open)}
+          >
+            <span className="lobby-connections-title">Your connections</span>
+            <span className="lobby-connections-count">{connections.friends.length} {connections.friends.length === 1 ? 'friend' : 'friends'}</span>
+            <ChevronDown className="lobby-connections-chevron" size={16} aria-hidden="true" />
+          </button>
+          <button
+            className="button button-outline lobby-mobile-action lobby-mobile-requests"
+            type="button"
+            aria-label={`Notifications: ${connections.incoming.length} pending invitations`}
+            title="Notifications"
+            onClick={() => {
+              setConnectionToast(null);
+              setMobileNotificationsOpen(true);
+            }}
+          >
+            <Mail size={18} />
+            {connections.incoming.length > 0 && <span className="lobby-mobile-action-badge">{connections.incoming.length}</span>}
+          </button>
+        </div>
+
+        {connectionsOpen && (
+          <section className="lobby-panel lobby-connections-list" id="your-connections-list" aria-label="Your connections">
+            <div className="community-member-list">
+              {connections.friends.map((friend) => renderMemberCard(
+                friend,
+                connectedSince(friend.since),
+                <div className="community-member-actions">
+                  {renderConnectionActions({ ...friend, relation: 'friends' })}
+                  <button
+                    className="button community-connect-button community-decline-button"
+                    type="button"
+                    disabled={connectionBusyId === friend.id}
+                    aria-label={`Remove ${friend.name} from your connections`}
+                    title="Remove connection"
+                    onClick={() => setFriendToRemove(friend)}
+                  >
+                    <UserMinus size={14} />
+                  </button>
+                </div>,
+              ))}
+            </div>
+            {connections.friends.length === 0 && (
+              <p className="lobby-empty">
+                {connections.outgoing.length
+                  ? `Waiting for ${connections.outgoing.length} ${connections.outgoing.length === 1 ? 'person' : 'people'} to accept your request.`
+                  : 'Search for people and send them a request. Once they accept, they appear here.'}
+              </p>
+            )}
+          </section>
+        )}
+
+        {mobileNotificationsOpen && createPortal(
+          <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMobileNotificationsOpen(false);
+          }}>
+            <section className="profile-dialog closet-add-dialog lobby-notifications-dialog" role="dialog" aria-modal="true" aria-labelledby="notifications-title" ref={mobileNotificationsRef}>
+              <div className="dialog-heading">
+                <h2 id="notifications-title">Notifications</h2>
+                <button className="icon-button" type="button" aria-label="Close notifications" onClick={() => setMobileNotificationsOpen(false)}>
+                  <X size={18} />
+                </button>
+              </div>
+              {connections.incoming.length > 0 ? (
+                <div className="community-member-list">
+                  {connections.incoming.map((person) => renderMemberCard(
+                    person,
+                    'Wants to connect with you',
+                    renderConnectionActions({ ...person, relation: 'received' }),
+                  ))}
+                </div>
+              ) : (
+                <p className="lobby-empty">You’re all caught up.</p>
+              )}
+            </section>
+          </div>
+        , document.body)}
 
         {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
 
@@ -3319,16 +3357,6 @@ export default function Main() {
               <div className="lobby-panel-heading">
                 {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
               </div>
-              <label className="marketplace-search lobby-search lobby-desktop-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  type="search"
-                  aria-label="Search people by name or username"
-                  placeholder="Search by name or @username"
-                  value={peopleQuery}
-                  onChange={(event) => setPeopleQuery(event.target.value)}
-                />
-              </label>
               <div className="community-member-list">
                 {searching && peopleResults.map((person) => renderMemberCard(
                   person,
@@ -3343,41 +3371,6 @@ export default function Main() {
           </div>
 
           <div className="lobby-column">
-            <section className="lobby-panel" aria-labelledby="your-connections-heading">
-              <div className="lobby-panel-heading">
-                <div>
-                  <h2 id="your-connections-heading">Your connections</h2>
-                </div>
-                <span>{connections.friends.length} {connections.friends.length === 1 ? 'friend' : 'friends'}</span>
-              </div>
-              <div className="community-member-list">
-                {connections.friends.map((friend) => renderMemberCard(
-                  friend,
-                  connectedSince(friend.since),
-                  <div className="community-member-actions">
-                    {renderConnectionActions({ ...friend, relation: 'friends' })}
-                    <button
-                      className="button community-connect-button community-decline-button"
-                      type="button"
-                      disabled={connectionBusyId === friend.id}
-                      aria-label={`Remove ${friend.name} from your connections`}
-                      title="Remove connection"
-                      onClick={() => setFriendToRemove(friend)}
-                    >
-                      <UserMinus size={14} />
-                    </button>
-                  </div>,
-                ))}
-              </div>
-              {connections.friends.length === 0 && (
-                <p className="lobby-empty">
-                  {connections.outgoing.length
-                    ? `Waiting for ${connections.outgoing.length} ${connections.outgoing.length === 1 ? 'person' : 'people'} to accept your request.`
-                    : 'Search for people and send them a request. Once they accept, they appear here.'}
-                </p>
-              )}
-            </section>
-
           <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
             <div className="lobby-panel-heading">
               <div>

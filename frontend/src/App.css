@@ -6299,3 +6299,48 @@
 :root[data-theme="dark"] .closet-add-button:active {
   border-color: var(--line-strong);
 }
+
+/* Community: lupa en la fila del título, "Your connections" + notificaciones en una fila */
+.lobby-heading .lobby-search-control { margin-left: auto; flex: 0 0 auto; }
+.lobby-heading.is-search-open { gap: 0; }
+.lobby-heading.is-search-open h1,
+.lobby-heading.is-search-open .community-heading-back-action { display: none; }
+.lobby-heading.is-search-open .lobby-search-control { flex: 1 1 0; justify-content: flex-end; }
+.lobby-heading .search-field { height: 42px; }
+
+.lobby-connections-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.lobby-connections-row .lobby-mobile-action {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; min-height: 42px; flex: 0 0 42px; padding: 0; border-radius: 11px;
+}
+.lobby-connections-bar {
+  display: flex; flex: 1 1 0; min-width: 0; height: 42px; align-items: center; gap: 8px;
+  padding: 0 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--surface); color: var(--ink); font-family: inherit; cursor: pointer;
+}
+.lobby-connections-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+.lobby-connections-count { margin-left: auto; color: var(--muted); font-size: 11px; }
+.lobby-connections-chevron { flex: 0 0 auto; transition: transform .2s ease; }
+.lobby-connections-bar.is-open .lobby-connections-chevron { transform: rotate(180deg); }
+.lobby-connections-list { margin-bottom: 14px; }
+.lobby-search-results-panel:not(.is-searching) { display: none; }
+.lobby-notifications-dialog .lobby-mobile-notification-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.lobby-notifications-dialog .lobby-mobile-notification-heading h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
+.lobby-mobile-action-badge {
+  position: absolute; top: -5px; right: -5px; display: grid; min-width: 17px; height: 17px;
+  place-items: center; padding: 0 4px; border: 2px solid var(--surface); border-radius: 999px;
+  background: #9b5a46; color: #fff; font-size: 9px; font-weight: 700;
+}
+
+/* Community: barra de búsqueda abierta a todo el ancho (simétrica con los paneles) y pop-up de notificaciones como los demás diálogos */
+.lobby-heading.is-search-open .search-field { width: 100%; max-width: none; flex: 1 1 auto; }
+.lobby-notifications-dialog { padding: 21px 18px 18px; }
+.lobby-notifications-dialog .dialog-heading { margin-bottom: 14px; }
+.lobby-notifications-dialog .dialog-heading h2 { margin: 0; }
+
+/* Publicar en Marketplace: diálogo centrado como los demás (no sale desde abajo) */
+.dialog-backdrop.is-centered .marketplace-sell-dialog {
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
+}
