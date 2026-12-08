@@ -2391,7 +2391,7 @@
 
 .profile-editor-section-heading > svg {
   flex: 0 0 auto;
-  color: var(--olive);
+  color: var(--ink);
 }
 
 .profile-editor-section-heading h3 {
@@ -5773,4 +5773,57 @@
   width: 100%;
   margin-top: 6px;
   justify-content: center;
+}
+
+/* Editar perfil: es una vista a pantalla completa (no un cuadro). El encabezado con "Sign out" y la X queda fijo arriba
+   mientras se desplaza el contenido, así siempre se puede salir sin volver al inicio */
+.dialog-backdrop:has(> .profile-editor-dialog) {
+  padding: 0;
+  background: var(--surface);
+  backdrop-filter: none;
+}
+
+.profile-dialog.profile-editor-dialog {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.profile-editor-dialog > .dialog-heading {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  align-items: center;
+  margin: 0;
+  padding: calc(12px + env(safe-area-inset-top)) 18px 12px;
+  border-bottom: 1px solid #e5e1d7;
+  background: var(--surface);
+}
+
+.profile-editor-dialog > .dialog-heading h2 {
+  font-size: 24px;
+}
+
+.profile-editor-dialog .profile-editor-subtitle {
+  margin-top: 2px;
+}
+
+.profile-editor-dialog .profile-editor-form {
+  display: block;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+/* "Body measurements" con el mismo título que "Profile details" y "Your mannequin" */
+.profile-editor-section-heading.profile-editor-measures-heading {
+  margin: 14px 0 5px;
 }

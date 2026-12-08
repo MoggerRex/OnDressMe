@@ -14,6 +14,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  Rotate3d,
   Search,
   Share2,
   Settings,
@@ -38,6 +39,42 @@ import AuthScreen from '../features/auth/AuthScreen.jsx';
 import { getCurrentSession, refreshSession, signOut as signOutAccount, updateAccountProfile } from '../services/auth.js';
 import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
 import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
+
+// Lucide "person" and "person-height" (the installed lucide-react predates them)
+function LucideGlyph({ size = 18, children }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+function Person({ size }) {
+  return (
+    <LucideGlyph size={size}>
+      <path d="M12 8v6" />
+      <path d="m15 21-.578-1.734A26.6 26.6 0 0 0 12 14a26.6 26.6 0 0 0-2.422 5.266L9 21" />
+      <path d="M7 13s2.415-5 5-5 5 5 5 5" />
+      <circle cx="12" cy="4" r="1" fill="currentColor" />
+    </LucideGlyph>
+  );
+}
+
+function PersonHeight({ size }) {
+  return (
+    <LucideGlyph size={size}>
+      <path d="m11 21-.578-1.734A26.6 26.6 0 0 0 8 14a26.6 26.6 0 0 0-2.422 5.266L5 21" />
+      <path d="M21 12h-4" />
+      <path d="M21 16h-2" />
+      <path d="M21 20h-4" />
+      <path d="M21 4h-4" />
+      <path d="M21 8h-2" />
+      <path d="M3 13s2.415-5 5-5 5 5 5 5" />
+      <path d="M8 8v6" />
+      <circle cx="8" cy="4" r="1" fill="currentColor" />
+    </LucideGlyph>
+  );
+}
 import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
 import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
 import useObjectUrl from '../hooks/useObjectUrl.js';
@@ -3790,7 +3827,7 @@ export default function Main() {
                     const dialog = target?.closest('.profile-editor-dialog');
                     if (!target || !dialog) return;
                     dialog.scrollTo({
-                      top: target.getBoundingClientRect().top - dialog.getBoundingClientRect().top + dialog.scrollTop - 12,
+                      top: target.getBoundingClientRect().top - dialog.getBoundingClientRect().top + dialog.scrollTop - (dialog.querySelector('.dialog-heading')?.offsetHeight || 0) - 12,
                       behavior: 'instant',
                     });
                   }, 60);
@@ -3881,7 +3918,6 @@ export default function Main() {
             <div className="dialog-heading">
               <div>
                 <h2 id="profile-dialog-title">Edit profile</h2>
-                <p className="profile-editor-subtitle">Adjust your 3D mannequin and profile information.</p>
               </div>
               <div className="profile-editor-header-actions">
                 <button
@@ -3956,7 +3992,7 @@ export default function Main() {
 
               <div className="profile-editor-layout" id="profile-editor-mannequin">
                 <div className="profile-editor-viewer">
-                  <div className="profile-editor-viewer-heading"><Sparkles size={15} /> 3D view</div>
+                  <div className="profile-editor-viewer-heading"><Rotate3d size={15} /> 3D view</div>
                   <div className="profile-editor-canvas">
                     <MannequinScene
                       shirtColor={selectedGarments.shirt?.color}
@@ -3976,7 +4012,7 @@ export default function Main() {
                 <div className="profile-editor-panel">
                   <section className="profile-editor-section">
                     <div className="profile-editor-section-heading">
-                      <UserRound size={18} />
+                      <Person size={18} />
                       <h3>Your mannequin</h3>
                     </div>
                     <p className="profile-editor-description">Select a full-body photo.</p>
@@ -4014,7 +4050,10 @@ export default function Main() {
                     </button>
                     {avatarMessage && <p className="profile-editor-unavailable" role="status">{avatarMessage}</p>}
                     <div className="profile-editor-divider" />
-                    <h4>Body measurements</h4>
+                    <div className="profile-editor-section-heading profile-editor-measures-heading">
+                      <PersonHeight size={18} />
+                      <h3>Body measurements</h3>
+                    </div>
                     <p className="profile-editor-description">Measured from your photo. Adjust for anything hidden by clothing or pose.</p>
                     <label className="form-field">Height (cm)
                       <input type="number" min="1" step="1" value={profileDraft.height} onChange={(event) => setProfileDraft({ ...profileDraft, height: event.target.value })} required />
