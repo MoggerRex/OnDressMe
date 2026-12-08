@@ -1,5 +1,5 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls, useGLTF } from '@react-three/drei';
 import useObjectUrl from '../../hooks/useObjectUrl';
 import { applyLayers } from './layers';
@@ -172,6 +172,29 @@ export function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, 
   );
 }
 
+// En el probador del celular el lienzo mide siempre todo el alto del escenario abierto y el escenario lo recorta (ver
+// App.css). Para que el maniquí se vea del mismo tamaño que con un lienzo más bajo se sube el campo de visión en proporción.
+const BASE_FOV = 34;
+
+function StudioFraming() {
+  const { camera, size, gl } = useThree();
+  const applied = useRef('');
+  useFrame(() => {
+    const page = gl.domElement.closest('.studio-page');
+    let fov = BASE_FOV;
+    if (page && window.matchMedia('(max-width: 640px)').matches) {
+      const baseHeight = Math.min(window.innerWidth * 1.1, 435) + 24 - 74; // alto que tenía el lienzo con el panel abierto
+      fov = (2 * Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) * (size.height / baseHeight)) * 180) / Math.PI;
+    }
+    const key = `${fov.toFixed(3)}|${size.width}|${size.height}`;
+    if (applied.current === key) return;
+    applied.current = key;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  });
+  return null;
+}
+
 export default function MannequinCanvas({
   shirtColor,
   pantsColor,
@@ -219,6 +242,7 @@ export default function MannequinCanvas({
       shadows
       gl={{ antialias: true, alpha: true }}
     >
+      <StudioFraming />
       <ambientLight color={lighting.ambientColor} intensity={lighting.ambient} />
       <directionalLight castShadow color={lighting.keyColor} intensity={lighting.key} position={[3, 6, 4]} />
       <directionalLight color={lighting.fillColor} intensity={lighting.fill} position={[-4, 3, -2]} />
@@ -237,7 +261,7 @@ export default function MannequinCanvas({
       <ContactShadows position={[0, 0.002, 0]} opacity={0.3} scale={2.8} blur={2.3} far={3.5} />
       <OrbitControls
         enablePan={false}
-        minDistance={4.2}
+        minDistance={3.2}
         maxDistance={7.8}
         maxPolarAngle={Math.PI / 2 + 0.06}
         target={[0, 1.42, 0]}

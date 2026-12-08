@@ -479,6 +479,15 @@
   background: transparent;
 }
 
+.header-context-slot {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+}
+
 .header-context-action:hover,
 .header-context-action.is-active {
   border-color: transparent;
@@ -2391,7 +2400,7 @@
 
 .profile-editor-section-heading > svg {
   flex: 0 0 auto;
-  color: var(--olive);
+  color: var(--ink);
 }
 
 .profile-editor-section-heading h3 {
@@ -2657,6 +2666,14 @@
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 25px;
+}
+
+.community-heading-back-action {
+  display: inline-flex;
+}
+
+.lobby-header-back-action {
+  display: none;
 }
 
 .community-page-heading .eyebrow {
@@ -3077,46 +3094,6 @@
   text-align: center;
 }
 
-.lobby-intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 18px;
-  padding: 24px 27px;
-  border-radius: 8px;
-  background: #424242;
-  color: #f7f5ef;
-}
-
-.lobby-intro .eyebrow {
-  color: #d1d1d1;
-}
-
-.lobby-intro h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(22px, 3vw, 30px);
-  font-weight: 500;
-}
-
-.lobby-intro p:last-child {
-  margin: 8px 0 0;
-  color: #d3d3d3;
-  font-size: 11px;
-}
-
-.lobby-intro-icon {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 23%);
-  border-radius: 50%;
-  color: #e5e5e5;
-}
-
 .lobby-layout {
   display: grid;
   grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
@@ -3237,6 +3214,14 @@
 .lobby-search {
   width: 100%;
   margin-bottom: 12px;
+}
+
+.lobby-search-results-panel:not(.is-searching) .lobby-desktop-search {
+  margin-bottom: 0;
+}
+
+.lobby-mobile-actions {
+  display: none;
 }
 
 .lobby-notice {
@@ -3641,6 +3626,18 @@
     display: none;
   }
 
+  .header-context-slot:empty {
+    display: none;
+  }
+
+  .community-heading-back-action {
+    display: none;
+  }
+
+  .lobby-header-back-action {
+    display: inline-flex;
+  }
+
   .app-main {
     width: auto;
     margin: 0 16px;
@@ -3720,16 +3717,6 @@
     font-size: 13px;
   }
 
-  .lobby-intro {
-    padding: 18px;
-  }
-
-  .lobby-intro p:last-child {
-    max-width: 245px;
-    font-size: 10px;
-    line-height: 1.5;
-  }
-
   .lobby-layout {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -3741,6 +3728,123 @@
 
   .lobby-panel-heading h2 {
     font-size: 17px;
+  }
+
+  .lobby-mobile-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .lobby-mobile-search-control {
+    min-width: 40px;
+    flex: 0 0 40px;
+    justify-content: flex-start;
+  }
+
+  .lobby-mobile-search-control.is-open {
+    flex: 1 1 0;
+  }
+
+  .lobby-mobile-search-control .search-field {
+    width: 100%;
+    max-width: none;
+    height: 42px;
+    flex: 1 1 0;
+    gap: 6px;
+    padding: 0 9px;
+  }
+
+  .lobby-mobile-search-control .search-toggle {
+    width: 40px;
+    height: 42px;
+    flex: 0 0 40px;
+  }
+
+  .lobby-desktop-search {
+    display: none;
+  }
+
+  .lobby-mobile-action {
+    position: relative;
+    width: 40px;
+    height: 42px;
+    min-height: 42px;
+    flex: 0 0 40px;
+    padding: 0;
+    border-radius: 11px;
+  }
+
+  .lobby-mobile-notifications {
+    position: relative;
+    flex: 0 0 40px;
+  }
+
+  .lobby-mobile-notification-panel {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(340px, calc(100vw - 32px));
+    max-height: min(65vh, 420px);
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  }
+
+  .lobby-mobile-notification-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .lobby-mobile-notification-heading h2 {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .lobby-mobile-notification-heading > span {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .lobby-mobile-notification-panel .lobby-empty {
+    margin: 0;
+  }
+
+  .lobby-mobile-action-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    display: grid;
+    min-width: 17px;
+    height: 17px;
+    place-items: center;
+    padding: 0 4px;
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    background: #9b5a46;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+  }
+
+  .lobby-mobile-requests:disabled {
+    opacity: .55;
+  }
+
+  .lobby-search-results-panel:not(.is-searching) {
+    display: none;
   }
 
   .shared-plan-form {
@@ -4504,7 +4608,6 @@
 
   .page-description,
   .community-page-heading .page-description,
-  .lobby-intro p:last-child,
   .recommendation-copy p,
   .profile-identity-copy p,
   .dna-description {
@@ -5259,6 +5362,15 @@
 .desktop-nav-item { white-space: nowrap; flex-shrink: 0; }
 
 @media (min-width: 641px) and (max-width: 860px) {
+  .site-header { gap: 12px; }
+  .desktop-nav {
+    width: 280px;
+    flex: 0 0 280px;
+  }
+  .desktop-nav.is-store-nav {
+    width: 160px;
+    flex-basis: 160px;
+  }
   .desktop-nav-item { padding: 0 11px; }
   .desktop-nav-item:not(.is-active) .desktop-nav-label {
     position: absolute;
@@ -5898,4 +6010,616 @@
 
 .garment-picker-grid .marketplace-garment-art {
   height: 96px;
+}
+
+/* Save look: al guardar, el corazón se rellena de rojo y dice "Saved"; si cambia una prenda vuelve a "Save look" */
+.studio-save-button svg.is-saved {
+  color: #e5383b;
+  fill: #e5383b;
+}
+
+/* Barrita tipo iPhone del panel de ropa (solo celular). --collapse (0 abierto, 1 oculto) lo mueve el código y todo lo
+   demás se deriva de él, así sigue al dedo o se anima sin saltos: el escenario crece, el panel baja, el maniquí se
+   centra sin cambiar de tamaño y, al final, el panel se desvanece y su contenedor se acorta hasta quedar como píldora */
+.wardrobe-handle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .studio-page {
+    --collapse: 0;
+    --fade: clamp(0, calc((1 - var(--collapse)) / .35), 1); /* 1 mientras el panel está conectado; baja a 0 al separarse */
+  }
+
+  .wardrobe-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls.has-handle {
+    padding-top: 24px;
+  }
+
+  .wardrobe-controls.has-handle > .wardrobe-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    width: 100%;
+    height: 24px;
+  }
+
+  /* contenedor de la barrita: del ancho del panel (conectado) a una píldora de 140px (separado) */
+  .wardrobe-handle-shell {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: calc(140px + (100% - 140px) * var(--fade));
+    height: 24px;
+    border-radius: calc(12px + 12px * var(--fade)) calc(12px + 12px * var(--fade)) calc(12px * (1 - var(--fade))) calc(12px * (1 - var(--fade)));
+    background: var(--surface);
+    box-shadow: 0 2px 10px rgb(0 0 0 / calc(.18 * (1 - var(--fade))));
+    transform: translateX(-50%);
+  }
+
+  .wardrobe-handle-bar {
+    position: relative;
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: #111111;
+    opacity: .85;
+  }
+
+  :root[data-theme="dark"] .wardrobe-handle-bar {
+    background: #f1f1f1;
+  }
+
+  /* El escenario crece hasta el borde inferior y el lienzo cubre todo el fondo gris (el maniquí conserva su tamaño: ver
+     StudioFraming en MannequinScene.jsx) */
+  .studio-page .studio-stage {
+    height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse));
+  }
+
+  /* El lienzo 3D mide siempre lo mismo (todo el alto del escenario abierto) y el escenario lo recorta: no se redimensiona
+     durante la animación, solo se desplaza con CSS junto con el escenario, así que el maniquí no se mueve ni se estira.
+     Con el panel abierto queda donde estaba; con el panel oculto, centrado en el espacio libre sobre la barrita */
+  .studio-page .stage-canvas {
+    --stage-open: calc(min(110vw, 435px) + 24px);
+    --stage-full: calc(100dvh - 72px);
+    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse));
+    right: -10px;
+    bottom: auto;
+    left: -10px;
+    height: var(--stage-full);
+  }
+
+  /* El panel baja con el escenario y la barrita lo sigue; su fondo y su contenido se desvanecen al separarse. Se mueve con
+     "top" (sin transform) para no crear un plano propio: así su contenido sigue pasando por debajo del escenario al hacer
+     scroll, y solo la franja de arriba (z-index 13) queda sobre él */
+  .studio-page > .studio-wardrobe {
+    position: relative;
+    top: calc(var(--collapse) * -87px);
+    background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
+    box-shadow: 0 70vh 0 0 color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
+  }
+
+  /* La franja fija de arriba (barrita + categorías) tiene su propio fondo: al hacer scroll el contenido pasa por debajo sin
+     solaparse, y se desvanece igual que el panel al ocultarlo */
+  .studio-page > .studio-wardrobe .wardrobe-controls {
+    background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
+  }
+
+  .studio-page .studio-wardrobe .wardrobe-controls > :not(.wardrobe-handle),
+  .studio-page .studio-garment-grid,
+  .studio-page .studio-wardrobe .empty-state {
+    opacity: var(--fade);
+  }
+
+  .studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving) .studio-wardrobe .wardrobe-controls > :not(.wardrobe-handle),
+  .studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving) .studio-garment-grid {
+    visibility: hidden;
+  }
+
+  html:has(.studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving)) {
+    overflow: hidden;
+  }
+}
+
+/* Primer ingreso sin cuerpo cargado */
+.body-prompt-dialog {
+  display: flex;
+  max-width: 420px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.body-prompt-dialog h2 {
+  margin: 0;
+}
+
+.body-prompt-dialog p {
+  margin: 0;
+  color: var(--muted, #6f6f68);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.body-prompt-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--olive-dark, #111);
+  color: #fff;
+}
+
+.body-prompt-actions {
+  width: 100%;
+  margin-top: 6px;
+  justify-content: center;
+}
+
+/* Editar perfil: es una vista a pantalla completa (no un cuadro). El encabezado con "Sign out" y la X queda fijo arriba
+   mientras se desplaza el contenido, así siempre se puede salir sin volver al inicio */
+.dialog-backdrop:has(> .profile-editor-dialog) {
+  padding: 0;
+  background: var(--surface);
+  backdrop-filter: none;
+}
+
+.profile-dialog.profile-editor-dialog {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.profile-editor-dialog > .dialog-heading {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  align-items: center;
+  margin: 0;
+  padding: calc(12px + env(safe-area-inset-top)) 18px 12px;
+  border-bottom: 1px solid #e5e1d7;
+  background: var(--surface);
+}
+
+.profile-editor-dialog > .dialog-heading h2 {
+  font-size: 24px;
+}
+
+.profile-editor-dialog .profile-editor-subtitle {
+  margin-top: 2px;
+}
+
+.profile-editor-dialog .profile-editor-form {
+  display: block;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+/* "Body measurements" con el mismo título que "Profile details" y "Your mannequin" */
+.profile-editor-section-heading.profile-editor-measures-heading {
+  margin: 14px 0 5px;
+}
+
+/* Clóset en modo edición: igual que Saved outfits del perfil. La tarjeta se selecciona con su círculo; el nombre es un
+   campo y la categoría y el fit/size abren su lista. */
+.closet-garment-card.is-edit-selected {
+  border-color: var(--ink);
+}
+
+.closet-garment-card.is-editing,
+.closet-garment-card.is-editing * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.closet-edit-art {
+  pointer-events: none;
+}
+
+.closet-edit-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  padding: 9px 8px 10px;
+  pointer-events: none;
+}
+
+.closet-edit-copy > * {
+  pointer-events: auto;
+}
+
+.closet-edit-copy .saved-look-name-input {
+  height: 32px;
+  font-size: 14px;
+}
+
+.closet-edit-copy .form-select-trigger {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+/* Buscar (clóset y Marketplace): además del header y el navbar, el contenido que pasa por detrás de ellos también se
+   desenfoca con un degradado, para enfocar solo lo que queda entre los dos. No tapa ni bloquea las prendas. */
+.app-shell.is-searching::before {
+  content: "";
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 96px;
+  background: rgb(250 249 245 / 18%);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .app-shell.is-searching::before,
+:root[data-theme="dark"] .app-shell.is-searching::after {
+  background: rgb(0 0 0 / 18%);
+}
+
+@media (max-width: 640px) {
+  .app-shell.is-searching::after {
+    content: "";
+    position: fixed;
+    z-index: 9;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 128px;
+    background: rgb(250 249 245 / 18%);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+    mask-image: linear-gradient(to top, #000 55%, transparent);
+    pointer-events: none;
+  }
+
+  /* la lupa abierta ocupa todo el ancho disponible: su borde izquierdo queda alineado con las tarjetas, simétrico con la X */
+  .closet-page.is-search-open .search-field,
+  .marketplace-page.is-search-open .search-field {
+    width: 100%;
+    max-width: none;
+    flex: 1 1 auto;
+  }
+}
+
+/* Marketplace: título a la izquierda; contador y lupa arriba a la derecha (como en el clóset) */
+.community-page-heading {
+  align-items: center;
+}
+
+.community-page-heading > .community-stat {
+  margin-left: auto;
+}
+
+.community-page-heading > .search-control {
+  flex: 0 0 auto;
+}
+
+.marketplace-page.is-search-open .community-page-heading {
+  gap: 0;
+}
+
+.marketplace-page.is-search-open .marketplace-title,
+.marketplace-page.is-search-open .community-stat {
+  display: none;
+}
+
+.marketplace-page.is-search-open .community-page-heading > .search-control {
+  flex: 1 1 0;
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  /* en celular el contador del Marketplace queda solo con el número para que la lupa quepa dentro del margen */
+  .community-page-heading > .community-stat .community-stat-label {
+    display: none;
+  }
+}
+
+/* Marketplace: corazón (contador y filtro de favoritas) y botón de personas que sigues */
+.community-page-heading > .market-fav-toggle {
+  min-height: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+/* activo: como el hover de los botones oscuros (fondo negro, ícono blanco); sin :hover real para que no se quede pegado al soltar */
+.community-page-heading > .market-fav-toggle.is-active {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .community-page-heading > .market-fav-toggle.is-active {
+  border-color: #f2f2f2;
+  background: #f2f2f2;
+  color: #111111;
+}
+
+.community-page-heading > .market-following-button {
+  flex: 0 0 auto;
+}
+
+.marketplace-page.is-search-open .market-following-button {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .community-page-heading {
+    gap: 8px;
+  }
+
+  .community-page-heading h1 {
+    font-size: 28px;
+  }
+
+  /* el desenfoque de abajo baja y sube con el navbar, al ritmo del scroll (--mobile-nav-progress: 0 visible, 1 escondido) */
+  .app-shell.is-searching::after {
+    bottom: -2px;
+    height: 150px;
+    backdrop-filter: blur(9px);
+    -webkit-mask-image: linear-gradient(to top, #000 62%, transparent);
+    mask-image: linear-gradient(to top, #000 62%, transparent);
+    transform: translate3d(0, calc(var(--mobile-nav-progress, 0) * 100%), 0);
+    will-change: transform;
+  }
+}
+
+/* Panel de personas que sigues: sale desde la derecha */
+.following-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(32 34 29 / 38%);
+  backdrop-filter: blur(3px);
+  animation: following-fade .22s ease both;
+}
+
+.following-backdrop.is-closing {
+  animation: following-fade .22s ease reverse both;
+}
+
+.following-panel {
+  display: flex;
+  width: min(380px, 88vw);
+  height: 100dvh;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -18px 0 50px rgb(22 24 19 / 18%);
+  animation: following-slide .26s cubic-bezier(.22, .8, .3, 1) both;
+}
+
+.following-backdrop.is-closing .following-panel {
+  animation: following-slide .22s ease-in reverse both;
+}
+
+.following-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.following-heading h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+@keyframes following-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes following-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Vendedores que sigues en el Marketplace */
+.market-following-button { display: none; }
+
+.marketplace-card { position: relative; }
+
+.marketplace-follow-button {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.marketplace-follow-button.is-following {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .marketplace-follow-button.is-following {
+  border-color: #f2f2f2;
+  background: #f2f2f2;
+  color: #111111;
+}
+
+.listing-follow-button {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+.market-seller-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.market-seller-chip button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  cursor: pointer;
+}
+
+.following-panel .following-search {
+  width: 100%;
+  max-width: none;
+  flex: 0 0 auto;
+}
+
+.following-row-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+/* Aviso de primer ingreso: cuadro centrado en la pantalla (no sale desde abajo) */
+.profile-dialog.body-prompt-dialog {
+  width: min(100%, 420px);
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
+  padding: 24px 22px 20px;
+}
+
+/* Buscando (clóset y Marketplace): la barra de búsqueda se queda fija arriba al bajar, para buscar o cerrarla sin subir */
+.closet-page.is-search-open .page-heading,
+.marketplace-page.is-search-open .community-page-heading {
+  position: sticky;
+  z-index: 22;
+  top: 0;
+  margin-top: -10px;
+  padding: 10px 0;
+  background: var(--canvas);
+}
+
+/* Tema oscuro: el "+" de subir prenda (clóset y Marketplace) y la lupa llevan fondo #232323 con el ícono blanco */
+:root[data-theme="dark"] .closet-add-button,
+:root[data-theme="dark"] .closet-add-button:hover,
+:root[data-theme="dark"] .icon-button.search-toggle {
+  border-color: #232323;
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .closet-add-button:active {
+  border-color: #3a3a3a;
+  background: #333333;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .icon-button.search-toggle:hover {
+  color: #ffffff;
+}
+
+/* Tema oscuro: el "+" lleva un borde gris (el de las tarjetas) para distinguirse de lo que queda detrás */
+:root[data-theme="dark"] .closet-add-button,
+:root[data-theme="dark"] .closet-add-button:hover,
+:root[data-theme="dark"] .closet-add-button:active {
+  border-color: var(--line-strong);
+}
+
+/* Community: lupa en la fila del título, "Your connections" + notificaciones en una fila */
+.lobby-heading .lobby-search-control { margin-left: auto; flex: 0 0 auto; }
+.lobby-heading.is-search-open { gap: 0; }
+.lobby-heading.is-search-open h1,
+.lobby-heading.is-search-open .community-heading-back-action { display: none; }
+.lobby-heading.is-search-open .lobby-search-control { flex: 1 1 0; justify-content: flex-end; }
+.lobby-heading .search-field { height: 42px; }
+
+.lobby-connections-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.lobby-connections-row .lobby-mobile-action {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; min-height: 42px; flex: 0 0 42px; padding: 0; border-radius: 11px;
+}
+.lobby-connections-bar {
+  display: flex; flex: 1 1 0; min-width: 0; height: 42px; align-items: center; gap: 8px;
+  padding: 0 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--surface); color: var(--ink); font-family: inherit; cursor: pointer;
+}
+.lobby-connections-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+.lobby-connections-count { margin-left: auto; color: var(--muted); font-size: 11px; }
+.lobby-connections-chevron { flex: 0 0 auto; transition: transform .2s ease; }
+.lobby-connections-bar.is-open .lobby-connections-chevron { transform: rotate(180deg); }
+.lobby-connections-list { margin-bottom: 14px; }
+.lobby-search-results-panel:not(.is-searching) { display: none; }
+.lobby-notifications-dialog .lobby-mobile-notification-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.lobby-notifications-dialog .lobby-mobile-notification-heading h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
+.lobby-mobile-action-badge {
+  position: absolute; top: -5px; right: -5px; display: grid; min-width: 17px; height: 17px;
+  place-items: center; padding: 0 4px; border: 2px solid var(--surface); border-radius: 999px;
+  background: #9b5a46; color: #fff; font-size: 9px; font-weight: 700;
+}
+
+/* Community: barra de búsqueda abierta a todo el ancho (simétrica con los paneles) y pop-up de notificaciones como los demás diálogos */
+.lobby-heading.is-search-open .search-field { width: 100%; max-width: none; flex: 1 1 auto; }
+.lobby-notifications-dialog { padding: 21px 18px 18px; }
+.lobby-notifications-dialog .dialog-heading { margin-bottom: 14px; }
+.lobby-notifications-dialog .dialog-heading h2 { margin: 0; }
+
+/* Publicar en Marketplace: diálogo centrado como los demás (no sale desde abajo) */
+.dialog-backdrop.is-centered .marketplace-sell-dialog {
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
 }
