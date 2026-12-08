@@ -5455,7 +5455,7 @@
   }
 
   .studio-wardrobe {
-    min-height: calc(100dvh - 60px - min(110vw, 435px) + var(--lift, 0) * (min(110vw, 435px) - 130px)); /* con el panel subido el escenario mide menos: el panel crece hasta el borde inferior */
+    min-height: calc(100svh - 60px - min(110vw, 435px) + var(--lift, 0) * (min(110vw, 435px) - 130px)); /* con el panel subido el escenario mide menos: el panel crece hasta el borde inferior */
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
 }
@@ -6083,7 +6083,7 @@
      StudioFraming en MannequinScene.jsx) */
   .studio-page .studio-stage {
     min-height: 0;
-    height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px));
+    height: calc(min(110vw, 435px) + 24px + (100svh - 72px - min(110vw, 435px) - 24px) * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px));
   }
 
   /* El lienzo 3D mide siempre lo mismo (todo el alto del escenario abierto) y el escenario lo recorta: no se redimensiona
@@ -6091,7 +6091,9 @@
      Con el panel abierto queda donde estaba; con el panel oculto, centrado en el espacio libre sobre la barrita */
   .studio-page .stage-canvas {
     --stage-open: calc(min(110vw, 435px) + 24px);
-    --stage-full: calc(100dvh - 72px);
+    /* svh (no dvh): el alto no cambia cuando la barra de direcciones del navegador aparece o se esconde; con dvh el lienzo
+       cambiaba de tamaño y el maniquí se corría al hacer scroll en la ropa */
+    --stage-full: calc(100svh - 72px);
     top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px) / 2);
     transform: scale(calc(1 - var(--lift) * .6));
     right: -10px;
@@ -6142,7 +6144,7 @@
   .studio-page:not(.is-wardrobe-collapsed):not(.is-wardrobe-moving) {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - 38px);
+    height: calc(100svh - 38px);
     padding-bottom: 0;
   }
 
