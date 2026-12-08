@@ -2435,6 +2435,7 @@ export default function Main() {
 
   // Barrita tipo iPhone del panel de ropa (celular). --collapse (0 = panel abierto, 1 = oculto) mueve el panel y agranda o
   // aleja al maniquí a la vez; sigue al dedo al arrastrar y se anima solo al tocar o soltar.
+  const LIFT_MAX = 0.55; // el panel solo sube hasta el 55% del recorrido posible
   const COLLAPSE_PEEK = 87; // px que el panel queda asomando (la barrita) sobre la barra de navegación
   function setCollapse(value) {
     collapseRef.current = value;
@@ -2525,7 +2526,7 @@ export default function Main() {
           gesture.lastT = now;
           const next = gesture.startCollapse + (event.clientY - gesture.startY) / gesture.travel;
           setCollapse(Math.min(1, Math.max(0, next)));
-          setLift(Math.min(1, Math.max(0, -next * gesture.travel / liftTravel())));
+          setLift(Math.min(LIFT_MAX, Math.max(0, -next * gesture.travel / liftTravel())));
         }}
         onPointerUp={(event) => {
           const gesture = wardrobeHandleRef.current;
@@ -2534,11 +2535,11 @@ export default function Main() {
           const moved = Math.abs(event.clientY - gesture.startY);
           if (liftRef.current > 0) {
             // panel subido: se queda arriba si se subió más de la mitad (o rápido); si no, vuelve
-            const keep = moved >= 6 && (gesture.velocity < -0.5 || (liftRef.current > 0.5 && gesture.velocity < 0.5));
+            const keep = moved >= 6 && (gesture.velocity < -0.5 || (liftRef.current > LIFT_MAX / 2 && gesture.velocity < 0.5));
             // Si venía oculto (marcado como colapsado) y de un solo gesto se subió, el panel ya no está oculto: sin esto
             // el contenido seguía con visibility:hidden y la página sin scroll (panel en blanco).
             if (wardrobeCollapsed) flushSync(() => setWardrobeCollapsed(false));
-            animateLift(keep ? 1 : 0);
+            animateLift(keep ? LIFT_MAX : 0);
             return;
           }
           let target;
