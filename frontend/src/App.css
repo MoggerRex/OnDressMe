@@ -5827,3 +5827,42 @@
 .profile-editor-section-heading.profile-editor-measures-heading {
   margin: 14px 0 5px;
 }
+
+/* Clóset en modo edición: igual que Saved outfits del perfil. La tarjeta se selecciona con su círculo; el nombre es un
+   campo y la categoría y el fit/size abren su lista. */
+.closet-garment-card.is-edit-selected {
+  border-color: var(--ink);
+}
+
+.closet-garment-card.is-editing,
+.closet-garment-card.is-editing * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.closet-edit-art {
+  pointer-events: none;
+}
+
+.closet-edit-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  padding: 9px 8px 10px;
+  pointer-events: none;
+}
+
+.closet-edit-copy > * {
+  pointer-events: auto;
+}
+
+.closet-edit-copy .saved-look-name-input {
+  height: 32px;
+  font-size: 14px;
+}
+
+.closet-edit-copy .form-select-trigger {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 11px;
+}

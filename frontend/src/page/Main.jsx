@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -179,6 +179,7 @@ const GARMENT_3D_INFO = {
   shoes: { name: 'Shoes', category: 'Shoes', kind: 'loafers' },
 };
 const SIZE_OPTIONS = ['S', 'M', 'L', 'XL'];
+const FIT_OR_SIZE_OPTIONS = ['Tight fit', 'Regular fit', 'Relaxed fit', 'Loose fit', 'Size S', 'Size M', 'Size L', 'Size XL', 'One size'];
 const FIT_3D_OPTIONS = { Tight: 'tight', Regular: 'regular', Loose: 'loose' };
 const JACKET_FRONT_OPTIONS = ['Open', 'Closed'];
 const EMPTY_CLOSET_DRAFT = { file: null, backFile: null, meshFile: null, garmentType: '', size: 'M', fit: 'Regular', front: 'Open' };
@@ -568,8 +569,9 @@ function GarmentCard({
   onClick,
   onToggleFavorite,
   editMode = false,
-  onEdit,
-  onRemove,
+  editSelected = false,
+  draft,
+  onDraft,
   closetMode = false,
   onPressStart,
   onPressEnd,
@@ -590,9 +592,50 @@ function GarmentCard({
     </>
   );
 
+  if (closetMode && editMode && draft) {
+    // Modo edición: la tarjeta se selecciona (círculo, como en Saved outfits) y su nombre, categoría y fit/size se editan ahí mismo.
+    return (
+      <div className={`garment-card closet-garment-card is-editing${editSelected ? ' is-edit-selected' : ''}`}>
+        <button
+          className="saved-look-open"
+          type="button"
+          onClick={onClick}
+          aria-pressed={editSelected}
+          aria-label={`Select ${item.name}`}
+        />
+        <span className="garment-card-art closet-edit-art">
+          <GarmentArt item={item} />
+          <span className="saved-look-check" aria-hidden="true">{editSelected && <Check size={13} strokeWidth={3} />}</span>
+        </span>
+        <span className="garment-card-copy closet-edit-copy">
+          <input
+            className="saved-look-name-input"
+            aria-label={`Name of ${item.name}`}
+            value={draft.name}
+            onChange={(event) => onDraft({ name: event.target.value })}
+          />
+          <FormSelect
+            label={`Category of ${item.name}`}
+            placeholder="Category"
+            value={draft.category}
+            options={CATEGORIES.filter((category) => category !== 'All')}
+            onChange={(category) => onDraft({ category })}
+          />
+          <FormSelect
+            label={`Fit or size of ${item.name}`}
+            placeholder="Fit or size"
+            value={draft.fitOrSize}
+            options={FIT_OR_SIZE_OPTIONS.includes(draft.fitOrSize) || !draft.fitOrSize ? FIT_OR_SIZE_OPTIONS : [draft.fitOrSize, ...FIT_OR_SIZE_OPTIONS]}
+            onChange={(fitOrSize) => onDraft({ fitOrSize })}
+          />
+        </span>
+      </div>
+    );
+  }
+
   if (closetMode) {
     return (
-      <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}${editMode ? ' is-editing' : ''}`}>
+      <div className={`garment-card closet-garment-card${selected ? ' is-selected' : ''}`}>
         <button
           className="closet-garment-select"
           type="button"
@@ -625,21 +668,6 @@ function GarmentCard({
         >
           <Heart size={15} fill={item.isFavorite ? 'currentColor' : 'none'} />
         </button>
-        {editMode && (
-          <div className="closet-card-actions">
-            <button className="button button-outline button-small" type="button" onClick={onEdit}>
-              <SquarePen size={14} /> Edit
-            </button>
-            <button
-              className="button button-outline button-small"
-              type="button"
-              aria-label={`Remove ${item.name} from closet`}
-              onClick={onRemove}
-            >
-              <Trash2 size={14} /> Remove
-            </button>
-          </div>
-        )}
       </div>
     );
   }
@@ -774,20 +802,28 @@ function FormSelect({ label, value, placeholder, options, onChange }) {
   const [menu, setMenu] = useState(null); // { top, left, width, maxHeight } mientras está abierta
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const menuRef = useRef(null);
 
   useEffect(() => {
     if (!menu) return undefined;
     const close = (event) => {
-      if (event.type === 'keydown' ? event.key === 'Escape' : !rootRef.current?.contains(event.target)) setMenu(null);
+      if (event.type === 'keydown'
+        ? event.key === 'Escape'
+        : !rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setMenu(null);
     };
-    const closeOnMove = () => setMenu(null);
+    const closeOnMove = (event) => {
+      if (event.type === 'scroll' && menuRef.current?.contains(event.target)) return; // el scroll de la propia lista
+      setMenu(null);
+    };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', close);
     window.addEventListener('resize', closeOnMove);
+    window.addEventListener('scroll', closeOnMove, true);
     return () => {
       document.removeEventListener('pointerdown', close);
       document.removeEventListener('keydown', close);
       window.removeEventListener('resize', closeOnMove);
+      window.removeEventListener('scroll', closeOnMove, true);
     };
   }, [menu]);
 
@@ -819,8 +855,8 @@ function FormSelect({ label, value, placeholder, options, onChange }) {
         <span className={value ? '' : 'is-placeholder'}>{value || placeholder}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
-      {menu && (
-        <div className="form-select-menu" role="listbox" aria-label={label} style={menu}>
+      {menu && createPortal(
+        <div ref={menuRef} className="form-select-menu" role="listbox" aria-label={label} style={menu}>
           {options.map((option) => (
             <button
               key={option}
@@ -838,7 +874,8 @@ function FormSelect({ label, value, placeholder, options, onChange }) {
               {value === option && <Check size={13} aria-hidden="true" />}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -971,10 +1008,9 @@ export default function Main() {
     bodyKeyRef.current = avatar.baseKey ? bodyKeyOf(avatar.baseKey, avatar.shape) : null;
   }, [avatar, closet3d]);
   const [closetEditMode, setClosetEditMode] = useState(false);
-  const [editingClosetItem, setEditingClosetItem] = useState(null);
-  const [closetItemDraft, setClosetItemDraft] = useState({ name: '', category: '', fitOrSize: '' });
-  const [closetItemError, setClosetItemError] = useState('');
-  const [closetDeleteItem, setClosetDeleteItem] = useState(null);
+  const [closetDrafts, setClosetDrafts] = useState({}); // { id: { name, category, fitOrSize } } mientras se edita el clóset
+  const [selectedClosetIds, setSelectedClosetIds] = useState([]);
+  const [confirmDeleteCloset, setConfirmDeleteCloset] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [savedSignature, setSavedSignature] = useState(null); // prendas del último look guardado: si cambian, vuelve "Save look"
   const [wardrobeCollapsed, setWardrobeCollapsed] = useState(false); // panel de ropa oculto (celular): el maniquí ocupa la pantalla
@@ -1296,7 +1332,8 @@ export default function Main() {
     setColorimetryOpen(false);
     setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
-    setClosetEditMode(false);
+    setClosetEditMode(false); // salir del clóset cancela la edición
+    setSelectedClosetIds([]);
     setWardrobeFiltersOpen(false);
     setClosetNotice('');
     setSavedNotice('');
@@ -1856,69 +1893,75 @@ export default function Main() {
     setClosetAddError('');
   }
 
-  function openClosetItemEditor(item) {
-    setEditingClosetItem(item);
-    setClosetItemDraft({
+  // Modo edición del clóset (como Saved outfits del perfil): nombre, categoría y fit/size editables en cada tarjeta,
+  // selección y borrado de varias prendas.
+  function closetDraftOf(item) {
+    return closetDrafts[item.id] ?? {
       name: item.name,
       category: item.category,
       fitOrSize: item.detail.split(' · ').slice(1).join(' · '),
+    };
+  }
+
+  function startEditingCloset() {
+    setClosetDrafts({});
+    setSelectedClosetIds([]);
+    setClosetEditMode(true);
+  }
+
+  function finishEditingCloset() {
+    const edits = [];
+    wardrobe.forEach((item) => {
+      if (!closetDrafts[item.id]) return;
+      const draft = closetDraftOf(item);
+      const name = draft.name.trim().slice(0, 80) || item.name;
+      const fitOrSize = draft.fitOrSize.trim() || item.detail.split(' · ').slice(1).join(' · ');
+      const category = CATEGORIES.includes(draft.category) && draft.category !== 'All' ? draft.category : item.category;
+      const detail = fitOrSize ? `${category} · ${fitOrSize}` : category;
+      if (name === item.name && category === item.category && detail === item.detail) return;
+      edits.push({ item, name, category, detail });
     });
-    setClosetItemError('');
-  }
-
-  function closeClosetItemEditor() {
-    setEditingClosetItem(null);
-    setClosetItemDraft({ name: '', category: '', fitOrSize: '' });
-    setClosetItemError('');
-  }
-
-  function saveClosetItem(event) {
-    event.preventDefault();
-    const name = closetItemDraft.name.trim();
-    const fitOrSize = closetItemDraft.fitOrSize.trim();
-    const { category } = closetItemDraft;
-    if (!editingClosetItem) return;
-    if (!name) {
-      setClosetItemError('Enter a name for this piece.');
-      return;
-    }
-    if (!CATEGORIES.includes(category) || category === 'All') {
-      setClosetItemError('Choose a category.');
-      return;
-    }
-    if (!fitOrSize) {
-      setClosetItemError('Enter the fit or size.');
-      return;
-    }
-
-    const type = category === editingClosetItem.category
-      ? editingClosetItem.type
-      : CATEGORY_ITEM_TYPES[category];
-    setWardrobe((current) => current.map((item) => (
-      item.id === editingClosetItem.id
-        ? {
+    if (edits.length) {
+      setWardrobe((current) => current.map((item) => {
+        const edit = edits.find((other) => other.item.id === item.id);
+        if (!edit) return item;
+        return {
           ...item,
-          name,
-          category,
-          detail: `${category} · ${fitOrSize}`,
-          type,
-          kind: category !== item.category && item.kind !== 'photo'
-            ? CATEGORY_ART[category].kind
-            : item.kind,
-        }
-        : item
-    )));
-    setSelectedIds((current) => {
-      if (!editingClosetItem.type || editingClosetItem.type === type || current[editingClosetItem.type] !== editingClosetItem.id) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[editingClosetItem.type];
-      if (!next[type]) next[type] = editingClosetItem.id;
-      return next;
-    });
-    setClosetNotice(`Updated ${name} in your closet.`);
-    closeClosetItemEditor();
+          name: edit.name,
+          category: edit.category,
+          detail: edit.detail,
+          type: edit.category === item.category ? item.type : CATEGORY_ITEM_TYPES[edit.category],
+          kind: edit.category !== item.category && item.kind !== 'photo' ? CATEGORY_ART[edit.category].kind : item.kind,
+        };
+      }));
+      edits.forEach(({ item, category }) => {
+        if (category === item.category) return;
+        const type = CATEGORY_ITEM_TYPES[category];
+        setSelectedIds((current) => {
+          if (!item.type || item.type === type || current[item.type] !== item.id) return current;
+          const next = { ...current };
+          delete next[item.type];
+          if (!next[type]) next[type] = item.id;
+          return next;
+        });
+      });
+      setClosetNotice(edits.length === 1 ? `Updated ${edits[0].name} in your closet.` : `Updated ${edits.length} pieces in your closet.`);
+    }
+    setClosetEditMode(false);
+    setClosetDrafts({});
+    setSelectedClosetIds([]);
+  }
+
+  function toggleClosetSelection(id) {
+    setSelectedClosetIds((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+  }
+
+  function deleteSelectedClosetItems() {
+    const items = wardrobe.filter((item) => selectedClosetIds.includes(item.id));
+    items.forEach(removeClosetItem);
+    setClosetNotice(items.length === 1 ? `Removed ${items[0].name} from your closet.` : `Removed ${items.length} pieces from your closet.`);
+    setSelectedClosetIds([]);
+    setConfirmDeleteCloset(false);
   }
 
   function removeClosetItem(item) {
@@ -1946,8 +1989,6 @@ export default function Main() {
       URL.revokeObjectURL(item.image);
       objectUrlsRef.current.delete(item.image);
     }
-    setClosetNotice(`Removed ${item.name} from your closet.`);
-    setClosetDeleteItem(null);
   }
 
   function handleMarketplacePhotoUpload(event) {
@@ -2564,13 +2605,14 @@ export default function Main() {
               selected={isItemSelected(item)}
               closetMode
               editMode={closetEditMode}
-              onClick={() => pressedClosetItem(item)}
+              editSelected={selectedClosetIds.includes(item.id)}
+              draft={closetEditMode ? closetDraftOf(item) : undefined}
+              onDraft={(patch) => setClosetDrafts((current) => ({ ...current, [item.id]: { ...closetDraftOf(item), ...patch } }))}
+              onClick={() => (closetEditMode ? toggleClosetSelection(item.id) : pressedClosetItem(item))}
               onPressStart={() => startLongPress(item)}
               onPressEnd={cancelLongPress}
               showTrash={trashItemId === item.id}
               onTrash={() => deleteCloset3dItem(item)}
-              onEdit={() => openClosetItemEditor(item)}
-              onRemove={() => setClosetDeleteItem(item)}
               onToggleFavorite={() => setWardrobe((current) => current.map((wardrobeItem) => (
                 wardrobeItem.id === item.id
                   ? { ...wardrobeItem, isFavorite: !wardrobeItem.isFavorite }
@@ -2586,7 +2628,7 @@ export default function Main() {
         </div>
         {closetNotice && <p className="inline-notice" role="status">{closetNotice}</p>}
       </section>
-      <div className="closet-add-row">
+      {!closetEditMode && <div className="closet-add-row">
         <button
           className="button button-dark closet-add-button"
           type="button"
@@ -2600,7 +2642,7 @@ export default function Main() {
         >
           <Plus size={20} />
         </button>
-      </div>
+      </div>}
       {closetAddOpen && (
         <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeClosetAdd();
@@ -2707,71 +2749,6 @@ export default function Main() {
                 </button>
               </div>
             </form>
-          </section>
-        </div>
-      )}
-      {editingClosetItem && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeClosetItemEditor();
-        }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-closet-item-title">
-            <div className="dialog-heading">
-              <h2 id="edit-closet-item-title">Edit closet piece</h2>
-              <button className="icon-button" type="button" onClick={closeClosetItemEditor} aria-label="Close edit item form">
-                <X size={19} />
-              </button>
-            </div>
-            <form onSubmit={saveClosetItem}>
-              <label className="form-field">Name
-                <input
-                  required
-                  value={closetItemDraft.name}
-                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, name: event.target.value }))}
-                />
-              </label>
-              <label className="form-field">Category
-                <select
-                  required
-                  value={closetItemDraft.category}
-                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, category: event.target.value }))}
-                >
-                  {CATEGORIES.filter((category) => category !== 'All').map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">Fit or size
-                <input
-                  required
-                  value={closetItemDraft.fitOrSize}
-                  onChange={(event) => setClosetItemDraft((current) => ({ ...current, fitOrSize: event.target.value }))}
-                />
-              </label>
-              {closetItemError && <p className="inline-notice error-notice" role="alert">{closetItemError}</p>}
-              <div className="dialog-actions">
-                <button className="button dialog-button" type="button" onClick={closeClosetItemEditor}>Cancel</button>
-                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-      {closetDeleteItem && (
-        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setClosetDeleteItem(null);
-        }}>
-          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-item-title">
-            <h2 id="delete-closet-item-title" className="confirm-dialog-title">
-              Remove {closetDeleteItem.name} from your closet?
-            </h2>
-            <div className="confirm-dialog-actions">
-              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setClosetDeleteItem(null)}>
-                <X size={15} /> Cancel
-              </button>
-              <button className="button confirm-delete" type="button" onClick={() => removeClosetItem(closetDeleteItem)}>
-                <Trash2 size={15} /> Remove
-              </button>
-            </div>
           </section>
         </div>
       )}
@@ -3564,7 +3541,7 @@ export default function Main() {
             aria-pressed={closetEditMode}
             aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
             title={closetEditMode ? 'Done' : 'Edit clothes'}
-            onClick={() => setClosetEditMode((editing) => !editing)}
+            onClick={closetEditMode ? finishEditingCloset : startEditingCloset}
           >
             {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
           </button>
@@ -3597,7 +3574,7 @@ export default function Main() {
 
       <nav
         ref={mobileNavRef}
-        className={`mobile-nav${isMobileNavVisible && !editingLooks ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
+        className={`mobile-nav${isMobileNavVisible && !editingLooks && !closetEditMode ? '' : ' is-hidden'}${navDrag !== null ? ' is-dragging' : ''}`}
         aria-label="Main navigation"
         aria-hidden={!isMobileNavVisible}
         style={{
@@ -3647,24 +3624,44 @@ export default function Main() {
         ))}
       </nav>
 
-      {editingLooks && (
+      {(editingLooks || closetEditMode) && (
         // en lugar del navbar: guardar cambios (check), cuántos hay seleccionados y borrar (trash)
-        <div className="look-edit-bar" role="toolbar" aria-label="Edit saved outfits">
-          <button className="look-edit-button" type="button" onClick={finishEditingLooks} aria-label="Save changes">
+        <div className="look-edit-bar" role="toolbar" aria-label={editingLooks ? 'Edit saved outfits' : 'Edit closet pieces'}>
+          <button className="look-edit-button" type="button" onClick={editingLooks ? finishEditingLooks : finishEditingCloset} aria-label="Save changes">
             <Check size={22} />
           </button>
           <span className="look-edit-count" role="status">
-            {selectedLookIds.length} {selectedLookIds.length === 1 ? 'seleccionado' : 'seleccionados'}
+            {editingLooks ? selectedLookIds.length : selectedClosetIds.length} {(editingLooks ? selectedLookIds.length : selectedClosetIds.length) === 1 ? 'seleccionado' : 'seleccionados'}
           </span>
           <button
             className="look-edit-button"
             type="button"
-            onClick={() => setConfirmDeleteLooks(true)}
-            disabled={!selectedLookIds.length}
-            aria-label="Delete selected outfits"
+            onClick={() => (editingLooks ? setConfirmDeleteLooks(true) : setConfirmDeleteCloset(true))}
+            disabled={!(editingLooks ? selectedLookIds.length : selectedClosetIds.length)}
+            aria-label={editingLooks ? 'Delete selected outfits' : 'Delete selected pieces'}
           >
             <Trash2 size={21} />
           </button>
+        </div>
+      )}
+
+      {confirmDeleteCloset && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setConfirmDeleteCloset(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-title">
+            <h2 id="delete-closet-title" className="confirm-dialog-title">
+              ¿Seguro de borrar {selectedClosetIds.length} {selectedClosetIds.length === 1 ? 'prenda' : 'prendas'}?
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setConfirmDeleteCloset(false)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button className="button confirm-delete" type="button" onClick={deleteSelectedClosetItems}>
+                <Trash2 size={15} /> Sí, borrar
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
