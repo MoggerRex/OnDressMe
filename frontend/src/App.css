@@ -2668,6 +2668,14 @@
   margin-bottom: 25px;
 }
 
+.community-heading-back-action {
+  display: inline-flex;
+}
+
+.lobby-header-back-action {
+  display: none;
+}
+
 .community-page-heading .eyebrow {
   margin-bottom: 8px;
 }
@@ -3208,6 +3216,14 @@
   margin-bottom: 12px;
 }
 
+.lobby-search-results-panel:not(.is-searching) .lobby-desktop-search {
+  margin-bottom: 0;
+}
+
+.lobby-mobile-actions {
+  display: none;
+}
+
 .lobby-notice {
   margin: 0 0 14px;
 }
@@ -3614,6 +3630,14 @@
     display: none;
   }
 
+  .community-heading-back-action {
+    display: none;
+  }
+
+  .lobby-header-back-action {
+    display: inline-flex;
+  }
+
   .app-main {
     width: auto;
     margin: 0 16px;
@@ -3704,6 +3728,123 @@
 
   .lobby-panel-heading h2 {
     font-size: 17px;
+  }
+
+  .lobby-mobile-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .lobby-mobile-search-control {
+    min-width: 40px;
+    flex: 0 0 40px;
+    justify-content: flex-start;
+  }
+
+  .lobby-mobile-search-control.is-open {
+    flex: 1 1 0;
+  }
+
+  .lobby-mobile-search-control .search-field {
+    width: 100%;
+    max-width: none;
+    height: 42px;
+    flex: 1 1 0;
+    gap: 6px;
+    padding: 0 9px;
+  }
+
+  .lobby-mobile-search-control .search-toggle {
+    width: 40px;
+    height: 42px;
+    flex: 0 0 40px;
+  }
+
+  .lobby-desktop-search {
+    display: none;
+  }
+
+  .lobby-mobile-action {
+    position: relative;
+    width: 40px;
+    height: 42px;
+    min-height: 42px;
+    flex: 0 0 40px;
+    padding: 0;
+    border-radius: 11px;
+  }
+
+  .lobby-mobile-notifications {
+    position: relative;
+    flex: 0 0 40px;
+  }
+
+  .lobby-mobile-notification-panel {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(340px, calc(100vw - 32px));
+    max-height: min(65vh, 420px);
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  }
+
+  .lobby-mobile-notification-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .lobby-mobile-notification-heading h2 {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .lobby-mobile-notification-heading > span {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .lobby-mobile-notification-panel .lobby-empty {
+    margin: 0;
+  }
+
+  .lobby-mobile-action-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    display: grid;
+    min-width: 17px;
+    height: 17px;
+    place-items: center;
+    padding: 0 4px;
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    background: #9b5a46;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+  }
+
+  .lobby-mobile-requests:disabled {
+    opacity: .55;
+  }
+
+  .lobby-search-results-panel:not(.is-searching) {
+    display: none;
   }
 
   .shared-plan-form {
