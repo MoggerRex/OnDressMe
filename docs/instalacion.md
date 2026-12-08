@@ -220,9 +220,22 @@ vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
 ## 9. Usarlo desde el celular u otra computadora
 
 - **Misma red:** `npm run dev -- --host` y abre `http://<IP de la computadora>:5173`.
-- **Desde internet:** un túnel de Cloudflare (`cloudflared tunnel --url http://127.0.0.1:5173`). Ya está
-  permitido en `vite.config.js` (`.trycloudflare.com`). Con HTTPS, pon `COOKIE_SECURE=true` en
-  `base de datos/.env` y reinicia la API de datos.
+- **Desde internet:** un túnel de Cloudflare. Ya está permitido en `vite.config.js` (`.trycloudflare.com`).
+  Con HTTPS, pon `COOKIE_SECURE=true` en `base de datos/.env` y reinicia la API de datos.
+  - **Recomendado, versión compilada** (~0.4 MB por dispositivo, carga en segundos): en `frontend`,
+    `npm run share` (compila, sirve en `127.0.0.1:4173` con el mismo proxy `/data`, `/sam3d`, `/color` y
+    recompila sola al guardar cambios) y en otra terminal `cloudflared tunnel --url http://127.0.0.1:4173`.
+    No usa la caché de Vite, así que `--force` no la afecta.
+  - **Modo dev** (`npm run dev`, túnel a `:5173`): sirve cientos de módulos (`@react-three/drei` pesa ~10 MB
+    sin comprimir). `frontend/vite-compress.js` (activo en `vite.config.js`) los comprime con brotli/gzip:
+    la primera carga baja de ~29 MB a ~5 MB, y las siguientes salen de la caché del navegador.
+  - No uses `npm run dev -- --force` salvo que haga falta: borra la caché de dependencias y el navegador
+    vuelve a bajar ~30 MB (la primera carga puede bajar `drei` dos veces, porque Vite reoptimiza al descubrir
+    dependencias nuevas). Con `npm run dev` normal las dependencias quedan en caché un año (`immutable`).
+  - No arranques dos servidores de Vite desde la misma carpeta `frontend`: comparten la caché
+    `node_modules/.vite`, y uno re-optimiza las dependencias del otro (cambian los hashes y la página
+    del primero carga a medias o muy lenta).
+  - Si el link nuevo no abre en tu PC pero sí en el celular, es la caché negativa de DNS: `ipconfig /flushdns`.
 
 ## 10. Problemas comunes
 

@@ -39,6 +39,8 @@ import { getCurrentSession, refreshSession, signOut as signOutAccount, updateAcc
 import ColorimetryFlow from '../features/colorimetry/ColorimetryFlow.jsx';
 import { colorimetrySummary, useColorimetryResult } from '../features/colorimetry/useColorimetryResult.js';
 import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import ClosetJam from '../features/jam/ClosetJam.jsx';
+import useJam from '../features/jam/useJam.js';
 import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
 import useObjectUrl from '../hooks/useObjectUrl.js';
 import {
@@ -77,11 +79,17 @@ import {
   getConnections,
   listCloudGarments,
   listCloudOutfits,
+  deleteListing,
+  listMarketplace,
+  listMyListings,
+  listingPhotoUrl,
   outfitImageUrl,
+  publishListing,
   removeConnection,
   renameCloudOutfit,
   requestConnection,
   searchPeople,
+  setListingStatus,
   uploadCloudAvatar,
   uploadCloudGarment,
 } from '../services/cloudStore.js';
@@ -205,7 +213,9 @@ async function photoThumbnail(file, side = 320) {
 // Las prendas guardadas en el dispositivo para este cuerpo, como tarjetas del clóset (lo más nuevo primero).
 // Une la copia del dispositivo con la base de datos: sube lo que solo está aquí (hecho sin conexión o
 // de antes de las cuentas), baja lo que se hizo en otro dispositivo y quita lo que se borró en otro lado.
-async function syncWithDatabase() {
+// Para que un dispositivo nuevo no espere a bajarlo todo: `onAvatar` avisa en cuanto el maniquí está listo, y las prendas
+// bajan después una por una (primero las que llevaba puestas) avisando con `onGarments` cada vez que llega una.
+async function syncWithDatabase(wornIds = [], { onAvatar, onGarments } = {}) {
   let avatar = await loadAvatar();
   let downloaded = false;
   const remote = await getCloudAvatar();
@@ -224,6 +234,8 @@ async function syncWithDatabase() {
     return { avatar: null, garments: [], downloaded: true };
   }
 
+  if (avatar) onAvatar?.(avatar, downloaded);
+
   const remoteGarments = avatar ? await listCloudGarments() : [];
   const remoteIds = new Set(remoteGarments.map((garment) => garment.id));
   for (const record of await loadGarments()) {
@@ -235,7 +247,9 @@ async function syncWithDatabase() {
     }
   }
   const known = new Set((await loadGarments()).map((record) => record.remoteId));
-  for (const garment of remoteGarments.filter((item) => !known.has(item.id))) {
+  const pending = remoteGarments.filter((item) => !known.has(item.id))
+    .sort((a, b) => Number(wornIds.includes(b.id)) - Number(wornIds.includes(a.id))); // lo puesto, primero
+  for (const garment of pending) {
     const files = await downloadCloudGarment(garment);
     await saveGarment({
       garmentId: garment.id,
@@ -252,6 +266,7 @@ async function syncWithDatabase() {
       glb: files.glb,
       createdAt: Date.parse(garment.createdAt),
     });
+    onGarments?.(await loadGarments());
   }
   return { avatar, garments: await loadGarments(), downloaded };
 }
@@ -305,9 +320,17 @@ function closetItemsFrom(records, previous) {
     });
 }
 const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
-const MARKETPLACE_CATEGORIES = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Accessories'];
-const MARKETPLACE_CONDITIONS = ['New with tags', 'Like new', 'Very good', 'Good', 'Fair'];
+const MARKETPLACE_CONDITIONS = {
+  new_with_tags: 'New with tags', like_new: 'Like new', very_good: 'Very good', good: 'Good', fair: 'Fair',
+};
 const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const MARKETPLACE_SHOE_SIZES = Array.from({ length: 17 }, (_, index) => String(22 + index * 0.5));
+const LISTING_STATUSES = [
+  { id: 'available', label: 'Disponible' },
+  { id: 'paused', label: 'En pausa' },
+  { id: 'sold', label: 'Vendido' },
+];
+const EMPTY_LISTING_DRAFT = { garmentId: '', name: '', price: '', size: '', condition: '', description: '' };
 const CATEGORY_ART = {
   Tops: { kind: 'knit', color: '#9b9b72' },
   Bottoms: { kind: 'trousers', color: '#c4b8a5' },
@@ -323,12 +346,6 @@ const CATEGORY_ITEM_TYPES = {
   Accessories: 'accessory',
 };
 
-const MARKETPLACE_SEED = [
-  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', sellerPhone: '+12025550101', description: 'A classic wool blazer in very good condition, with a structured shape and timeless details.', condition: 'Very good' },
-  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', sellerPhone: '+12025550102', description: 'Lightweight linen trousers with a relaxed wide-leg cut, perfect for warmer days.', condition: 'Like new' },
-  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', sellerPhone: '+12025550103', description: 'A soft merino layer in a versatile blue tone. Gently worn and ready for a new wardrobe.', condition: 'Very good' },
-  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
-];
 
 // Conexiones: personas reales de la base de datos. Cada una con sus iniciales y un tono fijo de la paleta.
 const MEMBER_ACCENTS = ['#9b7464', '#75806b', '#6f7d8b', '#8e8d77', '#765746', '#727b51'];
@@ -939,14 +956,29 @@ export default function Main() {
   const [closetItemError, setClosetItemError] = useState('');
   const [closetDeleteItem, setClosetDeleteItem] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
-  const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
+  const [marketplaceListings, setMarketplaceListings] = useState([]);
+  const [myListings, setMyListings] = useState([]);
+  const [marketplaceTab, setMarketplaceTab] = useState('browse'); // browse | mine
+  const [marketplaceLoading, setMarketplaceLoading] = useState(false);
+  const [marketplaceBusy, setMarketplaceBusy] = useState(false);
+  const [listingToDelete, setListingToDelete] = useState(null);
+  const [garmentPickerOpen, setGarmentPickerOpen] = useState(false);
+  const [garmentPickerCategory, setGarmentPickerCategory] = useState('All');
+  const [garmentPickerQuery, setGarmentPickerQuery] = useState('');
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
   const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
   const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
-  const [marketplaceDraft, setMarketplaceDraft] = useState({ name: '', price: '', category: '', size: '', condition: '', description: '' });
-  const [marketplacePhoto, setMarketplacePhoto] = useState('');
+  const [marketplaceDraft, setMarketplaceDraft] = useState(EMPTY_LISTING_DRAFT);
   const [marketplaceNotice, setMarketplaceNotice] = useState('');
+  // El marketplace vive en la base de datos: se carga al abrir la sección y se refresca cada 20 s mientras está abierta.
+  useEffect(() => {
+    if (!authUser || activeSection !== 'marketplace') return undefined;
+    refreshMarketplace({ quiet: false });
+    const timer = setInterval(refreshMarketplace, 20000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser?.id, activeSection]);
   const [connections, setConnections] = useState(NO_CONNECTIONS); // amigos y solicitudes (base de datos)
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleResults, setPeopleResults] = useState([]);
@@ -966,7 +998,6 @@ export default function Main() {
   const profileAvatarInputRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
   const profileBannerInputRef = useRef(null);
-  const marketplacePhotoInputRef = useRef(null);
   const previousScrollYRef = useRef(0);
   const mobileNavRef = useRef(null);
   // bolita del navbar: se desliza entre secciones y se puede arrastrar con el dedo (navDrag: posición mientras se arrastra)
@@ -998,10 +1029,17 @@ export default function Main() {
   // Al entrar a una cuenta: primero el maniquí y la ropa que guarda el dispositivo (abre al instante), luego
   // se ponen al día con la base de datos (lo hecho en otros dispositivos baja, lo hecho aquí sube).
   const accountId = authUser?.role === 'personal' ? authUser.id : null;
+  // Closet compartido: lo que llevo puesto (ids de la base) se publica a la jam mientras estoy en una.
+  const wornRemoteIds = Object.keys(wornModels)
+    .map((id) => closet3d.find((record) => record.garmentId === id)?.remoteId)
+    .filter(Boolean)
+    .sort();
+  const jam = useJam(Boolean(accountId), wornRemoteIds);
   useEffect(() => {
     if (!accountId) return undefined;
     let active = true;
     selectDeviceAccount(accountId);
+    const wornApplied = new Set(); // prendas puestas que ya se vistieron (las que llegan después se suman sin pisar lo del usuario)
     function show(saved, records) {
       if (!active || !saved?.glb) return;
       const bodyKey = bodyKeyOf(saved.baseKey, saved.shape);
@@ -1010,22 +1048,54 @@ export default function Main() {
       setShapeDraft(saved.shape);
       showCloset3d(own);
       // Vuelve a vestir lo que llevaba puesto antes de recargar (si esas prendas siguen en el clóset).
-      const worn = readWornIds(accountId);
-      setWornModels(Object.fromEntries(
-        own.filter((record) => worn.includes(record.garmentId)).map((record) => [record.garmentId, record.glb]),
-      ));
+      wearSaved(own);
       wornReadyRef.current = true;
+    }
+    function wearSaved(own) {
+      const worn = readWornIds(accountId);
+      const arrived = own.filter((record) => worn.includes(record.garmentId) && !wornApplied.has(record.garmentId));
+      arrived.forEach((record) => wornApplied.add(record.garmentId));
+      if (arrived.length) {
+        setWornModels((current) => ({ ...current, ...Object.fromEntries(arrived.map((record) => [record.garmentId, record.glb])) }));
+      }
     }
     (async () => {
       await adoptLegacyDevice();
       show(await loadAvatar(), await loadGarments());
-      const synced = await syncWithDatabase();
+      // Durante la descarga no se guarda lo puesto: aún faltan prendas por llegar y se perdería su registro.
+      wornReadyRef.current = false;
+      const outfits = listCloudOutfits().then((list) => { if (active) setSavedLooks(list.map(lookFromOutfit)); });
+      let ownBody = null;
+      const own = (records) => records.filter((record) => record.bodyKey === ownBody);
+      const synced = await syncWithDatabase(readWornIds(accountId), {
+        onAvatar(saved, downloaded) { // el maniquí aparece ya; las prendas llegan después
+          if (!active) return;
+          if (downloaded) {
+            avatarIdRef.current = null; // otro cuerpo: el servidor 3D lo recibe de nuevo
+            wornApplied.clear();
+            setWornModels({}); // la ropa puesta era del cuerpo anterior
+          }
+          ownBody = bodyKeyOf(saved.baseKey, saved.shape);
+          setAvatar({ blob: saved.glb, state: saved.state, shape: saved.shape, source: saved.source, baseKey: saved.baseKey });
+          setShapeDraft(saved.shape);
+        },
+        onGarments(records) {
+          if (!active || ownBody === null) return;
+          showCloset3d(own(records));
+          wearSaved(own(records));
+        },
+      });
       if (!active) return;
-      if (synced.downloaded) avatarIdRef.current = null; // otro cuerpo: el servidor 3D lo recibe de nuevo
-      if (synced.avatar) show(synced.avatar, synced.garments);
-      else forgetMannequin();
-      const outfits = await listCloudOutfits(); // después del clóset: sus prendas ya están en el dispositivo
-      if (active) setSavedLooks(outfits.map(lookFromOutfit));
+      if (synced.downloaded) avatarIdRef.current = null;
+      if (synced.avatar) {
+        show(synced.avatar, synced.garments);
+        const ownIds = new Set(synced.garments
+          .filter((record) => record.bodyKey === bodyKeyOf(synced.avatar.baseKey, synced.avatar.shape))
+          .map((record) => record.garmentId));
+        // Ya está todo: se quita lo puesto que ya no existe y, al cambiar el estado, se guarda lo puesto.
+        setWornModels((current) => Object.fromEntries(Object.entries(current).filter(([id]) => ownIds.has(id))));
+      } else forgetMannequin();
+      await outfits;
     })().catch((error) => {
       if (!active) return;
       if (error.status === 401) setAuthUser(null);
@@ -1285,11 +1355,6 @@ export default function Main() {
       const account = await updateAccountProfile(storeProfileDraft);
       setAuthUser(account);
       setProfile((current) => ({ ...current, name: account.name }));
-      setMarketplaceListings((current) => current.map((listing) => (
-        listing.sellerId === account.id
-          ? { ...listing, seller: account.name, sellerPhone: account.phone }
-          : listing
-      )));
       setStoreProfileEditorOpen(false);
     } catch (error) {
       setStoreProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
@@ -1633,11 +1698,6 @@ export default function Main() {
       setAuthUser(account);
       setProfile({ name, fit: profileDraft.fit, style: profileDraft.style });
       setMeasurements(nextMeasurements);
-      setMarketplaceListings((current) => current.map((listing) => (
-        listing.sellerId === account.id
-          ? { ...listing, seller: account.name, sellerPhone: account.phone }
-          : listing
-      )));
       setProfileEditorOpen(false);
     } catch (error) {
       setProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
@@ -1895,83 +1955,101 @@ export default function Main() {
     setClosetDeleteItem(null);
   }
 
-  function handleMarketplacePhotoUpload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setMarketplaceNotice('Choose an image file for your listing.');
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      setMarketplaceNotice('Choose an image smaller than 15 MB.');
-      return;
-    }
-
-    const image = URL.createObjectURL(file);
-    objectUrlsRef.current.add(image);
-    setMarketplacePhoto(image);
-    setMarketplaceNotice('');
+  // Prendas del armario que se pueden publicar: 3D y ya guardadas en la cuenta (tienen id en la base de datos).
+  function sellableGarments() {
+    return wardrobe
+      .filter((item) => item.garmentId)
+      .map((item) => {
+        const record = closet3d.find((garment) => garment.garmentId === item.garmentId);
+        return record?.remoteId ? { item, remoteId: record.remoteId, size: record.size, garmentType: record.garmentType } : null;
+      })
+      .filter(Boolean);
   }
 
-  function createMarketplaceListing(event) {
-    event.preventDefault();
-    const name = marketplaceDraft.name.trim();
-    const price = Number(marketplaceDraft.price);
-    const size = marketplaceDraft.size.trim();
-    if (!name) {
-      setMarketplaceNotice('Add an item name.');
-      return;
+  async function refreshMarketplace({ quiet = true } = {}) {
+    if (!quiet) setMarketplaceLoading(true);
+    try {
+      const [publicListings, mine] = await Promise.all([
+        listMarketplace(),
+        authUser?.role === 'personal' ? listMyListings() : Promise.resolve([]),
+      ]);
+      setMarketplaceListings(publicListings);
+      setMyListings(mine);
+    } catch (error) {
+      if (!quiet) setMarketplaceNotice(error instanceof Error ? error.message : 'Unable to load the marketplace.');
+    } finally {
+      setMarketplaceLoading(false);
     }
-    if (!Number.isFinite(price) || price <= 0) {
-      setMarketplaceNotice('Add a valid price.');
-      return;
-    }
-    if (!MARKETPLACE_CATEGORIES.includes(marketplaceDraft.category)) {
-      setMarketplaceNotice('Choose a category.');
-      return;
-    }
-    if (!MARKETPLACE_CONDITIONS.includes(marketplaceDraft.condition)) {
-      setMarketplaceNotice('Choose a condition.');
-      return;
-    }
-    if (!size) {
-      setMarketplaceNotice('Add a size.');
-      return;
-    }
-    if (!authUser.phone) {
-      setMarketplaceNotice('Add a valid phone number to your profile before publishing.');
-      return;
-    }
-    const description = marketplaceDraft.description.trim();
-    if (!description) {
-      setMarketplaceNotice('Add a description for your listing.');
-      return;
-    }
-    if (!marketplacePhoto) {
-      setMarketplaceNotice('Add a photo for your listing.');
-      return;
-    }
+  }
 
-    const artwork = CATEGORY_ART[marketplaceDraft.category];
-    const listing = {
-      id: `market-${Date.now()}`,
-      ...artwork,
-      name,
-      category: marketplaceDraft.category,
-      price,
-      size,
-      sellerId: authUser.id,
-      seller: authUser.name,
-      sellerPhone: authUser.phone,
-      description,
-      condition: marketplaceDraft.condition,
-      image: marketplacePhoto,
-    };
-    setMarketplaceListings((current) => [listing, ...current]);
-    setMarketplaceDraft({ name: '', price: '', category: '', size: '', condition: '', description: '' });
-    setMarketplacePhoto('');
-    setMarketplaceNotice('Your piece is now listed in the marketplace preview.');
+  function chooseListingGarment(entry) {
+    const sizes = entry.garmentType === 'shoes' ? MARKETPLACE_SHOE_SIZES : MARKETPLACE_SIZES;
+    setMarketplaceDraft((current) => ({
+      ...current,
+      garmentId: entry.remoteId,
+      name: current.name || entry.item.name,
+      size: sizes.includes(current.size) ? current.size : (sizes.includes(entry.size) ? entry.size : ''),
+    }));
+    setMarketplaceNotice('');
+    setGarmentPickerOpen(false);
+  }
+
+  async function createMarketplaceListing(event) {
+    event.preventDefault();
+    const entry = sellableGarments().find((garment) => garment.remoteId === marketplaceDraft.garmentId);
+    const price = Number(marketplaceDraft.price);
+    if (!entry) return setMarketplaceNotice('Choose a garment from your closet.');
+    if (!marketplaceDraft.name.trim()) return setMarketplaceNotice('Add an item name.');
+    if (!Number.isFinite(price) || price <= 0) return setMarketplaceNotice('Add a valid price.');
+    if (!marketplaceDraft.size) return setMarketplaceNotice('Choose a size.');
+    if (!MARKETPLACE_CONDITIONS[marketplaceDraft.condition]) return setMarketplaceNotice('Choose a condition.');
+    if (!marketplaceDraft.description.trim()) return setMarketplaceNotice('Add a description for your listing.');
+    setMarketplaceBusy(true);
+    try {
+      await publishListing({
+        garment_id: marketplaceDraft.garmentId,
+        title: marketplaceDraft.name.trim(),
+        price: String(marketplaceDraft.price).trim(),
+        size: marketplaceDraft.size,
+        condition: marketplaceDraft.condition,
+        description: marketplaceDraft.description.trim(),
+      });
+      setMarketplaceDraft(EMPTY_LISTING_DRAFT);
+      setMarketplaceNotice('');
+      setMarketplaceSellFormOpen(false);
+      setMarketplaceTab('mine');
+      await refreshMarketplace();
+    } catch (error) {
+      setMarketplaceNotice(error instanceof Error ? error.message : 'Unable to publish your listing.');
+    } finally {
+      setMarketplaceBusy(false);
+    }
+  }
+
+  async function removeListing(listing) {
+    setMarketplaceBusy(true);
+    try {
+      await deleteListing(listing.id);
+      setListingToDelete(null);
+      await refreshMarketplace();
+    } catch (error) {
+      setMarketplaceNotice(error instanceof Error ? error.message : 'Unable to delete the listing.');
+    } finally {
+      setMarketplaceBusy(false);
+    }
+  }
+
+  async function changeListingStatus(listing, status) {
+    if (listing.status === status) return;
+    setMarketplaceBusy(true);
+    try {
+      await setListingStatus(listing.id, status);
+      await refreshMarketplace();
+    } catch (error) {
+      setMarketplaceNotice(error instanceof Error ? error.message : 'Unable to update the listing.');
+    } finally {
+      setMarketplaceBusy(false);
+    }
   }
 
   function toggleMarketplaceSaved(listingId) {
@@ -2618,11 +2696,21 @@ export default function Main() {
     );
   }
 
+  function renderListingArt(listing) {
+    return listing.hasPhoto
+      ? <img src={listingPhotoUrl(listing.id)} alt="" />
+      : <GarmentArt item={{ ...CATEGORY_ART[listing.category], name: listing.name }} />;
+  }
+
   function renderMarketplace() {
     const query = marketplaceQuery.trim().toLowerCase();
     const visibleListings = marketplaceListings.filter((listing) => (
-      `${listing.name} ${listing.category} ${listing.seller}`.toLowerCase().includes(query)
+      `${listing.name} ${listing.category} ${listing.seller.name}`.toLowerCase().includes(query)
     ));
+    const canSell = authUser.role === 'personal';
+    const garments = marketplaceSellFormOpen ? sellableGarments() : [];
+    const draftGarment = garments.find((garment) => garment.remoteId === marketplaceDraft.garmentId);
+    const draftSizes = draftGarment?.garmentType === 'shoes' ? MARKETPLACE_SHOE_SIZES : MARKETPLACE_SIZES;
 
     return (
       <>
@@ -2634,8 +2722,16 @@ export default function Main() {
           <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
         </div>
 
+        {canSell && (
+          <div className="marketplace-tabs" role="tablist" aria-label="Marketplace sections">
+            <button className={`marketplace-tab${marketplaceTab === 'browse' ? ' is-active' : ''}`} role="tab" type="button" aria-selected={marketplaceTab === 'browse'} onClick={() => setMarketplaceTab('browse')}>Marketplace</button>
+            <button className={`marketplace-tab${marketplaceTab === 'mine' ? ' is-active' : ''}`} role="tab" type="button" aria-selected={marketplaceTab === 'mine'} onClick={() => setMarketplaceTab('mine')}>Mis artículos ({myListings.length})</button>
+          </div>
+        )}
+
+        {marketplaceTab === 'browse' || !canSell ? (
+          <>
         <div className="marketplace-listings-heading">
-         
           <label className="marketplace-search">
             <Search size={16} aria-hidden="true" />
             <input
@@ -2660,10 +2756,8 @@ export default function Main() {
                   onClick={() => setSelectedMarketplaceListing(listing)}
                 >
                   <div className="marketplace-item-art">
-                    {listing.image
-                      ? <img src={listing.image} alt="" />
-                      : <GarmentArt item={listing} />}
-                    <span className="marketplace-condition">{listing.condition}</span>
+                    {renderListingArt(listing)}
+                    <span className="marketplace-condition">{MARKETPLACE_CONDITIONS[listing.condition]}</span>
                   </div>
                   <div className="marketplace-card-copy">
                     <div className="marketplace-card-title">
@@ -2672,7 +2766,7 @@ export default function Main() {
                     </div>
                     <p>Category: {listing.category} <span>·</span> Size: {listing.size}</p>
                     <div className="marketplace-seller">
-                      <span>Listed by {listing.seller}</span>
+                      <span>Listed by {listing.mine ? 'you' : listing.seller.name}</span>
                     </div>
                   </div>
                 </button>
@@ -2688,9 +2782,61 @@ export default function Main() {
               </article>
             );
           })}
-          {visibleListings.length === 0 && <p className="empty-state">No listings match your search.</p>}
+          {visibleListings.length === 0 && (
+            <p className="empty-state">
+              {marketplaceLoading ? 'Loading listings…' : (marketplaceListings.length === 0 ? 'Nothing is listed yet. Be the first to publish a piece.' : 'No listings match your search.')}
+            </p>
+          )}
         </div>
-        <p className="community-demo-note">Preview only: listings and photos stay in this browser session.</p>
+          </>
+        ) : (
+          <div className="my-listings" aria-labelledby="my-listings-heading">
+            <h2 id="my-listings-heading" className="sr-only">Mis artículos</h2>
+            {myListings.length === 0 && (
+              <p className="empty-state">Todavía no has publicado nada. Usa el botón + para publicar una prenda de tu armario.</p>
+            )}
+            {myListings.map((listing) => (
+              <article className={`my-listing is-${listing.status}`} key={listing.id}>
+                <div className="my-listing-art">{renderListingArt(listing)}</div>
+                <div className="my-listing-copy">
+                  <h3>{listing.name}</h3>
+                  <p>${Number(listing.price).toFixed(2)} {listing.currency} <span>·</span> {listing.category} <span>·</span> Size: {listing.size}</p>
+                  <p className="my-listing-hint">
+                    {listing.status === 'available' && 'Visible para todos en el marketplace.'}
+                    {listing.status === 'paused' && 'Oculta del marketplace hasta que la pongas Disponible.'}
+                    {listing.status === 'sold' && 'Vendida: ya no aparece en el marketplace.'}
+                  </p>
+                </div>
+                <div className="my-listing-status" role="group" aria-label={`Estado de ${listing.name}`}>
+                  {LISTING_STATUSES.map((option) => (
+                    <button
+                      key={option.id}
+                      className={`my-listing-status-button${listing.status === option.id ? ' is-active' : ''}`}
+                      type="button"
+                      aria-pressed={listing.status === option.id}
+                      disabled={marketplaceBusy}
+                      onClick={() => changeListingStatus(listing, option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="icon-button my-listing-delete"
+                  type="button"
+                  aria-label={`Eliminar publicación ${listing.name}`}
+                  title="Eliminar publicación"
+                  disabled={marketplaceBusy}
+                  onClick={() => setListingToDelete(listing)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+        {marketplaceNotice && !marketplaceSellFormOpen && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
+        {!canSell && <p className="community-demo-note">Las cuentas de tienda pueden ver el marketplace; publicar requiere una cuenta personal con armario.</p>}
       </section>
       {marketplaceSellFormOpen && (
         <div className="dialog-backdrop" onMouseDown={(event) => {
@@ -2706,116 +2852,194 @@ export default function Main() {
           >
             <div className="marketplace-sell-heading dialog-heading">
               <div>
-                <p className="eyebrow">{authUser.role === 'store' ? 'YOUR NEXT STORE LISTING' : 'YOUR NEXT LISTING'}</p>
-                <h2 id="marketplace-sell-title">{authUser.role === 'store' ? 'Add a piece from your collection' : 'Give a good piece a new home'}</h2>
+                <p className="eyebrow">YOUR NEXT LISTING</p>
+                <h2 id="marketplace-sell-title">Give a good piece a new home</h2>
               </div>
               <button className="icon-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)} aria-label="Close listing dialog">
                 <X size={19} />
               </button>
             </div>
+            <div className="marketplace-garment-picker">
+              <p className="marketplace-garment-label">Garment from your closet (required)</p>
+              <button
+                className={`marketplace-garment-choose${draftGarment ? ' has-garment' : ''}`}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => { setGarmentPickerCategory('All'); setGarmentPickerQuery(''); setGarmentPickerOpen(true); }}
+              >
+                {draftGarment
+                  ? (
+                    <>
+                      <span className="marketplace-garment-art"><GarmentArt item={draftGarment.item} /></span>
+                      <span className="marketplace-garment-choose-copy">
+                        <strong>{draftGarment.item.name}</strong>
+                        <span>{draftGarment.item.category} · Change garment</span>
+                      </span>
+                    </>
+                  )
+                  : <><Shirt size={18} /> Choose a garment from your closet</>}
+              </button>
+            </div>
             <div className="marketplace-sell-fields">
               <label className="form-field">
-                Item name
+                <span>Item name</span>
                 <input
                   type="text"
-                  required
-                  maxLength={70}
+                  maxLength={80}
+                  placeholder="e.g. Linen blazer"
                   value={marketplaceDraft.name}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, name: event.target.value }))}
-                  placeholder="e.g. Linen blazer"
                 />
               </label>
               <label className="form-field">
-                Price (USD)
+                <span>Price (MXN)</span>
                 <input
                   type="number"
-                  required
-                  min="1"
-                  step="1"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="450"
                   value={marketplaceDraft.price}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, price: event.target.value }))}
-                  placeholder="45"
                 />
               </label>
               <label className="form-field">
-                Category
+                <span>Size</span>
                 <select
-                  required
-                  value={marketplaceDraft.category}
-                  onChange={(event) => setMarketplaceDraft((current) => ({ ...current, category: event.target.value }))}
-                >
-                  <option value="">Choose a category</option>
-                  {MARKETPLACE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
-                </select>
-              </label>
-              <label className="form-field">
-                Size
-                <select
-                  required
                   value={marketplaceDraft.size}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, size: event.target.value }))}
                 >
-                  <option value="">Choose a size</option>
-                  {MARKETPLACE_SIZES.map((size) => <option key={size}>{size}</option>)}
+                  <option value="" disabled>Choose a size</option>
+                  {draftSizes.map((size) => <option key={size}>{size}</option>)}
                 </select>
               </label>
               <label className="form-field">
-                Condition
+                <span>Condition</span>
                 <select
-                  required
                   value={marketplaceDraft.condition}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, condition: event.target.value }))}
                 >
-                  <option value="">Choose a condition</option>
-                  {MARKETPLACE_CONDITIONS.map((condition) => <option key={condition}>{condition}</option>)}
+                  <option value="" disabled>Choose a condition</option>
+                  {Object.entries(MARKETPLACE_CONDITIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="form-field marketplace-description-field">
-                Description
+                <span>Description</span>
                 <textarea
-                  required
+                  rows={4}
                   maxLength={1000}
+                  placeholder="Share details about the piece and what makes it special."
                   value={marketplaceDraft.description}
                   onChange={(event) => setMarketplaceDraft((current) => ({ ...current, description: event.target.value }))}
-                  placeholder="Share details about the piece and what makes it special."
                 />
               </label>
             </div>
-            <div className="marketplace-sell-actions">
-              <input
-                ref={marketplacePhotoInputRef}
-                className="sr-only"
-                type="file"
-                accept="image/*"
-                aria-label="Choose a listing photo"
-                onChange={handleMarketplacePhotoUpload}
-              />
-              <button className="button button-outline marketplace-photo-button" type="button" onClick={() => marketplacePhotoInputRef.current?.click()}>
-                <Upload size={15} /> {marketplacePhoto ? 'Photo selected' : 'Add a photo (required)'}
-              </button>
-              {marketplacePhoto && <img className="marketplace-photo-preview" src={marketplacePhoto} alt="Listing preview" />}
-            </div>
             <div className="dialog-actions">
               <button className="button dialog-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)}>Cancel</button>
-              <button className="button button-dark" type="submit"><Plus size={15} /> Publish listing</button>
+              <button className="button button-dark" type="submit" disabled={marketplaceBusy}><Plus size={15} /> Publish listing</button>
             </div>
             {marketplaceNotice && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
           </form>
         </div>
       )}
-      <div className="closet-add-row">
-        <button
-          className="button button-dark closet-add-button"
-          type="button"
-          aria-label={marketplaceSellFormOpen ? 'Close listing form' : 'Publish a listing'}
-          aria-expanded={marketplaceSellFormOpen}
-          aria-haspopup="dialog"
-          aria-controls={marketplaceSellFormOpen ? 'marketplace-sell-form' : undefined}
-          onClick={() => setMarketplaceSellFormOpen((open) => !open)}
-        >
-          {marketplaceSellFormOpen ? <X size={20} /> : <Plus size={20} />}
-        </button>
-      </div>
+      {marketplaceSellFormOpen && garmentPickerOpen && (
+        <div className="dialog-backdrop is-centered garment-picker-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setGarmentPickerOpen(false);
+        }}>
+          <section className="profile-dialog garment-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="garment-picker-title">
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">YOUR CLOSET</p>
+                <h2 id="garment-picker-title">Choose a garment</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setGarmentPickerOpen(false)} aria-label="Close garment picker"><X size={19} /></button>
+            </div>
+            <div className="marketplace-tabs garment-picker-tabs" role="tablist" aria-label="Garment categories">
+              {CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  className={`marketplace-tab${garmentPickerCategory === category ? ' is-active' : ''}`}
+                  role="tab"
+                  type="button"
+                  aria-selected={garmentPickerCategory === category}
+                  onClick={() => setGarmentPickerCategory(category)}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+            <label className="marketplace-search garment-picker-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search your closet"
+                placeholder="Search your closet"
+                value={garmentPickerQuery}
+                onChange={(event) => setGarmentPickerQuery(event.target.value)}
+              />
+            </label>
+            {(() => {
+              const term = garmentPickerQuery.trim().toLowerCase();
+              const shown = sellableGarments().filter((entry) => (
+                (garmentPickerCategory === 'All' || entry.item.category === garmentPickerCategory)
+                && entry.item.name.toLowerCase().includes(term)
+              ));
+              if (shown.length === 0) return <p className="empty-state">No garments match. Only garments already saved to your account can be sold.</p>;
+              return (
+                <div className="marketplace-garment-grid garment-picker-grid" role="radiogroup" aria-label="Garments">
+                  {shown.map((entry) => (
+                    <button
+                      key={entry.remoteId}
+                      className={`marketplace-garment-option${marketplaceDraft.garmentId === entry.remoteId ? ' is-selected' : ''}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={marketplaceDraft.garmentId === entry.remoteId}
+                      onClick={() => chooseListingGarment(entry)}
+                    >
+                      <span className="marketplace-garment-art"><GarmentArt item={entry.item} /></span>
+                      <span className="marketplace-garment-name">{entry.item.name}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+          </section>
+        </div>
+      )}
+      {listingToDelete && (
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setListingToDelete(null);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-listing-title">
+            <h2 id="delete-listing-title" className="confirm-dialog-title">
+              ¿Eliminar la publicación «{listingToDelete.name}»? Esta acción no se puede deshacer.
+            </h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus disabled={marketplaceBusy} onClick={() => setListingToDelete(null)}>
+                <X size={15} /> Cancelar
+              </button>
+              <button className="button confirm-delete" type="button" disabled={marketplaceBusy} onClick={() => removeListing(listingToDelete)}>
+                <Trash2 size={15} /> Eliminar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {canSell && (
+        <div className="closet-add-row">
+          <button
+            className="button button-dark closet-add-button"
+            type="button"
+            aria-label={marketplaceSellFormOpen ? 'Close listing form' : 'Publish a listing'}
+            aria-expanded={marketplaceSellFormOpen}
+            aria-haspopup="dialog"
+            aria-controls={marketplaceSellFormOpen ? 'marketplace-sell-form' : undefined}
+            onClick={() => { setMarketplaceNotice(''); setMarketplaceSellFormOpen((open) => !open); }}
+          >
+            {marketplaceSellFormOpen ? <X size={20} /> : <Plus size={20} />}
+          </button>
+        </div>
+      )}
       </>
     );
   }
@@ -2892,6 +3116,34 @@ export default function Main() {
         </div>
 
         {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
+
+        {accountId && (
+          <section className="lobby-panel jam-lobby-panel" aria-labelledby="jam-lobby-heading">
+            <div className="lobby-panel-heading">
+              <div>
+                <h2 id="jam-lobby-heading">Shared closet</h2>
+                <p>Dress up with up to {jam.maxMembers} friends in the same room and see each other's outfits live.</p>
+              </div>
+              <button className="button" type="button" disabled={jam.busy} onClick={jam.enter}>
+                <UsersRound size={15} /> Enter shared closet
+              </button>
+            </div>
+            {jam.error && <p className="inline-notice error-notice" role="alert">{jam.error}</p>}
+            {jam.invites.map((invite) => (
+              <div className="jam-invite" key={invite.jamId}>
+                <span><strong>{invite.from.name}</strong> invited you to a shared closet ({invite.members}/{jam.maxMembers}).</span>
+                <span className="community-member-actions">
+                  <button className="button community-connect-button is-connected" type="button" disabled={jam.busy} onClick={() => jam.join(invite.jamId)}>
+                    <Check size={14} /> Join
+                  </button>
+                  <button className="button community-connect-button community-decline-button" type="button" disabled={jam.busy} aria-label="Decline invitation" onClick={() => jam.decline(invite.jamId)}>
+                    <X size={14} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
 
         <div className="lobby-layout">
           <div className="lobby-column">
@@ -3245,7 +3497,7 @@ export default function Main() {
         <div className="profile-content-grid">
           <article className="profile-panel">
             <div className="panel-heading"><h2>Store profile</h2></div>
-            <p>Your store account can publish and manage clothing listings in Marketplace.</p>
+            <p>Your store account can browse the pieces listed in Marketplace.</p>
             <button className="text-link" type="button" onClick={() => navigateTo('marketplace')}>
               Go to Marketplace <ArrowRight size={15} />
             </button>
@@ -3383,9 +3635,9 @@ export default function Main() {
             onClick={() => navigateTo('lobby')}
           >
             <UserGroup size={19} />
-            {connections.incoming.length > 0 && (
-              <span className="header-badge" aria-label={`${connections.incoming.length} connection requests`}>
-                {connections.incoming.length}
+            {connections.incoming.length + jam.invites.length > 0 && (
+              <span className="header-badge" aria-label={`${connections.incoming.length + jam.invites.length} notifications`}>
+                {connections.incoming.length + jam.invites.length}
               </span>
             )}
           </button>
@@ -3430,11 +3682,30 @@ export default function Main() {
       </header>
 
       <main className="app-main">
-        {activeSection === 'studio' && renderStudio()}
-        {activeSection === 'closet' && renderCloset()}
-        {activeSection === 'marketplace' && renderMarketplace()}
-        {activeSection === 'lobby' && renderLobby()}
-        {activeSection === 'profile' && (authUser.role === 'store'
+        {jam.jam && (
+          <ClosetJam
+            jam={jam.jam}
+            maxMembers={jam.maxMembers}
+            error={jam.error}
+            busy={jam.busy}
+            onLeave={jam.leave}
+            friends={connections.friends}
+            avatarUrl={avatarUrl}
+            ownGarments={sceneGarments}
+            measurements={measurements}
+            wardrobe={wardrobe.filter((item) => item.garmentId)}
+            isItemSelected={isItemSelected}
+            onToggleItem={selectGarment}
+            renderGarmentCard={(item, selected, onClick) => (
+              <GarmentCard key={item.id} item={item} selected={selected} onClick={onClick} />
+            )}
+          />
+        )}
+        {!jam.jam && activeSection === 'studio' && renderStudio()}
+        {!jam.jam && activeSection === 'closet' && renderCloset()}
+        {!jam.jam && activeSection === 'marketplace' && renderMarketplace()}
+        {!jam.jam && activeSection === 'lobby' && renderLobby()}
+        {!jam.jam && activeSection === 'profile' && (authUser.role === 'store'
           ? renderStoreProfile()
           : colorimetryOpen ? renderColorimetry() : renderProfile())}
       </main>
@@ -3605,37 +3876,45 @@ export default function Main() {
             </div>
             <div className="listing-detail-layout">
               <div className="listing-detail-image">
-                {selectedMarketplaceListing.image
-                  ? <img src={selectedMarketplaceListing.image} alt={selectedMarketplaceListing.name} />
-                  : <GarmentArt item={selectedMarketplaceListing} />}
+                {renderListingArt(selectedMarketplaceListing)}
               </div>
               <div className="listing-detail-copy">
-                <strong className="listing-detail-price">${Number(selectedMarketplaceListing.price).toFixed(2)}</strong>
+                <strong className="listing-detail-price">${Number(selectedMarketplaceListing.price).toFixed(2)} {selectedMarketplaceListing.currency}</strong>
                 <h3>Description</h3>
                 <p className="listing-detail-description">{selectedMarketplaceListing.description || 'No description provided.'}</p>
                 <dl className="listing-detail-facts">
                   <div><dt>Category</dt><dd>{selectedMarketplaceListing.category}</dd></div>
                   <div><dt>Size</dt><dd>{selectedMarketplaceListing.size}</dd></div>
-                  <div><dt>Condition</dt><dd>{selectedMarketplaceListing.condition}</dd></div>
+                  <div><dt>Condition</dt><dd>{MARKETPLACE_CONDITIONS[selectedMarketplaceListing.condition]}</dd></div>
                 </dl>
                 <div className="listing-seller-contact">
-                  <p className="eyebrow">SELLER / STORE</p>
-                  <strong>{selectedMarketplaceListing.seller}</strong>
-                  {selectedMarketplaceListing.sellerPhone
-                    ? (
-                      <>
-                        <a
-                          className="button button-dark"
-                          href={getWhatsAppLink(selectedMarketplaceListing.sellerPhone, selectedMarketplaceListing.name)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageCircle size={15} /> Contact on WhatsApp
-                        </a>
-                        <span>{selectedMarketplaceListing.sellerPhone}</span>
-                      </>
-                    )
-                    : <p className="listing-contact-unavailable">WhatsApp contact isn't available for this preview listing.</p>}
+                  <p className="eyebrow">SELLER</p>
+                  <strong>{selectedMarketplaceListing.seller.name}{selectedMarketplaceListing.seller.username ? ` · @${selectedMarketplaceListing.seller.username}` : ''}</strong>
+                  {selectedMarketplaceListing.mine && <p className="listing-contact-unavailable">This is your listing.</p>}
+                  {!selectedMarketplaceListing.mine && selectedMarketplaceListing.seller.phone && (
+                    <>
+                      <a
+                        className="button button-dark"
+                        href={getWhatsAppLink(selectedMarketplaceListing.seller.phone, selectedMarketplaceListing.name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <MessageCircle size={15} /> Contact on WhatsApp
+                      </a>
+                      <span>{selectedMarketplaceListing.seller.phone}</span>
+                    </>
+                  )}
+                  {!selectedMarketplaceListing.mine && selectedMarketplaceListing.seller.email && (
+                    <a
+                      className="button button-outline"
+                      href={`mailto:${selectedMarketplaceListing.seller.email}?subject=${encodeURIComponent(selectedMarketplaceListing.name)}`}
+                    >
+                      Send an email
+                    </a>
+                  )}
+                  {!selectedMarketplaceListing.mine && !selectedMarketplaceListing.seller.phone && !selectedMarketplaceListing.seller.email && (
+                    <p className="listing-contact-unavailable">The seller has no contact method available.</p>
+                  )}
                 </div>
               </div>
             </div>

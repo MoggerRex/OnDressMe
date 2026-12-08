@@ -5620,3 +5620,282 @@
 .stage-share-button {
   background: #ffffff;
 }
+
+/* Closet compartido: tarjeta en el Lobby */
+.jam-lobby-panel { padding: 18px 20px; margin-bottom: 16px; display: grid; gap: 12px; }
+.jam-lobby-panel p { margin: 4px 0 0; opacity: 0.75; }
+.jam-invite {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+}
+
+/* Marketplace: pestañas, selector de prenda del armario y "Mis artículos" */
+.marketplace-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 22px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.marketplace-tab {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted, #6b6b60);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.marketplace-tab.is-active {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.marketplace-garment-picker {
+  margin-top: 17px;
+}
+
+.marketplace-garment-label {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.marketplace-garment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 188px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.marketplace-garment-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.marketplace-garment-option.is-selected {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.marketplace-garment-art {
+  display: grid;
+  height: 74px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--olive-pale);
+}
+
+.marketplace-garment-art img,
+.marketplace-garment-art svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.marketplace-garment-name {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-listings {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.my-listing {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.my-listing.is-sold {
+  opacity: 0.72;
+}
+
+.my-listing-art {
+  display: grid;
+  width: 84px;
+  height: 84px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--olive-pale);
+}
+
+.my-listing-art img,
+.my-listing-art svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.my-listing-copy h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.my-listing-copy p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.my-listing-hint {
+  margin-top: 4px !important;
+  opacity: 0.75;
+}
+
+.my-listing-status {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.my-listing-status-button {
+  padding: 8px 12px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.my-listing-status-button:last-child {
+  border-right: 0;
+}
+
+.my-listing-status-button.is-active {
+  background: var(--ink);
+  color: #fff;
+}
+
+.my-listing-status-button:disabled {
+  cursor: wait;
+}
+
+@media (max-width: 640px) {
+  .my-listing {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .my-listing-art {
+    width: 64px;
+    height: 64px;
+  }
+
+  .my-listing-status {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  .my-listing-status-button {
+    flex: 1;
+  }
+}
+
+.my-listing-delete {
+  color: #a4372b;
+}
+
+@media (max-width: 640px) {
+  .my-listing-delete {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+/* Marketplace: botón que abre el selector de prendas y el popup del selector */
+.marketplace-garment-choose {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.marketplace-garment-choose.has-garment {
+  justify-content: flex-start;
+  border-style: solid;
+  text-align: left;
+}
+
+.marketplace-garment-choose .marketplace-garment-art {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+}
+
+.marketplace-garment-choose-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.marketplace-garment-choose-copy span {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.garment-picker-dialog {
+  width: min(560px, 100%);
+  max-height: min(86vh, 680px);
+  overflow-y: auto;
+}
+
+.garment-picker-tabs {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.garment-picker-search {
+  margin: 12px 0;
+  width: 100%;
+}
+
+.garment-picker-grid {
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.garment-picker-grid .marketplace-garment-art {
+  height: 96px;
+}

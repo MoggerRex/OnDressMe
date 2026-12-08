@@ -53,7 +53,7 @@ function GarmentModel({ id, blob, onLoaded, onScene }) {
 }
 
 // The user's SAM 3D body with the garments of their wardrobe that are worn.
-function Avatar({ url, garments, onGarmentLoaded }) {
+export function Avatar({ url, garments, onGarmentLoaded }) {
   // Loaded garment scenes by id: a higher layer hides what it covers of a lower one.
   const [scenes, setScenes] = useState({});
   const handleScene = useCallback((id, scene) => {
@@ -83,7 +83,7 @@ function Avatar({ url, garments, onGarmentLoaded }) {
   );
 }
 
-function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColor, bodyMetrics }) {
+export function Mannequin({ shirtColor, pantsColor, accessoryColor, shoesColor, hatColor, bodyMetrics }) {
   const skinColor = '#d39a76';
   const bmi = bodyMetrics.weight / ((bodyMetrics.height / 100) ** 2);
   const heightScale = bodyMetrics.height / 173;

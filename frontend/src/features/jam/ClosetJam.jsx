@@ -1,0 +1,152 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, LogOut, UserPlus, UsersRound, X } from 'lucide-react';
+import JamStage from './JamStage.jsx';
+import { downloadJamAvatar, downloadJamGarment, inviteToJam } from '../../services/cloudStore.js';
+import './ClosetJam.css';
+
+// Descarga (una sola vez por versión) el maniquí y las prendas puestas de los demás miembros de la jam.
+function useRemoteLooks(members) {
+  const cache = useRef({ avatars: new Map(), garments: new Map() });
+  const [, bump] = useState(0);
+  const others = members.filter((member) => !member.you);
+  const signature = others.map((member) => (
+    `${member.id}:${member.avatarVersion}:${member.worn.map((item) => item.id).join(',')}`
+  )).join('|');
+
+  useEffect(() => {
+    let active = true;
+    const { avatars, garments } = cache.current;
+    const wanted = new Set();
+    const avatarTasks = [];
+    const garmentTasks = [];
+    // Se actualiza la pantalla apenas llega cada archivo (no al final de todos).
+    const done = () => { if (active) bump((n) => n + 1); };
+    for (const member of members.filter((item) => !item.you)) {
+      const avatarKey = `${member.id}:${member.avatarVersion}`;
+      wanted.add(avatarKey);
+      if (member.avatarVersion && !avatars.has(avatarKey)) {
+        avatars.set(avatarKey, null); // pedido en curso
+        avatarTasks.push(() => downloadJamAvatar(member.id).then((blob) => avatars.set(avatarKey, blob), () => avatars.delete(avatarKey)).then(done));
+      }
+      for (const item of member.worn) {
+        const key = `${member.id}:${item.id}`;
+        wanted.add(key);
+        if (!garments.has(key)) {
+          garments.set(key, null);
+          garmentTasks.push(() => downloadJamGarment(member.id, item.id).then((blob) => garments.set(key, blob), () => garments.delete(key)).then(done));
+        }
+      }
+    }
+    // Los avatares viejos se sueltan; las prendas se conservan mientras estés en la jam, así que si alguien se quita
+    // una prenda y se la vuelve a poner, aparece al instante sin descargarla otra vez.
+    for (const key of avatars.keys()) if (!wanted.has(key)) avatars.delete(key);
+    // Primero todos los maniquíes (para ver a la gente ya) y después las prendas, sin competir por el ancho de banda.
+    Promise.all(avatarTasks.map((run) => run())).then(() => Promise.all(garmentTasks.map((run) => run())));
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+
+  const { avatars, garments } = cache.current;
+  return (member) => ({
+    avatarBlob: avatars.get(`${member.id}:${member.avatarVersion}`) || null,
+    garments: member.worn
+      .map((item) => ({ id: item.id, type: item.type, blob: garments.get(`${member.id}:${item.id}`) }))
+      .filter((item) => item.blob),
+  });
+}
+
+// Sala del closet compartido: hasta 4 avatares lado a lado, tu clóset para vestirte y un panel con tus amigos.
+export default function ClosetJam({
+  jam, maxMembers, error, busy, onLeave, friends, avatarUrl, ownGarments, measurements,
+  wardrobe, isItemSelected, onToggleItem, renderGarmentCard,
+}) {
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [inviting, setInviting] = useState(null);
+  const [inviteNotice, setInviteNotice] = useState('');
+  const looks = useRemoteLooks(jam.members);
+  const memberIds = useMemo(() => new Set(jam.members.map((member) => member.id)), [jam.members]);
+  const invited = new Set(jam.invited);
+  const full = jam.members.length >= maxMembers;
+
+  async function invite(friend) {
+    setInviting(friend.id);
+    setInviteNotice('');
+    try {
+      await inviteToJam(friend.id);
+      setInviteNotice(`Invitation sent to ${friend.name}.`);
+    } catch (cause) {
+      setInviteNotice(cause.message);
+    } finally {
+      setInviting(null);
+    }
+  }
+
+  return (
+    <section className="jam-room" aria-labelledby="jam-heading">
+      <header className="jam-bar">
+        <div>
+          <p className="eyebrow">CLOSET COMPARTIDO</p>
+          <h1 id="jam-heading">Shared closet <span className="jam-count">{jam.members.length}/{maxMembers}</span></h1>
+        </div>
+        <div className="jam-bar-actions">
+          <button className="button button-outline" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+            <UserPlus size={15} /> Invite friends
+          </button>
+          <button className="button jam-leave-button" type="button" disabled={busy} onClick={onLeave}>
+            <LogOut size={15} /> Leave jam
+          </button>
+        </div>
+      </header>
+      {error && <p className="inline-notice error-notice" role="alert">{error}</p>}
+
+      <div className="jam-stage" aria-label="Shared closet avatars">
+        <JamStage
+          members={jam.members}
+          avatarUrl={avatarUrl}
+          ownGarments={ownGarments}
+          measurements={measurements}
+          looks={looks}
+        />
+      </div>
+
+      <div className="jam-wardrobe">
+        <h2>Your closet</h2>
+        <div className="jam-garment-row">
+          {wardrobe.map((item) => renderGarmentCard(item, isItemSelected(item), () => onToggleItem(item)))}
+          {wardrobe.length === 0 && <p className="empty-state">Add 3D garments to your closet to dress your avatar here.</p>}
+        </div>
+      </div>
+
+      <aside className={`jam-panel${panelOpen ? ' is-open' : ''}`} aria-label="Invite friends" aria-hidden={!panelOpen} inert={!panelOpen}>
+        <div className="jam-panel-head">
+          <h2><UsersRound size={17} /> Friends</h2>
+          <button className="icon-button" type="button" aria-label="Close friends panel" onClick={() => setPanelOpen(false)}><X size={17} /></button>
+        </div>
+        {inviteNotice && <p className="inline-notice" role="status">{inviteNotice}</p>}
+        <ul className="jam-friend-list">
+          {friends.map((friend) => {
+            const inside = memberIds.has(friend.id);
+            const pending = invited.has(friend.id);
+            return (
+              <li key={friend.id}>
+                <div><strong>{friend.name}</strong><span>@{friend.username}</span></div>
+                {inside ? <span className="jam-friend-state"><Check size={14} /> In the jam</span> : (
+                  <button
+                    className="button button-small"
+                    type="button"
+                    disabled={full || inviting === friend.id}
+                    onClick={() => invite(friend)}
+                  >
+                    {pending ? 'Invite again' : 'Invite'}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {friends.length === 0 && <p className="lobby-empty">You have no connections yet. Add friends in the Lobby.</p>}
+        {full && <p className="lobby-empty">The jam is full ({maxMembers} people).</p>}
+      </aside>
+    </section>
+  );
+}
