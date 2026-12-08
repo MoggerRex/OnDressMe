@@ -29,6 +29,9 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
+  UserRoundCheck,
+  UserRoundPlus,
+  UserRoundStar,
   UsersRound,
   UserGroup,
   X,
@@ -361,11 +364,15 @@ const CATEGORY_ITEM_TYPES = {
   Accessories: 'accessory',
 };
 
+// Quién vende una prenda: las publicadas desde la cuenta traen sellerId; las de ejemplo, solo el nombre.
+const sellerKeyOf = (listing) => listing.sellerId || listing.seller;
+const FOLLOWING_STORAGE_KEY = 'ondressme-market-following';
+
 const MARKETPLACE_SEED = [
-  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', price: 68, size: 'S', seller: 'Amara Lee', sellerPhone: '+12025550101', description: 'A classic wool blazer in very good condition, with a structured shape and timeless details.', condition: 'Very good' },
-  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', price: 42, size: 'M', seller: 'Naomi Brooks', sellerPhone: '+12025550102', description: 'Lightweight linen trousers with a relaxed wide-leg cut, perfect for warmer days.', condition: 'Like new' },
-  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', price: 35, size: 'M', seller: 'Luca Moretti', sellerPhone: '+12025550103', description: 'A soft merino layer in a versatile blue tone. Gently worn and ready for a new wardrobe.', condition: 'Very good' },
-  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
+  { id: 'listing-vintage-blazer', name: 'Vintage wool blazer', category: 'Outerwear', kind: 'blazer', color: '#765746', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic', 'Relaxed'], price: 68, size: 'S', seller: 'Amara Lee', sellerPhone: '+12025550101', description: 'A classic wool blazer in very good condition, with a structured shape and timeless details.', condition: 'Very good' },
+  { id: 'listing-linen-trousers', name: 'Linen wide-leg trousers', category: 'Bottoms', kind: 'trousers', color: '#c4b8a5', colorTone: 'Neutral', seasons: ['Spring', 'Summer'], styles: ['Relaxed', 'Classic'], price: 42, size: 'M', seller: 'Naomi Brooks', sellerPhone: '+12025550102', description: 'Lightweight linen trousers with a relaxed wide-leg cut, perfect for warmer days.', condition: 'Like new' },
+  { id: 'listing-knit-sweater', name: 'Soft merino knit', category: 'Tops', kind: 'knit', color: '#8094a0', colorTone: 'Cool', seasons: ['Autumn', 'Winter'], styles: ['Minimal', 'Relaxed'], price: 35, size: 'M', seller: 'Luca Moretti', sellerPhone: '+12025550103', description: 'A soft merino layer in a versatile blue tone. Gently worn and ready for a new wardrobe.', condition: 'Very good' },
+  { id: 'listing-leather-loafers', name: 'Leather loafers', category: 'Shoes', kind: 'loafers', color: '#654632', colorTone: 'Warm', seasons: ['Autumn', 'Winter'], styles: ['Classic'], price: 54, size: '38', seller: 'Sofia Reyes', sellerPhone: '+12025550104', description: 'Leather loafers with a polished finish and classic shape. Comfortable everyday pair.', condition: 'Good' },
 ];
 
 // Conexiones: personas reales de la base de datos. Cada una con sus iniciales y un tono fijo de la paleta.
@@ -1022,6 +1029,20 @@ export default function Main() {
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceListings, setMarketplaceListings] = useState(MARKETPLACE_SEED);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
+  const [marketSearchOpen, setMarketSearchOpen] = useState(false);
+  const [marketFavoritesOnly, setMarketFavoritesOnly] = useState(false); // el catálogo solo muestra las prendas con corazón
+  const [followingOpen, setFollowingOpen] = useState(false); // panel lateral con los vendedores que sigues en el Marketplace
+  const [followedSellers, setFollowedSellers] = useState(() => { // [{ key, name }]: solo del Marketplace, aparte de las conexiones del Lobby
+    try { return JSON.parse(localStorage.getItem(FOLLOWING_STORAGE_KEY)) || []; } catch { return []; }
+  });
+  const [marketSeller, setMarketSeller] = useState(null); // clave del vendedor cuyas prendas se muestran
+  const [followingQuery, setFollowingQuery] = useState('');
+  const [followingClosing, setFollowingClosing] = useState(false);
+  // categoría y filtros del Marketplace (aparte de los del clóset)
+  const [marketCategory, setMarketCategory] = useState('All');
+  const [marketColor, setMarketColor] = useState('Color');
+  const [marketSeason, setMarketSeason] = useState('Season');
+  const [marketStyle, setMarketStyle] = useState('Style');
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
   const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
   const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
@@ -1222,6 +1243,8 @@ export default function Main() {
 
       mobileNavOffsetRef.current = nextOffset;
       mobileNav.style.setProperty('--mobile-nav-offset', `${nextOffset}px`);
+      // el desenfoque de abajo (al buscar) baja y sube con el navbar: mismo avance, de 0 (visible) a 1 (escondido)
+      document.documentElement.style.setProperty('--mobile-nav-progress', String(maxOffset ? nextOffset / maxOffset : 0));
       setIsMobileNavVisible(nextOffset < maxOffset);
       previousScrollYRef.current = currentScrollY;
     }
@@ -1234,6 +1257,10 @@ export default function Main() {
       window.removeEventListener('resize', updateMobileNavVisibility);
     };
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(FOLLOWING_STORAGE_KEY, JSON.stringify(followedSellers));
+  }, [followedSellers]);
 
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
@@ -1333,6 +1360,10 @@ export default function Main() {
     setProfileScreenDirection('');
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
     setClosetEditMode(false); // salir del clóset cancela la edición
+    setMarketSearchOpen(false);
+    setFollowingOpen(false);
+    setFollowingClosing(false);
+    setMarketSeller(null);
     setSelectedClosetIds([]);
     setWardrobeFiltersOpen(false);
     setClosetNotice('');
@@ -2235,12 +2266,12 @@ export default function Main() {
     return <div className="page-heading">{trailing}</div>;
   }
 
-  function renderFilters() {
+  function renderFilters(market = false) {
     return (
       <div className="filter-row">
-        <FilterSelect label="Color filter" value={colorFilter} options={['Color', 'Warm', 'Cool', 'Neutral']} onChange={setColorFilter} />
-        <FilterSelect label="Season filter" value={seasonFilter} options={['Season', 'Spring', 'Summer', 'Autumn', 'Winter']} onChange={setSeasonFilter} />
-        <FilterSelect label="Style filter" value={styleFilter} options={['Style', 'Relaxed', 'Classic', 'Minimal']} onChange={setStyleFilter} />
+        <FilterSelect label="Color filter" value={market ? marketColor : colorFilter} options={['Color', 'Warm', 'Cool', 'Neutral']} onChange={market ? setMarketColor : setColorFilter} />
+        <FilterSelect label="Season filter" value={market ? marketSeason : seasonFilter} options={['Season', 'Spring', 'Summer', 'Autumn', 'Winter']} onChange={market ? setMarketSeason : setSeasonFilter} />
+        <FilterSelect label="Style filter" value={market ? marketStyle : styleFilter} options={['Style', 'Relaxed', 'Classic', 'Minimal']} onChange={market ? setMarketStyle : setStyleFilter} />
       </div>
     );
   }
@@ -2396,7 +2427,7 @@ export default function Main() {
     );
   }
 
-  function renderCategoryTabs(withHandle = false) {
+  function renderCategoryTabs(withHandle = false, market = false) {
     return (
       <div
         className={`wardrobe-controls${withHandle ? ' has-handle' : ''}`}
@@ -2409,7 +2440,7 @@ export default function Main() {
         onClickCapture={suppressWardrobeClick}
       >
         {withHandle && renderWardrobeHandle()}
-        <CategoryTabs categories={WARDROBE_CATEGORIES} active={activeCategory} onSelect={setActiveCategory} />
+        <CategoryTabs categories={market ? CATEGORIES : WARDROBE_CATEGORIES} active={market ? marketCategory : activeCategory} onSelect={market ? setMarketCategory : setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
           className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
@@ -2423,7 +2454,7 @@ export default function Main() {
         </button>
         {wardrobeFiltersOpen && (
           <div className="wardrobe-filters-panel" id="wardrobe-filters-panel">
-            {renderFilters()}
+            {renderFilters(market)}
           </div>
         )}
       </div>
@@ -2759,32 +2790,72 @@ export default function Main() {
   function renderMarketplace() {
     const query = marketplaceQuery.trim().toLowerCase();
     const visibleListings = marketplaceListings.filter((listing) => (
-      `${listing.name} ${listing.category} ${listing.seller}`.toLowerCase().includes(query)
+      (marketCategory === 'All' || listing.category === marketCategory)
+      && (!marketFavoritesOnly || savedMarketplaceIds.includes(listing.id))
+      && (!marketSeller || sellerKeyOf(listing) === marketSeller)
+      && `${listing.name} ${listing.category} ${listing.seller}`.toLowerCase().includes(query)
+      && (marketColor === 'Color' || listing.colorTone === marketColor)
+      && (marketSeason === 'Season' || listing.seasons?.includes(marketSeason))
+      && (marketStyle === 'Style' || listing.styles?.includes(marketStyle))
     ));
 
     return (
       <>
-      <section className="page-content marketplace-page" aria-labelledby="marketplace-heading">
+      <section className={`page-content marketplace-page${marketSearchOpen ? ' is-search-open' : ''}`} aria-labelledby="marketplace-heading">
         <div className="community-page-heading">
-          <div>
+          <div className="marketplace-title">
             <h1 id="marketplace-heading">Marketplace</h1>
           </div>
-          <span className="community-stat"><ShoppingBag size={16} /> {marketplaceListings.length} pieces listed</span>
+          <button
+            className={`community-stat market-fav-toggle${marketFavoritesOnly ? ' is-active' : ''}`}
+            type="button"
+            aria-pressed={marketFavoritesOnly}
+            aria-label={marketFavoritesOnly ? 'Show all pieces' : `Show only your ${savedMarketplaceIds.length} favorite pieces`}
+            onClick={() => setMarketFavoritesOnly((only) => !only)}
+          >
+            <Heart size={16} fill={marketFavoritesOnly ? 'currentColor' : 'none'} /> {savedMarketplaceIds.length}
+          </button>
+          <div className="search-control">
+            {marketSearchOpen && (
+              <label className="search-field">
+                <Search size={17} />
+                <input
+                  autoFocus
+                  type="search"
+                  aria-label="Search marketplace listings"
+                  value={marketplaceQuery}
+                  onChange={(event) => setMarketplaceQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      setMarketSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Search pieces"
+                />
+              </label>
+            )}
+            <button
+              className="icon-button search-toggle"
+              type="button"
+              aria-label={marketSearchOpen ? 'Close search' : 'Search marketplace'}
+              onClick={() => {
+                setMarketSearchOpen((open) => !open);
+                setMarketplaceQuery('');
+              }}
+            >
+              {marketSearchOpen ? <X size={19} /> : <Search size={19} />}
+            </button>
+          </div>
         </div>
 
-        <div className="marketplace-listings-heading">
-         
-          <label className="marketplace-search">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search marketplace listings"
-              placeholder="Search pieces"
-              value={marketplaceQuery}
-              onChange={(event) => setMarketplaceQuery(event.target.value)}
-            />
-          </label>
-        </div>
+        {renderCategoryTabs(false, true)}
+        {marketSeller && (
+          <p className="market-seller-chip">
+            Pieces from {followedSellers.find((seller) => seller.key === marketSeller)?.name || marketSeller}
+            <button type="button" aria-label="Show pieces from everyone" onClick={() => setMarketSeller(null)}><X size={13} /></button>
+          </p>
+        )}
 
         <div className="marketplace-grid">
           {visibleListings.map((listing) => {
@@ -2823,13 +2894,91 @@ export default function Main() {
                 >
                   <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
                 </button>
+                {listing.sellerId !== authUser.id && (
+                  <button
+                    className={`marketplace-follow-button${isFollowing(listing) ? ' is-following' : ''}`}
+                    type="button"
+                    aria-pressed={isFollowing(listing)}
+                    aria-label={`${isFollowing(listing) ? 'Unfollow' : 'Follow'} ${listing.seller}`}
+                    onClick={() => toggleFollowSeller(listing)}
+                  >
+                    {isFollowing(listing) ? <UserRoundCheck size={13} /> : <UserRoundPlus size={13} />}
+                  </button>
+                )}
               </article>
             );
           })}
-          {visibleListings.length === 0 && <p className="empty-state">No listings match your search.</p>}
+          {visibleListings.length === 0 && <p className="empty-state">{marketFavoritesOnly && !savedMarketplaceIds.length ? 'No favorite pieces yet.' : 'No listings match your search.'}</p>}
         </div>
         <p className="community-demo-note">Preview only: listings and photos stay in this browser session.</p>
       </section>
+      {followingOpen && (
+        <div
+          className={`following-backdrop${followingClosing ? ' is-closing' : ''}`}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) closeFollowing(); }}
+        >
+          <section className="following-panel" role="dialog" aria-modal="true" aria-labelledby="following-title">
+            <div className="following-heading">
+              <h2 id="following-title">Following</h2>
+              <button className="icon-button" type="button" onClick={closeFollowing} aria-label="Close following panel">
+                <X size={19} />
+              </button>
+            </div>
+            <label className="search-field following-search">
+              <Search size={17} />
+              <input
+                type="search"
+                aria-label="Search people you follow"
+                placeholder="Search sellers"
+                value={followingQuery}
+                onChange={(event) => setFollowingQuery(event.target.value)}
+              />
+            </label>
+            <div className="community-member-list">
+              {followedSellers
+                .filter((seller) => seller.name.toLowerCase().includes(followingQuery.trim().toLowerCase()))
+                .map((seller) => {
+                  const pieces = marketplaceListings.filter((listing) => sellerKeyOf(listing) === seller.key).length;
+                  return (
+                    <article className="community-member-card" key={seller.key}>
+                      <button
+                        className="following-row-open"
+                        type="button"
+                        onClick={() => { setMarketSeller(seller.key); setMarketCategory('All'); closeFollowing(); }}
+                      >
+                        <span className="community-member-avatar" style={{ '--member-accent': memberAccent(seller.name) }} aria-hidden="true">
+                          {memberInitials(seller.name)}
+                        </span>
+                        <span className="community-member-copy">
+                          <strong>{seller.name}</strong>
+                          <small>{pieces} {pieces === 1 ? 'piece' : 'pieces'} listed</small>
+                        </span>
+                      </button>
+                      <button
+                        className="button community-connect-button community-decline-button"
+                        type="button"
+                        aria-label={`Unfollow ${seller.name}`}
+                        title="Unfollow"
+                        onClick={() => {
+                          setFollowedSellers((current) => current.filter((other) => other.key !== seller.key));
+                          if (marketSeller === seller.key) setMarketSeller(null);
+                        }}
+                      >
+                        <UserRoundCheck size={14} />
+                      </button>
+                    </article>
+                  );
+                })}
+            </div>
+            {followedSellers.length === 0 && (
+              <p className="lobby-empty">You are not following any seller yet. Tap the follow button on a piece to find their items here faster.</p>
+            )}
+            {followedSellers.length > 0 && !followedSellers.some((seller) => seller.name.toLowerCase().includes(followingQuery.trim().toLowerCase())) && (
+              <p className="lobby-empty">No sellers match your search.</p>
+            )}
+          </section>
+        </div>
+      )}
       {marketplaceSellFormOpen && (
         <div className="dialog-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setMarketplaceSellFormOpen(false);
@@ -2956,6 +3105,25 @@ export default function Main() {
       </div>
       </>
     );
+  }
+
+  function isFollowing(listing) {
+    return followedSellers.some((seller) => seller.key === sellerKeyOf(listing));
+  }
+
+  function toggleFollowSeller(listing) {
+    const key = sellerKeyOf(listing);
+    setFollowedSellers((current) => (
+      current.some((seller) => seller.key === key)
+        ? current.filter((seller) => seller.key !== key)
+        : [...current, { key, name: listing.seller }]
+    ));
+  }
+
+  function closeFollowing() {
+    setFollowingQuery('');
+    setFollowingClosing(true);
+    setTimeout(() => { setFollowingOpen(false); setFollowingClosing(false); }, 220);
   }
 
   function renderMemberCard(person, note, actions) {
@@ -3485,7 +3653,7 @@ export default function Main() {
 
   return (
     <div
-      className={`app-shell${searchOpen && activeSection === 'closet' ? ' is-searching' : ''}`}
+      className={`app-shell${(searchOpen && activeSection === 'closet') || (marketSearchOpen && activeSection === 'marketplace') ? ' is-searching' : ''}`}
       onClickCapture={(event) => {
         // buscando en el closet, el header y el navbar quedan desenfocados: picarlos solo cierra la búsqueda
         if (!(searchOpen && activeSection === 'closet') || !event.target.closest('.site-header, .mobile-nav')) return;
@@ -3545,6 +3713,18 @@ export default function Main() {
               onClick={closetEditMode ? finishEditingCloset : startEditingCloset}
             >
               {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
+            </button>
+          )}
+          {activeSection === 'marketplace' && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Sellers you follow"
+              aria-haspopup="dialog"
+              title="Following"
+              onClick={() => { setFollowingClosing(false); setFollowingOpen(true); }}
+            >
+              <UserRoundStar size={19} />
             </button>
           )}
           {activeSection === 'profile' && !colorimetryOpen && (
@@ -3776,6 +3956,16 @@ export default function Main() {
                 <div className="listing-seller-contact">
                   <p className="eyebrow">SELLER / STORE</p>
                   <strong>{selectedMarketplaceListing.seller}</strong>
+                  {selectedMarketplaceListing.sellerId !== authUser.id && (
+                    <button
+                      className="button button-outline button-small listing-follow-button"
+                      type="button"
+                      aria-pressed={isFollowing(selectedMarketplaceListing)}
+                      onClick={() => toggleFollowSeller(selectedMarketplaceListing)}
+                    >
+                      {isFollowing(selectedMarketplaceListing) ? <><UserRoundCheck size={14} /> Following</> : <><UserRoundPlus size={14} /> Follow seller</>}
+                    </button>
+                  )}
                   {selectedMarketplaceListing.sellerPhone
                     ? (
                       <>
@@ -3799,7 +3989,7 @@ export default function Main() {
       )}
 
       {bodyPromptOpen && !profileEditorOpen && (
-        <div className="dialog-backdrop body-prompt-backdrop">
+        <div className="dialog-backdrop body-prompt-backdrop is-centered">
           <section className="profile-dialog body-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="body-prompt-title">
             <span className="body-prompt-icon"><UserRound size={26} /></span>
             <h2 id="body-prompt-title">Let's build your mannequin</h2>

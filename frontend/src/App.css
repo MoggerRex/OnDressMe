@@ -5888,3 +5888,324 @@
   padding: 0 9px;
   font-size: 11px;
 }
+
+/* Buscar (clóset y Marketplace): además del header y el navbar, el contenido que pasa por detrás de ellos también se
+   desenfoca con un degradado, para enfocar solo lo que queda entre los dos. No tapa ni bloquea las prendas. */
+.app-shell.is-searching::before {
+  content: "";
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 96px;
+  background: rgb(250 249 245 / 18%);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .app-shell.is-searching::before,
+:root[data-theme="dark"] .app-shell.is-searching::after {
+  background: rgb(0 0 0 / 18%);
+}
+
+@media (max-width: 640px) {
+  .app-shell.is-searching::after {
+    content: "";
+    position: fixed;
+    z-index: 9;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 128px;
+    background: rgb(250 249 245 / 18%);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+    mask-image: linear-gradient(to top, #000 55%, transparent);
+    pointer-events: none;
+  }
+
+  /* la lupa abierta ocupa todo el ancho disponible: su borde izquierdo queda alineado con las tarjetas, simétrico con la X */
+  .closet-page.is-search-open .search-field,
+  .marketplace-page.is-search-open .search-field {
+    width: 100%;
+    max-width: none;
+    flex: 1 1 auto;
+  }
+}
+
+/* Marketplace: título a la izquierda; contador y lupa arriba a la derecha (como en el clóset) */
+.community-page-heading {
+  align-items: center;
+}
+
+.community-page-heading > .community-stat {
+  margin-left: auto;
+}
+
+.community-page-heading > .search-control {
+  flex: 0 0 auto;
+}
+
+.marketplace-page.is-search-open .community-page-heading {
+  gap: 0;
+}
+
+.marketplace-page.is-search-open .marketplace-title,
+.marketplace-page.is-search-open .community-stat {
+  display: none;
+}
+
+.marketplace-page.is-search-open .community-page-heading > .search-control {
+  flex: 1 1 0;
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  /* en celular el contador del Marketplace queda solo con el número para que la lupa quepa dentro del margen */
+  .community-page-heading > .community-stat .community-stat-label {
+    display: none;
+  }
+}
+
+/* Marketplace: corazón (contador y filtro de favoritas) y botón de personas que sigues */
+.community-page-heading > .market-fav-toggle {
+  min-height: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+/* activo: como el hover de los botones oscuros (fondo negro, ícono blanco); sin :hover real para que no se quede pegado al soltar */
+.community-page-heading > .market-fav-toggle.is-active {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .community-page-heading > .market-fav-toggle.is-active {
+  border-color: #f2f2f2;
+  background: #f2f2f2;
+  color: #111111;
+}
+
+.community-page-heading > .market-following-button {
+  flex: 0 0 auto;
+}
+
+.marketplace-page.is-search-open .market-following-button {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .community-page-heading {
+    gap: 8px;
+  }
+
+  .community-page-heading h1 {
+    font-size: 28px;
+  }
+
+  /* el desenfoque de abajo baja y sube con el navbar, al ritmo del scroll (--mobile-nav-progress: 0 visible, 1 escondido) */
+  .app-shell.is-searching::after {
+    bottom: -2px;
+    height: 150px;
+    backdrop-filter: blur(9px);
+    -webkit-mask-image: linear-gradient(to top, #000 62%, transparent);
+    mask-image: linear-gradient(to top, #000 62%, transparent);
+    transform: translate3d(0, calc(var(--mobile-nav-progress, 0) * 100%), 0);
+    will-change: transform;
+  }
+}
+
+/* Panel de personas que sigues: sale desde la derecha */
+.following-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(32 34 29 / 38%);
+  backdrop-filter: blur(3px);
+  animation: following-fade .22s ease both;
+}
+
+.following-backdrop.is-closing {
+  animation: following-fade .22s ease reverse both;
+}
+
+.following-panel {
+  display: flex;
+  width: min(380px, 88vw);
+  height: 100dvh;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -18px 0 50px rgb(22 24 19 / 18%);
+  animation: following-slide .26s cubic-bezier(.22, .8, .3, 1) both;
+}
+
+.following-backdrop.is-closing .following-panel {
+  animation: following-slide .22s ease-in reverse both;
+}
+
+.following-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.following-heading h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+}
+
+@keyframes following-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes following-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Vendedores que sigues en el Marketplace */
+.market-following-button { display: none; }
+
+.marketplace-card { position: relative; }
+
+.marketplace-follow-button {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.marketplace-follow-button.is-following {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .marketplace-follow-button.is-following {
+  border-color: #f2f2f2;
+  background: #f2f2f2;
+  color: #111111;
+}
+
+.listing-follow-button {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+.market-seller-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.market-seller-chip button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  cursor: pointer;
+}
+
+.following-panel .following-search {
+  width: 100%;
+  max-width: none;
+  flex: 0 0 auto;
+}
+
+.following-row-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+/* Aviso de primer ingreso: cuadro centrado en la pantalla (no sale desde abajo) */
+.profile-dialog.body-prompt-dialog {
+  width: min(100%, 420px);
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
+  padding: 24px 22px 20px;
+}
+
+/* Buscando (clóset y Marketplace): la barra de búsqueda se queda fija arriba al bajar, para buscar o cerrarla sin subir */
+.closet-page.is-search-open .page-heading,
+.marketplace-page.is-search-open .community-page-heading {
+  position: sticky;
+  z-index: 22;
+  top: 0;
+  margin-top: -10px;
+  padding: 10px 0;
+  background: var(--canvas);
+}
+
+/* Tema oscuro: el "+" de subir prenda (clóset y Marketplace) y la lupa llevan fondo #232323 con el ícono blanco */
+:root[data-theme="dark"] .closet-add-button,
+:root[data-theme="dark"] .closet-add-button:hover,
+:root[data-theme="dark"] .icon-button.search-toggle {
+  border-color: #232323;
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .closet-add-button:active {
+  border-color: #3a3a3a;
+  background: #333333;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .icon-button.search-toggle:hover {
+  color: #ffffff;
+}
+
+/* Tema oscuro: el "+" lleva un borde gris (el de las tarjetas) para distinguirse de lo que queda detrás */
+:root[data-theme="dark"] .closet-add-button,
+:root[data-theme="dark"] .closet-add-button:hover,
+:root[data-theme="dark"] .closet-add-button:active {
+  border-color: var(--line-strong);
+}
