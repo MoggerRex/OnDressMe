@@ -241,6 +241,10 @@ export default function MannequinCanvas({
       dpr={[1, 1.7]}
       shadows
       gl={{ antialias: true, alpha: true }}
+      // Medir con offsetWidth/offsetHeight (no con getBoundingClientRect) y sin re-medir al hacer scroll: con el panel de ropa
+      // subido el lienzo lleva transform: scale(), y getBoundingClientRect devolvía el tamaño ya reducido. Al primer scroll
+      // el lienzo se encogía dos veces y el maniquí se desplazaba.
+      resize={{ scroll: false, offsetSize: true }}
     >
       <StudioFraming />
       <ambientLight color={lighting.ambientColor} intensity={lighting.ambient} />
