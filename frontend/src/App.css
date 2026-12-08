@@ -6131,6 +6131,42 @@
   html:has(.studio-page.is-wardrobe-collapsed:not(.is-wardrobe-moving)) {
     overflow: hidden;
   }
+
+  /* Panel subido: la página queda fija a la pantalla y solo la cuadrícula de prendas se desplaza por dentro; el panel ya
+     no puede arrastrar la página (ni el escenario) hacia arriba al hacer scroll */
+  html:has(.studio-page.is-wardrobe-lifted) {
+    overflow: hidden;
+  }
+
+  .studio-page.is-wardrobe-lifted {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 38px);
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .studio-page.is-wardrobe-lifted > .studio-stage {
+    flex: none;
+  }
+
+  .studio-page.is-wardrobe-lifted > .studio-wardrobe {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .studio-page.is-wardrobe-lifted .studio-garment-grid {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+    grid-auto-rows: max-content;
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
 }
 
 /* Primer ingreso sin cuerpo cargado */

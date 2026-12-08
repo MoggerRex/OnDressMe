@@ -2450,6 +2450,9 @@ export default function Main() {
   function setLift(value) {
     liftRef.current = value;
     studioPageRef.current?.style.setProperty('--lift', String(value));
+    // Panel subido: la página no se desplaza (solo la cuadrícula de prendas, por dentro), así el panel no se mueve más
+    if (value > 0 && window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+    studioPageRef.current?.classList.toggle('is-wardrobe-lifted', value > 0);
   }
 
   function animateLift(target) {
