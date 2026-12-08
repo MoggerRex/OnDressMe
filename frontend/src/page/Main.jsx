@@ -3188,15 +3188,6 @@ export default function Main() {
           <span className="community-stat"><UsersRound size={17} /> {connections.friends.length} connections</span>
         </div>
 
-        <div className="lobby-intro">
-          <div>
-            <p className="eyebrow">STYLE IS BETTER TOGETHER</p>
-            <h2>Find your people. Plan your next look.</h2>
-            <p>Connect with the community and organize outfits for whatever is next.</p>
-          </div>
-          <span className="lobby-intro-icon"><UsersRound size={27} /></span>
-        </div>
-
         {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
 
         <div className="lobby-layout">
@@ -3221,9 +3212,6 @@ export default function Main() {
 
             <section className="lobby-panel" aria-labelledby="community-members-heading">
               <div className="lobby-panel-heading">
-                <div>
-                  <h2 id="community-members-heading">People to connect with</h2>
-                </div>
                 {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
               </div>
               <label className="marketplace-search lobby-search">
