@@ -1052,6 +1052,7 @@ export default function Main() {
   const studioPageRef = useRef(null);
   const collapseRef = useRef(0); // 0 = panel abierto, 1 = oculto (se anima entre los dos)
   const collapseFrameRef = useRef(0);
+  const liftRef = useRef(0); // 0 = normal, 1 = panel de ropa subido (el maniquí se encoge para dejarle más espacio)
   const collapseScrollRef = useRef(0); // scroll de la página al abrir el gesto: se recorre a 0 al ocultar y se restaura al abrir
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
@@ -2441,6 +2442,29 @@ export default function Main() {
     if (collapseScrollRef.current > 0) window.scrollTo({ top: collapseScrollRef.current * (1 - value), behavior: 'instant' });
   }
 
+  function liftTravel() {
+    return Math.max(60, Math.min(window.innerWidth * 1.1, 435) - 130);
+  }
+
+  function setLift(value) {
+    liftRef.current = value;
+    studioPageRef.current?.style.setProperty('--lift', String(value));
+  }
+
+  function animateLift(target) {
+    cancelAnimationFrame(collapseFrameRef.current);
+    const from = liftRef.current;
+    const duration = 120 + 260 * Math.abs(target - from);
+    const t0 = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - t0) / duration);
+      setLift(from + (target - from) * (1 - (1 - progress) ** 3));
+      if (progress < 1) collapseFrameRef.current = requestAnimationFrame(tick);
+      else studioPageRef.current?.classList.remove('is-wardrobe-moving');
+    };
+    collapseFrameRef.current = requestAnimationFrame(tick);
+  }
+
   function collapseTravel() {
     const expandedStage = Math.min(window.innerWidth * 1.1, 435) + 24;
     return Math.max(80, window.innerHeight - 72 - expandedStage - COLLAPSE_PEEK);
@@ -2484,7 +2508,7 @@ export default function Main() {
           wardrobeHandleRef.current = {
             pointerId: event.pointerId,
             startY: event.clientY,
-            startCollapse: collapseRef.current,
+            startCollapse: collapseRef.current - liftRef.current, // negativo = panel subido
             travel: collapseTravel(),
             lastY: event.clientY,
             lastT: performance.now(),
@@ -2501,12 +2525,19 @@ export default function Main() {
           gesture.lastT = now;
           const next = gesture.startCollapse + (event.clientY - gesture.startY) / gesture.travel;
           setCollapse(Math.min(1, Math.max(0, next)));
+          setLift(Math.min(1, Math.max(0, -next * gesture.travel / liftTravel())));
         }}
         onPointerUp={(event) => {
           const gesture = wardrobeHandleRef.current;
           if (!gesture || gesture.pointerId !== event.pointerId) return;
           wardrobeHandleRef.current = null;
           const moved = Math.abs(event.clientY - gesture.startY);
+          if (liftRef.current > 0) {
+            // panel subido: se queda arriba si se subió más de la mitad (o rápido); si no, vuelve
+            const keep = moved >= 6 && (gesture.velocity < -0.5 || (liftRef.current > 0.5 && gesture.velocity < 0.5));
+            animateLift(keep ? 1 : 0);
+            return;
+          }
           let target;
           if (moved < 6) target = gesture.startCollapse > 0.5 ? 0 : 1; // toque: alterna
           else if (Math.abs(gesture.velocity) > 0.5) target = gesture.velocity > 0 ? 1 : 0; // deslizó rápido

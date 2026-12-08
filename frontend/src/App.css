@@ -6028,6 +6028,7 @@
 @media (max-width: 640px) {
   .studio-page {
     --collapse: 0;
+    --lift: 0;
     --fade: clamp(0, calc((1 - var(--collapse)) / .35), 1); /* 1 mientras el panel está conectado; baja a 0 al separarse */
   }
 
@@ -6081,7 +6082,8 @@
   /* El escenario crece hasta el borde inferior y el lienzo cubre todo el fondo gris (el maniquí conserva su tamaño: ver
      StudioFraming en MannequinScene.jsx) */
   .studio-page .studio-stage {
-    height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse));
+    min-height: 0;
+    height: calc(min(110vw, 435px) + 24px + (100dvh - 72px - min(110vw, 435px) - 24px) * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px));
   }
 
   /* El lienzo 3D mide siempre lo mismo (todo el alto del escenario abierto) y el escenario lo recorta: no se redimensiona
@@ -6090,7 +6092,8 @@
   .studio-page .stage-canvas {
     --stage-open: calc(min(110vw, 435px) + 24px);
     --stage-full: calc(100dvh - 72px);
-    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse));
+    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px) / 2);
+    transform: scale(calc(1 - var(--lift) * .6));
     right: -10px;
     bottom: auto;
     left: -10px;
@@ -6110,6 +6113,7 @@
   /* La franja fija de arriba (barrita + categorías) tiene su propio fondo: al hacer scroll el contenido pasa por debajo sin
      solaparse, y se desvanece igual que el panel al ocultarlo */
   .studio-page > .studio-wardrobe .wardrobe-controls {
+    top: calc(max(365px, min(110vw, 435px)) - var(--lift) * (min(110vw, 435px) - 130px));
     background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
   }
 
@@ -6622,4 +6626,24 @@
   width: min(100%, 560px);
   max-height: calc(100dvh - 40px);
   border-radius: 14px;
+}
+
+/* iPhone: el zoom al enfocar campos se evita con maximum-scale=1 en el viewport (index.html), sin cambiar el tamaño de letra */
+html {
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+/* Franja fija pegada al borde superior con el color del encabezado: Safari tiñe la barra de estado (hora, batería) con el
+   color de lo que hay en el borde de arriba; así siempre es el del encabezado y no el del escenario o los paneles */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: 2147483000;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: var(--canvas);
+  pointer-events: none;
 }
