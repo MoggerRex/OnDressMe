@@ -6132,25 +6132,25 @@
     overflow: hidden;
   }
 
-  /* Panel subido: la página queda fija a la pantalla y solo la cuadrícula de prendas se desplaza por dentro; el panel ya
-     no puede arrastrar la página (ni el escenario) hacia arriba al hacer scroll */
-  html:has(.studio-page.is-wardrobe-lifted) {
+  /* Studio en celular: la página queda fija a la pantalla (sin scroll general) y solo la cuadrícula de prendas del panel se
+     desplaza por dentro. Así el escenario y el maniquí nunca se mueven al hacer scroll en la ropa. Mientras el panel se
+     oculta o se muestra (is-wardrobe-moving / collapsed) se conserva el comportamiento anterior. */
+  html:has(.studio-page) {
     overflow: hidden;
   }
 
-  .studio-page.is-wardrobe-lifted {
+  .studio-page:not(.is-wardrobe-collapsed):not(.is-wardrobe-moving) {
     display: flex;
     flex-direction: column;
     height: calc(100dvh - 38px);
     padding-bottom: 0;
-    overflow: hidden;
   }
 
-  .studio-page.is-wardrobe-lifted > .studio-stage {
+  .studio-page:not(.is-wardrobe-collapsed):not(.is-wardrobe-moving) > .studio-stage {
     flex: none;
   }
 
-  .studio-page.is-wardrobe-lifted > .studio-wardrobe {
+  .studio-page:not(.is-wardrobe-collapsed):not(.is-wardrobe-moving) > .studio-wardrobe {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -6158,7 +6158,7 @@
     padding-bottom: 0;
   }
 
-  .studio-page.is-wardrobe-lifted .studio-garment-grid {
+  .studio-page:not(.is-wardrobe-collapsed):not(.is-wardrobe-moving) .studio-garment-grid {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
