@@ -2535,6 +2535,9 @@ export default function Main() {
           if (liftRef.current > 0) {
             // panel subido: se queda arriba si se subió más de la mitad (o rápido); si no, vuelve
             const keep = moved >= 6 && (gesture.velocity < -0.5 || (liftRef.current > 0.5 && gesture.velocity < 0.5));
+            // Si venía oculto (marcado como colapsado) y de un solo gesto se subió, el panel ya no está oculto: sin esto
+            // el contenido seguía con visibility:hidden y la página sin scroll (panel en blanco).
+            if (wardrobeCollapsed) flushSync(() => setWardrobeCollapsed(false));
             animateLift(keep ? 1 : 0);
             return;
           }

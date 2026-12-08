@@ -5455,7 +5455,7 @@
   }
 
   .studio-wardrobe {
-    min-height: calc(100dvh - 60px - min(110vw, 435px));
+    min-height: calc(100dvh - 60px - min(110vw, 435px) + var(--lift, 0) * (min(110vw, 435px) - 130px)); /* con el panel subido el escenario mide menos: el panel crece hasta el borde inferior */
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
 }
