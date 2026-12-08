@@ -479,6 +479,15 @@
   background: transparent;
 }
 
+.header-context-slot {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+}
+
 .header-context-action:hover,
 .header-context-action.is-active {
   border-color: transparent;
@@ -3641,6 +3650,10 @@
     display: none;
   }
 
+  .header-context-slot:empty {
+    display: none;
+  }
+
   .app-main {
     width: auto;
     margin: 0 16px;
@@ -5259,6 +5272,15 @@
 .desktop-nav-item { white-space: nowrap; flex-shrink: 0; }
 
 @media (min-width: 641px) and (max-width: 860px) {
+  .site-header { gap: 12px; }
+  .desktop-nav {
+    width: 280px;
+    flex: 0 0 280px;
+  }
+  .desktop-nav.is-store-nav {
+    width: 160px;
+    flex-basis: 160px;
+  }
   .desktop-nav-item { padding: 0 11px; }
   .desktop-nav-item:not(.is-active) .desktop-nav-label {
     position: absolute;

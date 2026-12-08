@@ -3500,63 +3500,65 @@ export default function Main() {
           <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />
           <span className="wordmark-name">OnDressMe</span>
         </button>
-        <nav className="desktop-nav" aria-label="Main navigation">
+        <nav className={`desktop-nav${authUser.role === 'store' ? ' is-store-nav' : ''}`} aria-label="Main navigation">
           {visibleSections.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)} aria-label={label} title={label}>
               <Icon size={16} /><span className="desktop-nav-label">{label}</span>
             </button>
           ))}
         </nav>
-        {activeSection === 'studio' && (
-          <button
-            className="icon-button header-context-action"
-            type="button"
-            aria-label="Go to Lobby"
-            title="Lobby"
-            onClick={() => navigateTo('lobby')}
-          >
-            <UserGroup size={19} />
-            {connections.incoming.length > 0 && (
-              <span className="header-badge" aria-label={`${connections.incoming.length} connection requests`}>
-                {connections.incoming.length}
-              </span>
-            )}
-          </button>
-        )}
-        {activeSection === 'lobby' && (
-          <button
-            className="icon-button header-context-action"
-            type="button"
-            aria-label="Return to 3D view"
-            title="3D view"
-            onClick={() => navigateTo('studio')}
-          >
-            <ArrowLeft size={19} />
-          </button>
-        )}
-        {activeSection === 'closet' && (
-          <button
-            className={`icon-button header-context-action${closetEditMode ? ' is-active' : ''}`}
-            type="button"
-            aria-pressed={closetEditMode}
-            aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
-            title={closetEditMode ? 'Done' : 'Edit clothes'}
-            onClick={closetEditMode ? finishEditingCloset : startEditingCloset}
-          >
-            {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
-          </button>
-        )}
-        {activeSection === 'profile' && !colorimetryOpen && (
-          <button
-            className="icon-button header-context-action"
-            type="button"
-            aria-label="Edit profile"
-            title="Edit profile"
-            onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
-          >
-            <Settings size={19} />
-          </button>
-        )}
+        <div className="header-context-slot">
+          {activeSection === 'studio' && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Go to Lobby"
+              title="Lobby"
+              onClick={() => navigateTo('lobby')}
+            >
+              <UserGroup size={19} />
+              {connections.incoming.length > 0 && (
+                <span className="header-badge" aria-label={`${connections.incoming.length} connection requests`}>
+                  {connections.incoming.length}
+                </span>
+              )}
+            </button>
+          )}
+          {activeSection === 'lobby' && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Return to 3D view"
+              title="3D view"
+              onClick={() => navigateTo('studio')}
+            >
+              <ArrowLeft size={19} />
+            </button>
+          )}
+          {activeSection === 'closet' && (
+            <button
+              className={`icon-button header-context-action${closetEditMode ? ' is-active' : ''}`}
+              type="button"
+              aria-pressed={closetEditMode}
+              aria-label={closetEditMode ? 'Finish editing closet' : 'Edit closet clothes'}
+              title={closetEditMode ? 'Done' : 'Edit clothes'}
+              onClick={closetEditMode ? finishEditingCloset : startEditingCloset}
+            >
+              {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
+            </button>
+          )}
+          {activeSection === 'profile' && !colorimetryOpen && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Edit profile"
+              title="Edit profile"
+              onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
+            >
+              <Settings size={19} />
+            </button>
+          )}
+        </div>
         <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
           <ProfileAvatar photo={profilePhoto} name={profile.name} />
         </button>
