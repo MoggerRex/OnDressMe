@@ -198,7 +198,9 @@ VITE_API_BASE_URL=/color
 npm run dev
 ```
 
-Abre <http://127.0.0.1:5173>. El proxy manda `/data` a :8002, `/sam3d` a :8000 y `/color` a :8001.
+Abre <http://127.0.0.1:5173>. El proxy manda `/data` a :8002, `/sam3d` a :8000 (o al coordinador
+de :8002 en modo central) y `/color` a :8001. Mantén `VITE_SAM3D_URL=/sam3d`: así el navegador usa el
+proxy y no intenta conectarse a `127.0.0.1:8000` desde el dispositivo que abre la página.
 Si alguna API corre en otra computadora, cambia su destino en `frontend/vite.config.js`
 (`/data` también se puede redirigir con la variable `ONDRESSME_DATA_API`).
 
@@ -218,9 +220,22 @@ vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
 ## 9. Usarlo desde el celular u otra computadora
 
 - **Misma red:** `npm run dev -- --host` y abre `http://<IP de la computadora>:5173`.
-- **Desde internet:** un túnel de Cloudflare (`cloudflared tunnel --url http://127.0.0.1:5173`). Ya está
-  permitido en `vite.config.js` (`.trycloudflare.com`). Con HTTPS, pon `COOKIE_SECURE=true` en
-  `base de datos/.env` y reinicia la API de datos.
+- **Desde internet:** un túnel de Cloudflare. Ya está permitido en `vite.config.js` (`.trycloudflare.com`).
+  Con HTTPS, pon `COOKIE_SECURE=true` en `base de datos/.env` y reinicia la API de datos.
+  - **Recomendado, versión compilada** (~0.4 MB por dispositivo, carga en segundos): en `frontend`,
+    `npm run share` (compila, sirve en `127.0.0.1:4173` con el mismo proxy `/data`, `/sam3d`, `/color` y
+    recompila sola al guardar cambios) y en otra terminal `cloudflared tunnel --url http://127.0.0.1:4173`.
+    No usa la caché de Vite, así que `--force` no la afecta.
+  - **Modo dev** (`npm run dev`, túnel a `:5173`): sirve cientos de módulos (`@react-three/drei` pesa ~10 MB
+    sin comprimir). `frontend/vite-compress.js` (activo en `vite.config.js`) los comprime con brotli/gzip:
+    la primera carga baja de ~29 MB a ~5 MB, y las siguientes salen de la caché del navegador.
+  - No uses `npm run dev -- --force` salvo que haga falta: borra la caché de dependencias y el navegador
+    vuelve a bajar ~30 MB (la primera carga puede bajar `drei` dos veces, porque Vite reoptimiza al descubrir
+    dependencias nuevas). Con `npm run dev` normal las dependencias quedan en caché un año (`immutable`).
+  - No arranques dos servidores de Vite desde la misma carpeta `frontend`: comparten la caché
+    `node_modules/.vite`, y uno re-optimiza las dependencias del otro (cambian los hashes y la página
+    del primero carga a medias o muy lenta).
+  - Si el link nuevo no abre en tu PC pero sí en el celular, es la caché negativa de DNS: `ipconfig /flushdns`.
 
 ## 10. Problemas comunes
 
@@ -232,5 +247,62 @@ vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
 | Error 401/403 al bajar el modelo | Falta el acceso en Hugging Face o no hiciste `hf auth login`. |
 | La complexión o el busto no cambian | Faltan los `.onnx` (paso 5.4). |
 | `No se encontró Blender` | Instala Blender 4.2 o define `ONDRESSME_BLENDER_PATH`. |
+| La página dice «No worker is connected…» | Modo central sin workers vivos y sin servidor 3D local: conecta un worker o arranca el servidor 3D de la central. |
+| Un worker sale «Offline» con «token» | El `WORKER_TOKEN` del worker no es el de la central. |
 | Puerto 3307 ocupado | Cambia `MYSQL_PORT` en `base de datos/.env` y el puerto de la API. |
 | Tras restaurar el respaldo los acentos salen mal | El volcado se hizo con `>` de PowerShell: repítelo con `cmd /c` (paso 4). |
+
+## 11. Varias computadoras: central + workers (opcional)
+
+Todo lo anterior es el **modo local** (una sola computadora) y sigue funcionando igual. Para repartir la
+generación de avatares y ropa entre varias computadoras de la misma cuenta de Tailscale, mira
+[modo-central-workers.md](modo-central-workers.md) (arquitectura, flujo y seguridad). Resumen:
+
+| Rol | Instala (de esta guía) | Arranca |
+|---|---|---|
+| **Frontend + túnel** | paso 7 y `cloudflared` | `npm run dev` con `ONDRESSME_MODE=central`, `ONDRESSME_DATA_API=http://<IP Tailscale de la central>:8002` y `VITE_SAM3D_URL=/sam3d`; `cloudflared` |
+| **Central** | pasos 3 y 4 (y 5 si quieres que también sea respaldo) | MySQL + API de datos con `ONDRESSME_MODE=central` (IP Tailscale: `--host <IP>`) |
+| **Worker** | solo el paso 5 (servidor 3D) | `python run_server.py` en modo worker |
+
+**Central** (`base de datos/.env`, ver `.env.example`):
+
+```
+ONDRESSME_MODE=central
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<la contraseña del admin>
+WORKER_TOKEN=<token compartido>
+```
+
+Si la base ya existía, aplica una vez el script nuevo y reinicia la API:
+
+```powershell
+cd "base de datos"
+Get-Content "mysql/init/04-workers-admin.sql" -Raw | docker exec -i ondressme-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot ondressme'
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn api.main:app --host <IP Tailscale de la central> --port 8002
+```
+
+(`httpx` es la dependencia nueva de la API.) Con `--host <IP Tailscale>` la API queda alcanzable por la red
+privada; si el frontend corre en la misma computadora, `127.0.0.1` basta.
+
+**Worker** (`backend-sam3d/.env`, copia de `.env.example`): el mismo `WORKER_TOKEN`, y `WORKER_BIND_IP` con la IP
+Tailscale de esa computadora (la ves en el menú de Tailscale). Abre el puerto 8000 al firewall solo para
+Tailscale. Arranque (entorno `sam3d` activo, desde `backend-sam3d`):
+
+```powershell
+python run_server.py
+```
+
+Comprueba desde la central: `curl -H "X-Worker-Token: <token>" http://<IP del worker>:8000/worker/health`.
+
+**Agregar el worker:** abre la página, entra con el usuario `admin` (y su contraseña del `.env`) y en la ventana
+*Workers* agrega la IP. Cuando se vea «Connected», ya recibe trabajos. Quitar o pausar se hace en la misma
+ventana.
+
+Sin workers conectados la central usa su propio servidor 3D (`LOCAL_3D_URL`), así que no se pierde nada si
+todos se apagan.
+
+**Computadora de respaldo de la base:** un worker puede guardar una copia completa de la base y de
+`almacenamiento/` (con su propio MySQL de los pasos 3). Se envía o se trae con
+`python -m respaldo enviar|traer`; reescribe la otra por completo. Detalle y requisitos en
+[modo-central-workers.md](modo-central-workers.md#respaldo-de-la-base-entre-computadoras).

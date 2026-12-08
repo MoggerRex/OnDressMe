@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
-from api.config import COOKIE_SECURE, SESSION_DAYS
+from api.config import ADMIN_PASSWORD, ADMIN_USERNAME, COOKIE_SECURE, SESSION_DAYS
 from api.db import DB
 
 router = APIRouter(prefix="/auth", tags=["cuentas"])
@@ -78,7 +78,7 @@ def _name(value: str) -> str:
 def account_out(db: Connection, account_id: int) -> dict:
     row = db.execute(text("""
         SELECT BIN_TO_UUID(a.uuid) AS id, a.type AS role, a.email, a.phone,
-               COALESCE(p.name, s.name) AS name, p.username, p.birth_date, p.height_cm
+               COALESCE(p.name, s.name, 'Administrator') AS name, p.username, p.birth_date, p.height_cm
         FROM account a
         LEFT JOIN person p ON p.account_id = a.id
         LEFT JOIN store s ON s.account_id = a.id
@@ -134,6 +134,44 @@ def current_person(db: DB, account_id: CurrentAccount) -> dict:
 
 
 CurrentPerson = Annotated[dict, Depends(current_person)]
+
+
+def current_admin(db: DB, account_id: CurrentAccount) -> int:
+    """Solo la cuenta admin (la que administra los workers) pasa."""
+    if db.execute(text("SELECT type FROM account WHERE id = :id"), {"id": account_id}).scalar() != "admin":
+        raise HTTPException(status_code=403, detail="Only the administrator can do this.")
+    return account_id
+
+
+CurrentAdmin = Annotated[int, Depends(current_admin)]
+
+
+def seed_admin(db: Connection) -> str:
+    """Crea o actualiza la cuenta admin desde ADMIN_PASSWORD (.env). Solo se guarda el hash Argon2."""
+    if not ADMIN_PASSWORD:
+        return "ADMIN_PASSWORD vacío: no se crea la cuenta admin."
+    row = db.execute(text("SELECT id, password_hash FROM account WHERE type = 'admin' AND deleted_at IS NULL "
+                          "ORDER BY id LIMIT 1")).mappings().first()
+    if row is None:
+        db.execute(text("""
+            INSERT INTO account (type, email, password_hash, uuid) VALUES ('admin', :email, :hash, :uuid)
+        """), {"email": ADMIN_USERNAME, "hash": hasher.hash(ADMIN_PASSWORD), "uuid": uuid.uuid4().bytes})
+        return "Cuenta admin creada."
+    try:
+        hasher.verify(row["password_hash"], ADMIN_PASSWORD)
+        changed = hasher.check_needs_rehash(row["password_hash"])
+    except (VerifyMismatchError, InvalidHashError):
+        changed = True  # la contraseña del .env cambió: manda el .env
+    if changed:
+        db.execute(text("UPDATE account SET password_hash = :h, email = :e WHERE id = :id"),
+                   {"h": hasher.hash(ADMIN_PASSWORD), "e": ADMIN_USERNAME, "id": row["id"]})
+        # las sesiones abiertas con la contraseña anterior dejan de valer
+        db.execute(text("UPDATE account_session SET revoked_at = UTC_TIMESTAMP(6) "
+                        "WHERE account_id = :id AND revoked_at IS NULL"), {"id": row["id"]})
+        return "Contraseña del admin actualizada."
+    db.execute(text("UPDATE account SET email = :e WHERE id = :id AND email <> :e"),
+               {"e": ADMIN_USERNAME, "id": row["id"]})
+    return "Cuenta admin al día."
 
 
 @router.post("/register", status_code=201)
@@ -206,6 +244,8 @@ def me(db: DB, account_id: CurrentAccount) -> dict:
 
 @router.patch("/me")
 def update_me(data: ProfileIn, db: DB, account_id: CurrentAccount) -> dict:
+    if db.execute(text("SELECT type FROM account WHERE id = :id"), {"id": account_id}).scalar() == "admin":
+        raise HTTPException(status_code=403, detail="The administrator account has no profile to edit.")
     email, phone, name = _email(data.email), _phone(data.phone), _name(data.name)
     try:
         db.execute(text("UPDATE account SET email = :e, phone = :p WHERE id = :id"),

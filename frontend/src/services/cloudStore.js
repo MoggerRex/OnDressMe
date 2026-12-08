@@ -129,6 +129,21 @@ export const acceptConnection = async (personId) => (await request(`${personPath
 export const declineConnection = async (personId) => (await request(`${personPath(personId)}/decline`, { method: 'POST' })).json();
 export const removeConnection = (personId) => request(personPath(personId), { method: 'DELETE' });
 
+// ---------- Closet compartido (jam) ----------
+// { jam: { id, members: [{ id, name, username, you, worn: [{ id, type }], avatarVersion }], invited } | null,
+//   invites: [{ jamId, from, members }], maxMembers }. Consultarlo es también la señal de vida del miembro.
+export const getJam = async () => (await request('/jam')).json();
+export const enterJam = async () => (await request('/jam', { method: 'POST' })).json();
+export const joinJam = async (jamId) => (await request(`/jam/${encodeURIComponent(jamId)}/join`, { method: 'POST' })).json();
+export const declineJamInvite = (jamId) => request(`/jam/${encodeURIComponent(jamId)}/decline`, { method: 'POST' });
+export const leaveJam = (options = {}) => request('/jam', { method: 'DELETE', ...options });
+export const inviteToJam = (personId) => request(`/jam/invite/${encodeURIComponent(personId)}`, { method: 'POST' });
+export const setJamOutfit = (garmentIds) => request('/jam/outfit', { method: 'PUT', ...json({ garment_ids: garmentIds }) });
+export const downloadJamAvatar = async (personId) => (await request(`/jam/members/${encodeURIComponent(personId)}/avatar`)).blob();
+export const downloadJamGarment = async (personId, garmentId) => (
+  await request(`/jam/members/${encodeURIComponent(personId)}/garments/${encodeURIComponent(garmentId)}`)
+).blob();
+
 // ---------- Outfits guardados ----------
 // { id, name, garmentIds, hasImage, createdAt }: garmentIds son ids de prendas del clóset (su remoteId).
 export const listCloudOutfits = async () => (await request('/outfits')).json();
@@ -148,3 +163,23 @@ export const renameCloudOutfit = async (id, name) => (
   await request(`/outfits/${encodeURIComponent(id)}`, { method: 'PATCH', ...json({ name }) })
 ).json();
 export const deleteCloudOutfit = (id) => request(`/outfits/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+// ---------- Administración de workers (solo la cuenta admin) ----------
+// { mode, alive, total, central: {status, load, gpu} | null, workers: [{ id, host, port, label, status, load, ... }] }
+export const listWorkers = async () => (await request('/admin/workers')).json();
+export const addWorker = async (body) => (await request('/admin/workers', { method: 'POST', ...json(body) })).json();
+export const removeWorker = (id) => request(`/admin/workers/${id}`, { method: 'DELETE' });
+export const setWorkerActive = async (id, active) => (await request(`/admin/workers/${id}`, { method: 'PATCH', ...json({ active }) })).json();
+export const checkWorkers = async () => (await request('/admin/workers/check', { method: 'POST' })).json();
+
+// ---------- Marketplace ----------
+// Publicación: { id, name, description, category, size, condition, price, currency, status, hasPhoto, mine,
+//   seller: { id, name, username, phone, email } }. status: available | paused | sold.
+export const listMarketplace = async (query = '') => (await request(`/marketplace?q=${encodeURIComponent(query)}`)).json();
+export const listMyListings = async () => (await request('/marketplace/mine')).json();
+export const publishListing = async (body) => (await request('/marketplace', { method: 'POST', ...json(body) })).json();
+export const setListingStatus = async (id, status) => (
+  await request(`/marketplace/${encodeURIComponent(id)}/status`, { method: 'PATCH', ...json({ status }) })
+).json();
+export const listingPhotoUrl = (id) => `${DATA_API_URL}/marketplace/${encodeURIComponent(id)}/photo`;
+export const deleteListing = (id) => request(`/marketplace/${encodeURIComponent(id)}`, { method: 'DELETE' });

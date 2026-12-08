@@ -40,5 +40,18 @@ backend-sam3d/storage/wardrobe/
 # Base de datos: contraseñas, entorno de Python y archivos de los usuarios
 base de datos/.env
 base de datos/.venv/
+
+# Entornos virtuales de Python (se crean en cada computadora)
+.venv/
 almacenamiento/*
 !almacenamiento/LEEME.md
+
+# Configuración local del worker (token e IP de Tailscale)
+backend-sam3d/.env
+
+# Copia de lo que había antes de restaurar un respaldo
+respaldos/
+.respaldo-entrante/
+backend/.env
+frontend/.env
+infra/.env

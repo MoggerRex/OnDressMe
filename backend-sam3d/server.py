@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,7 @@ from services.garment_library import (
     texture_garment,
 )
 from services.photo_texture import PhotoError
+from services import worker_mode
 from services.green_backdrop import on_green
 from services.garment_from_photos import create_garment
 
@@ -93,8 +95,9 @@ def _remember_avatar(
     vertices: np.ndarray,
     faces: np.ndarray,
     landmarks: dict[str, np.ndarray],
+    avatar_id: str | None = None,
 ) -> str:
-    avatar_id = uuid.uuid4().hex
+    avatar_id = avatar_id or uuid.uuid4().hex
     body_mesh = trimesh.Trimesh(
         vertices=vertices.copy(),
         faces=faces.copy(),
@@ -240,7 +243,7 @@ def _estimate_body_shape(output, faces, image_rgb):
         return dict(NEUTRAL), "error"
 
 
-def _avatar_response(base, factors, source: str) -> FileResponse:
+def _avatar_response(base, factors, source: str, avatar_id: str | None = None) -> FileResponse:
     """Sculpt a predicted body, register it as a new avatar and return its GLB."""
     base_vertices, faces, base_landmarks, skin_color = base
     vertices = sculpt(base_vertices, np.asarray(faces), base_landmarks, factors)
@@ -257,7 +260,7 @@ def _avatar_response(base, factors, source: str) -> FileResponse:
     vertex_colors[:, 3] = 255
     mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     mesh.visual.vertex_colors = vertex_colors
-    avatar_id = _remember_avatar(vertices, faces, landmarks)
+    avatar_id = _remember_avatar(vertices, faces, landmarks, avatar_id)
     with _avatar_cache_lock:
         _avatar_bases[avatar_id] = base
         while len(_avatar_bases) > _MAX_AVATAR_BASES:
@@ -299,8 +302,17 @@ async def avatar_state(avatar_id: str):
 
 
 @app.post("/restore-avatar")
-async def restore_avatar(state: UploadFile = File(...), shape: str = Form(...)):
-    """Register again a body the device kept (after the backend restarted). Same body, same wardrobe."""
+async def restore_avatar(
+    state: UploadFile = File(...),
+    shape: str = Form(...),
+    avatar_id: str = Form(default=""),
+):
+    """Register again a body the device kept (after the backend restarted). Same body, same wardrobe.
+
+    `avatar_id` (optional): the central computer rebuilds a body on another worker keeping its id.
+    """
+    if avatar_id and not re.fullmatch(r"[0-9a-f]{32}", avatar_id):
+        raise HTTPException(status_code=422, detail="avatar_id no válido.")
     data = await state.read(_MAX_STATE_BYTES + 1)
     try:
         if len(data) > _MAX_STATE_BYTES:
@@ -317,7 +329,7 @@ async def restore_avatar(state: UploadFile = File(...), shape: str = Form(...)):
     except (ValueError, KeyError, TypeError, OSError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     base = (vertices, faces, {str(n): p for n, p in zip(names, points)}, skin)
-    return await run_in_threadpool(_avatar_response, base, factors, "restaurado")
+    return await run_in_threadpool(_avatar_response, base, factors, "restaurado", avatar_id or None)
 
 
 @app.post("/adjust-avatar")
@@ -657,3 +669,12 @@ async def get_wardrobe_model(avatar_id: str, item_id: str):
     except GarmentLibraryError as error:
         logger.exception("No se pudo cargar la prenda de la biblioteca.")
         raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+# Modo worker (ver docs/modo-central-workers.md): token de la central, carga y ¿tienes este cuerpo?
+# En modo local (por defecto) no cambia nada salvo agregar /worker/health y /worker/has-avatar/{id}.
+worker_mode.install(
+    app,
+    gpu_name=torch.cuda.get_device_name(0),
+    has_avatar=lambda avatar_id: _cached_avatar(avatar_id)[0] is not None,
+)

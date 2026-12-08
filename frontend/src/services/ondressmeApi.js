@@ -1,5 +1,5 @@
 // SAM 3D server (backend-sam3d). The colorimetry API (backend/) uses VITE_API_BASE_URL.
-const API_BASE_URL = import.meta.env.VITE_SAM3D_URL || 'http://127.0.0.1:8000';
+const API_BASE_URL = import.meta.env.VITE_SAM3D_URL || '/sam3d';
 
 async function responseError(response) {
   let detail = `La solicitud falló (HTTP ${response.status}).`;
