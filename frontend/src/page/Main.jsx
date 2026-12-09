@@ -369,9 +369,9 @@ const MARKETPLACE_CONDITIONS = {
 const MARKETPLACE_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const MARKETPLACE_SHOE_SIZES = Array.from({ length: 17 }, (_, index) => String(22 + index * 0.5));
 const LISTING_STATUSES = [
-  { id: 'available', label: 'Disponible' },
-  { id: 'paused', label: 'En pausa' },
-  { id: 'sold', label: 'Vendido' },
+  { id: 'available', label: 'Available' },
+  { id: 'paused', label: 'Paused' },
+  { id: 'sold', label: 'Sold' },
 ];
 const EMPTY_LISTING_DRAFT = { garmentId: '', name: '', price: '', size: '', condition: '', description: '' };
 const CATEGORY_ART = {
@@ -3196,7 +3196,7 @@ export default function Main() {
         {canSell && (
           <div className="marketplace-tabs" role="tablist" aria-label="Marketplace sections">
             <button className={`marketplace-tab${marketplaceTab === 'browse' ? ' is-active' : ''}`} role="tab" type="button" aria-selected={marketplaceTab === 'browse'} onClick={() => setMarketplaceTab('browse')}>Marketplace</button>
-            <button className={`marketplace-tab${marketplaceTab === 'mine' ? ' is-active' : ''}`} role="tab" type="button" aria-selected={marketplaceTab === 'mine'} onClick={() => setMarketplaceTab('mine')}>Mis artículos ({myListings.length})</button>
+            <button className={`marketplace-tab${marketplaceTab === 'mine' ? ' is-active' : ''}`} role="tab" type="button" aria-selected={marketplaceTab === 'mine'} onClick={() => setMarketplaceTab('mine')}>My listings ({myListings.length})</button>
           </div>
         )}
 
@@ -3269,9 +3269,9 @@ export default function Main() {
           </>
         ) : (
           <div className="my-listings" aria-labelledby="my-listings-heading">
-            <h2 id="my-listings-heading" className="sr-only">Mis artículos</h2>
+            <h2 id="my-listings-heading" className="sr-only">My listings</h2>
             {myListings.length === 0 && (
-              <p className="empty-state">Todavía no has publicado nada. Usa el botón + para publicar una prenda de tu armario.</p>
+              <p className="empty-state">You haven’t listed anything yet. Use the + button to list a piece from your closet.</p>
             )}
             {myListings.map((listing) => (
               <article className={`my-listing is-${listing.status}`} key={listing.id}>
@@ -3280,12 +3280,12 @@ export default function Main() {
                   <h3>{listing.name}</h3>
                   <p>${Number(listing.price).toFixed(2)} {listing.currency} <span>·</span> {listing.category} <span>·</span> Size: {listing.size}</p>
                   <p className="my-listing-hint">
-                    {listing.status === 'available' && 'Visible para todos en el marketplace.'}
-                    {listing.status === 'paused' && 'Oculta del marketplace hasta que la pongas Disponible.'}
-                    {listing.status === 'sold' && 'Vendida: ya no aparece en el marketplace.'}
+                    {listing.status === 'available' && 'Visible to everyone in the marketplace.'}
+                    {listing.status === 'paused' && 'Hidden from the marketplace until you set it to Available.'}
+                    {listing.status === 'sold' && 'Sold: no longer shown in the marketplace.'}
                   </p>
                 </div>
-                <div className="my-listing-status" role="group" aria-label={`Estado de ${listing.name}`}>
+                <div className="my-listing-status" role="group" aria-label={`Status of ${listing.name}`}>
                   {LISTING_STATUSES.map((option) => (
                     <button
                       key={option.id}
@@ -3302,8 +3302,8 @@ export default function Main() {
                 <button
                   className="icon-button my-listing-delete"
                   type="button"
-                  aria-label={`Eliminar publicación ${listing.name}`}
-                  title="Eliminar publicación"
+                  aria-label={`Delete listing ${listing.name}`}
+                  title="Delete listing"
                   disabled={marketplaceBusy}
                   onClick={() => setListingToDelete(listing)}
                 >
@@ -3314,7 +3314,7 @@ export default function Main() {
           </div>
         )}
         {marketplaceNotice && !marketplaceSellFormOpen && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
-        {!canSell && <p className="community-demo-note">Las cuentas de tienda pueden ver el marketplace; publicar requiere una cuenta personal con armario.</p>}
+        {!canSell && <p className="community-demo-note">Store accounts can browse the marketplace; listing pieces requires a personal account with a closet.</p>}
       </section>
       {followingOpen && (
         <div
@@ -3557,14 +3557,14 @@ export default function Main() {
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-listing-title">
             <h2 id="delete-listing-title" className="confirm-dialog-title">
-              ¿Eliminar la publicación «{listingToDelete.name}»? Esta acción no se puede deshacer.
+              Delete the listing “{listingToDelete.name}”? This can’t be undone.
             </h2>
             <div className="confirm-dialog-actions">
               <button className="button confirm-cancel" type="button" autoFocus disabled={marketplaceBusy} onClick={() => setListingToDelete(null)}>
-                <X size={15} /> Cancelar
+                <X size={15} /> Cancel
               </button>
               <button className="button confirm-delete" type="button" disabled={marketplaceBusy} onClick={() => removeListing(listingToDelete)}>
-                <Trash2 size={15} /> Eliminar
+                <Trash2 size={15} /> Delete
               </button>
             </div>
           </section>
@@ -4262,7 +4262,7 @@ export default function Main() {
             type="button"
             onClick={() => setDeviceResetOpen(true)}
           >
-            <Trash2 size={15} /> Borrado temporal
+            <Trash2 size={15} /> Temporary reset
           </button>
         </div>
 
@@ -4498,14 +4498,14 @@ export default function Main() {
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-closet-title">
             <h2 id="delete-closet-title" className="confirm-dialog-title">
-              ¿Seguro de borrar {selectedClosetIds.length} {selectedClosetIds.length === 1 ? 'prenda' : 'prendas'}?
+              Delete {selectedClosetIds.length} {selectedClosetIds.length === 1 ? 'piece' : 'pieces'}?
             </h2>
             <div className="confirm-dialog-actions">
               <button className="button confirm-cancel" type="button" autoFocus onClick={() => setConfirmDeleteCloset(false)}>
-                <X size={15} /> Cancelar
+                <X size={15} /> Cancel
               </button>
               <button className="button confirm-delete" type="button" onClick={deleteSelectedClosetItems}>
-                <Trash2 size={15} /> Sí, borrar
+                <Trash2 size={15} /> Yes, delete
               </button>
             </div>
           </section>
@@ -4518,14 +4518,14 @@ export default function Main() {
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-looks-title">
             <h2 id="delete-looks-title" className="confirm-dialog-title">
-              ¿Seguro de borrar {selectedLookIds.length} {selectedLookIds.length === 1 ? 'outfit' : 'outfits'}?
+              Delete {selectedLookIds.length} {selectedLookIds.length === 1 ? 'outfit' : 'outfits'}?
             </h2>
             <div className="confirm-dialog-actions">
               <button className="button confirm-cancel" type="button" autoFocus onClick={() => setConfirmDeleteLooks(false)}>
-                <X size={15} /> Cancelar
+                <X size={15} /> Cancel
               </button>
               <button className="button confirm-delete" type="button" onClick={deleteSelectedLooks}>
-                <Trash2 size={15} /> Sí, borrar
+                <Trash2 size={15} /> Yes, delete
               </button>
             </div>
           </section>
@@ -4573,18 +4573,18 @@ export default function Main() {
         }}>
           <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="device-reset-title">
             <h2 id="device-reset-title" className="confirm-dialog-title">
-              ¿Borrar el maniquí y toda su ropa de tu cuenta y de este dispositivo?
+              Delete your mannequin and all its clothes from your account and this device?
             </h2>
             <div className="confirm-dialog-actions">
               <button className="button confirm-cancel" type="button" autoFocus onClick={() => setDeviceResetOpen(false)}>
-                <X size={15} /> Cancelar
+                <X size={15} /> Cancel
               </button>
               <button
                 className="button confirm-delete"
                 type="button"
                 onClick={() => resetDevice().catch((error) => setClosetNotice(error.message))}
               >
-                <Trash2 size={15} /> Sí, borrar
+                <Trash2 size={15} /> Yes, delete
               </button>
             </div>
           </section>

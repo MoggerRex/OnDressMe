@@ -4776,26 +4776,26 @@
 
 :root[data-theme="dark"] .desktop-nav-item:hover,
 :root[data-theme="dark"] .desktop-nav-item.is-active {
-  color: #dddddd;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .button-light {
-  background: #303030;
-  color: #e2e2e2;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .button-light:hover {
-  background: #393939;
+  background: #232323;
 }
 
 :root[data-theme="dark"] .text-link,
 :root[data-theme="dark"] .category-tab:hover {
-  color: #cccccc;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .icon-button:hover,
 :root[data-theme="dark"] .button-outline:hover {
-  color: #dddddd;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .stage-live,
@@ -4811,7 +4811,7 @@
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button,
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover {
-  background: rgb(17 17 17 / 72%);
+  background: #232323;
   box-shadow: none;
   color: #ffffff;
 }
@@ -4827,14 +4827,14 @@
 }
 
 :root[data-theme="dark"] .garment-tag {
-  background: rgb(30 30 30 / 90%);
-  color: #e3e0d6;
+  background: rgb(23 23 23 / 90%);
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .garment-check,
 :root[data-theme="dark"] .garment-favorite {
-  background: #252525;
-  color: #d9d9d9;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .garment-check {
@@ -4869,14 +4869,14 @@
 :root[data-theme="dark"] .action-icon,
 :root[data-theme="dark"] .color-link-icon,
 :root[data-theme="dark"] .saved-count {
-  background: #030403;
-  color: #cccccc;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .inline-notice {
-  border-color: #4a4a4a;
-  background: #252525;
-  color: #cccccc;
+  border-color: var(--line);
+  background: #171717;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .error-notice {
@@ -4890,18 +4890,18 @@
 }
 
 :root[data-theme="dark"] .fit-note {
-  color: #cccccc;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .fit-note-icon {
-  background: #343434;
-  color: #cccccc;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .style-tags span {
   border-color: var(--line-strong);
-  background: #2a2a2a;
-  color: #d9d9d9;
+  background: #232323;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .saved-look-heart {
@@ -4915,7 +4915,7 @@
 :root[data-theme="dark"] .form-field input,
 :root[data-theme="dark"] .form-field select,
 :root[data-theme="dark"] .form-field textarea {
-  background-color: #1c1c1c;
+  background-color: #232323;
   color: var(--ink);
 }
 
@@ -4925,7 +4925,7 @@
 
 :root[data-theme="dark"] .mobile-nav {
   border-color: var(--line);
-  background: rgb(25 25 25 / 96%);
+  background: #171717;
 }
 
 :root[data-theme="dark"] .closet-add-button {
@@ -4994,7 +4994,7 @@
 }
 
 :root[data-theme="dark"] .stage-share-button {
-  background: rgb(17 17 17 / 72%);
+  background: #232323;
   color: #ffffff;
 }
 
@@ -5033,8 +5033,8 @@
 }
 
 :root[data-theme="dark"] .dialog-button {
-  border-color: #3a3a3a;
-  background: #111111;
+  border-color: var(--line-strong);
+  background: #232323;
   color: #ffffff;
 }
 
@@ -5285,9 +5285,9 @@
 }
 
 .confirm-delete {
-  border-color: #111111;
-  background: #111111;
-  color: #ffffff;
+  border-color: rgb(0 0 0 / 25%);
+  background: #ffffff;
+  color: #111111;
 }
 
 .confirm-cancel:active,
@@ -5298,8 +5298,8 @@
 }
 
 :root[data-theme="dark"] .profile-dialog.confirm-dialog {
-  border-color: #2a2a2a;
-  background: #111111;
+  border-color: var(--line);
+  background: #171717;
   color: #ffffff;
 }
 
@@ -5708,7 +5708,7 @@
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-share-button {
-  background: #111111;
+  background: #232323;
 }
 
 /* Botones del visor (compartir, luz, reiniciar) en tema claro: blanco liso; en oscuro siguen en #111111 (regla anterior) */
@@ -6066,7 +6066,7 @@
   }
 
   :root[data-theme="dark"] .wardrobe-handle-bar {
-    background: #f1f1f1;
+    background: #ffffff;
   }
 
   /* El escenario crece hasta el borde inferior y el lienzo cubre todo el fondo gris (el maniquí conserva su tamaño: ver
@@ -6798,8 +6798,10 @@ body::before {
   justify-content: flex-end;
 }
 
-.lobby-column > .lobby-fold:last-child {
-  margin-bottom: 0;
+@media (min-width: 641px) {
+  .lobby-column > .lobby-fold:last-child {
+    margin-bottom: 0;
+  }
 }
 
 .lobby-heading.is-search-open {
@@ -6833,4 +6835,108 @@ body::before {
 .lobby-stack .lobby-fold > .lobby-panel,
 .lobby-column .lobby-fold > .lobby-panel {
   margin-bottom: 0;
+}
+
+/* misma distancia entre cada barra y su lista desplegable (Your connections, Shared outfits, People) */
+.lobby-fold > .lobby-panel,
+.lobby-block > .lobby-connections-list {
+  margin-top: 12px;
+}
+
+.lobby-block .lobby-connections-row {
+  margin-bottom: 0;
+}
+
+.lobby-block > .lobby-connections-list {
+  margin-bottom: 0;
+}
+
+.lobby-stack > .lobby-block:not(.lobby-fold) {
+  margin-bottom: 16px;
+}
+
+/* Botón de tema (claro/oscuro): en claro del mismo fondo que "Add banner"; en oscuro #232323 como los demás botones */
+.profile-theme-button {
+  border-color: var(--line-strong);
+  background: #f7f5ef;
+  color: #111111;
+}
+
+.profile-theme-button:hover {
+  border-color: var(--line-strong);
+  background: #ffffff;
+}
+
+/* Tema oscuro: todos estos botones tienen fondo #232323 (activos o presionados conservan su inversión) */
+:root[data-theme="dark"] .profile-theme-button:not(:active),
+:root[data-theme="dark"] .profile-banner-change:not(:active),
+:root[data-theme="dark"] .device-reset-button:not(:active),
+:root[data-theme="dark"] .color-profile-link:not(:active),
+:root[data-theme="dark"] .community-page-heading > .market-fav-toggle:not(.is-active):not(:active),
+:root[data-theme="dark"] .closet-toolbar-actions > .button-outline:not(:active),
+:root[data-theme="dark"] .studio-save-button:not(:active),
+:root[data-theme="dark"] .stage-share-button:not(:active),
+:root[data-theme="dark"] .stage-actions > .stage-action-button:not(:active),
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:not(:active),
+:root[data-theme="dark"] .wardrobe-filter-toggle:not(.is-active):not(:active) {
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .profile-theme-button:not(:active),
+:root[data-theme="dark"] .profile-banner-change:not(:active),
+:root[data-theme="dark"] .device-reset-button:not(:active),
+:root[data-theme="dark"] .studio-save-button:not(:active),
+:root[data-theme="dark"] .wardrobe-filter-toggle:not(.is-active):not(:active) {
+  border-color: var(--line-strong);
+}
+
+/* ===== Paleta del tema oscuro (estricta) =====
+   fondo principal, paneles, pop-ups, header y navbar: #171717 · botones: #232323 · textos principales: #ffffff ·
+   textos secundarios: #b1b1b1 · filtro/sección seleccionada: #454545 · corazón de favorito: #a64f55 */
+:root[data-theme="dark"] .site-header,
+:root[data-theme="dark"] .mobile-nav,
+:root[data-theme="dark"] .profile-dialog,
+:root[data-theme="dark"] .lobby-panel,
+:root[data-theme="dark"] .following-panel,
+:root[data-theme="dark"] .jam-panel {
+  background: #171717;
+}
+
+:root[data-theme="dark"] .button:not(.button-dark):not(.is-connected):not(:active),
+:root[data-theme="dark"] .icon-button:not(.is-active):not(:active),
+:root[data-theme="dark"] .dialog-button:not(:active),
+:root[data-theme="dark"] .confirm-cancel:not(:active),
+:root[data-theme="dark"] .confirm-delete:not(:active),
+:root[data-theme="dark"] .lobby-connections-bar,
+:root[data-theme="dark"] .shared-plan-join:not(.is-joined),
+:root[data-theme="dark"] .my-listing-status-button:not(.is-active),
+:root[data-theme="dark"] .community-connect-button:not(.is-connected):not(:active) {
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .category-tab.is-active,
+:root[data-theme="dark"] .mobile-nav-indicator {
+  background: #454545;
+}
+
+:root[data-theme="dark"] .garment-favorite.is-favorite,
+:root[data-theme="dark"] .marketplace-save-button.is-saved {
+  color: #a64f55;
+}
+
+:root[data-theme="dark"] .marketplace-save-button {
+  border-color: var(--line-strong);
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .mobile-nav-item,
+:root[data-theme="dark"] .desktop-nav-item {
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .shared-plan-art {
+  background: var(--garment-art-bg);
 }

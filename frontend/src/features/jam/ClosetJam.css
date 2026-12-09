@@ -30,7 +30,7 @@
 }
 .jam-name strong { max-width: 128px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-body); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; }
 .jam-name span { max-width: 128px; overflow: hidden; text-overflow: ellipsis; font-size: 0.72rem; opacity: 0.75; }
-:root[data-theme="dark"] .jam-name { color: #f0f0f0; }
+:root[data-theme="dark"] .jam-name { color: #ffffff; }
 
 .jam-backdrop {
   position: fixed;
