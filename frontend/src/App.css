@@ -6952,7 +6952,7 @@ body::before {
 }
 
 /* ===== Paleta del tema claro (estricta) =====
-   fondo, paneles, pop-ups y header: #f8f7f3 · botones: #ffffff · borde de botones y prendas seleccionadas: #666666 ·
+   fondo, paneles, pop-ups y header: #f8f7f3 · botones: #ffffff · borde de botones y prendas seleccionadas: #515151 ·
    textos principales: #000000 · textos secundarios: #b1b1b1 · navbar: #171717 · selección: #454545 · corazón: #a64f55 */
 :root:not([data-theme="dark"]) .button:not(:active):not(.is-connected),
 :root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active),
@@ -6964,7 +6964,7 @@ body::before {
 :root:not([data-theme="dark"]) .community-page-heading > .market-fav-toggle:not(.is-active):not(:active),
 :root:not([data-theme="dark"]) .wardrobe-filter-toggle:not(.is-active):not(:active),
 :root:not([data-theme="dark"]) .lobby-connections-bar {
-  border-color: #666666;
+  border-color: #515151;
   background: #ffffff;
   color: #000000;
 }
@@ -6992,7 +6992,7 @@ body::before {
 }
 
 :root:not([data-theme="dark"]) .garment-card.is-selected {
-  border-color: #666666;
+  border-color: #515151;
 }
 
 :root:not([data-theme="dark"]) .garment-favorite.is-favorite,
