@@ -4152,9 +4152,6 @@ export default function Main() {
             </button>
           )}
         </div>
-        <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
-          <ProfileAvatar photo={profilePhoto} name={profile.name} />
-        </button>
       </header>
 
       <main className="app-main">

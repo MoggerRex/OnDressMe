@@ -213,7 +213,7 @@
 }
 
 .site-header {
-  width: min(100% - 72px, 1360px);
+  width: min(100% - 160px, 1620px);
   min-height: 82px;
   margin: 0 auto;
   display: flex;
@@ -287,23 +287,8 @@
   color: var(--olive-dark);
 }
 
-.header-avatar-button {
-  width: 42px;
-  height: 42px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-
-.header-avatar-button .profile-avatar {
-  width: 39px;
-  height: 39px;
-}
-
 .app-main {
-  width: min(100% - 72px, 1360px);
+  width: min(100% - 160px, 1620px);
   margin: 0 auto;
 }
 
@@ -486,6 +471,23 @@
   flex: 0 0 42px;
   align-items: center;
   justify-content: center;
+}
+
+@media (min-width: 641px) {
+  .header-context-action,
+  .header-context-slot {
+    width: 50px;
+    height: 50px;
+  }
+
+  .header-context-slot {
+    flex-basis: 50px;
+  }
+
+  .header-context-action > svg {
+    width: 21px;
+    height: 21px;
+  }
 }
 
 .header-context-action:hover,
@@ -998,6 +1000,43 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin-top: 14px;
+}
+
+@media (min-width: 1200px) {
+  .studio-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+    padding-top: 90px;
+    padding-bottom: 70px;
+  }
+
+  .studio-page > .studio-stage,
+  .studio-page > .studio-wardrobe {
+    min-width: 0;
+    height: clamp(430px, 52vw, 600px);
+  }
+
+  .studio-page > .studio-wardrobe {
+    padding-top: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .studio-page > .studio-wardrobe .wardrobe-controls {
+    margin-top: 0;
+  }
+
+  .studio-page .studio-garment-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1500px) {
+  .studio-page .studio-garment-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .garment-card {
@@ -2669,11 +2708,11 @@
 }
 
 .community-heading-back-action {
-  display: inline-flex;
+  display: none;
 }
 
 .lobby-header-back-action {
-  display: none;
+  display: inline-flex;
 }
 
 .community-page-heading .eyebrow {
@@ -3622,20 +3661,16 @@
     --logo-size: 40px;
   }
 
-  .header-avatar-button {
-    display: none;
-  }
-
   .header-context-slot:empty {
     display: none;
   }
 
   .community-heading-back-action {
-    display: none;
+    display: inline-flex;
   }
 
   .lobby-header-back-action {
-    display: inline-flex;
+    display: none;
   }
 
   .app-main {
