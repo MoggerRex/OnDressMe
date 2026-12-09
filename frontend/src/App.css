@@ -7019,3 +7019,50 @@ body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
   flex: 0 0 auto;
   aspect-ratio: 1;
 }
+
+/* Todos los botones llevan borde (#515151 en claro y oscuro); las pestañas, el navbar y los enlaces de texto no son botones de este tipo */
+.icon-button,
+.stage-share-button,
+.stage-action-button,
+.garment-favorite,
+.profile-theme-button,
+.wardrobe-filter-toggle,
+.search-toggle,
+.header-context-action,
+.header-avatar-button,
+.garment-check {
+  border: 1px solid #515151;
+}
+
+.icon-button:active,
+.icon-button.is-active,
+.wardrobe-filter-toggle.is-active {
+  border-color: #515151;
+}
+
+.stage-actions > .stage-action-button,
+.stage-actions > .lighting-control > .stage-action-button,
+.stage-actions button {
+  border: 1px solid #515151;
+}
+
+/* borde uniforme #515151 en todos los botones, también donde otras reglas del tema lo teñían */
+:root:root .icon-button,
+:root:root .icon-button.search-toggle,
+:root:root .lobby-connections-bar,
+:root:root .community-stat.market-fav-toggle,
+:root:root .jam-lobby-enter,
+:root:root .stage-share-button,
+:root:root .stage-action-button,
+:root:root .header-context-action {
+  border: 1px solid #515151;
+}
+
+:root:root .color-profile-link,
+:root:root .cf-pick,
+:root:root .color-actions .button,
+:root:root .button.button-dark,
+:root:root .button.button-outline,
+:root:root .button.button-light {
+  border: 1px solid #515151;
+}

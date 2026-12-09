@@ -4190,7 +4190,7 @@ export default function Main() {
           </div>
           <div className="profile-hero-actions">
             {renderProfileBannerActions()}
-            <button className="button button-light" type="button" onClick={handleSignOut}>Sign out</button>
+            <button className="button button-light" type="button" onClick={handleSignOut}><LogOut size={15} /> Sign out</button>
           </div>
         </div>
         {profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
@@ -4871,7 +4871,7 @@ export default function Main() {
                     handleSignOut();
                   }}
                 >
-                  Sign out
+                  <LogOut size={15} /> Sign out
                 </button>
                 <button className="icon-button" type="button" onClick={() => setProfileEditorOpen(false)} aria-label="Close profile editor"><X size={19} /></button>
               </div>
