@@ -7066,3 +7066,10 @@ body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
 :root:root .button.button-light {
   border: 1px solid #515151;
 }
+
+/* filtro de favoritos activo: el corazón se rellena con #a64f55 (como el de una prenda favorita); el botón conserva su fondo */
+:root:root .community-stat.market-fav-toggle.is-active svg {
+  color: #a64f55;
+  fill: #a64f55;
+  stroke: #a64f55;
+}
