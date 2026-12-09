@@ -7013,3 +7013,9 @@ body::before {
 body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
   display: none;
 }
+
+/* el botón X de los pop-ups no se encoge cuando el título es largo (quedaba ovalado) */
+.dialog-heading > .icon-button {
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+}

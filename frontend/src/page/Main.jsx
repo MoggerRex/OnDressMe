@@ -3431,7 +3431,6 @@ export default function Main() {
           >
             <div className="marketplace-sell-heading dialog-heading">
               <div>
-                <p className="eyebrow">YOUR NEXT LISTING</p>
                 <h2 id="marketplace-sell-title">Give a good piece a new home</h2>
               </div>
               <button className="icon-button" type="button" onClick={() => setMarketplaceSellFormOpen(false)} aria-label="Close listing dialog">
