@@ -165,6 +165,36 @@ uvicorn server:app --port 8000
 - Comprueba <http://127.0.0.1:8000/health>.
 - Pruebas (opcional, ~1 min): `python -m unittest discover -s tests`.
 
+### 5.6 Zapatos desde foto: Stable Fast 3D (opcional)
+
+Sin esto, la página sigue creando zapatos desde un GLB; con esto, también desde la **foto** del zapato. Corre en un entorno **aparte** (no toques `sam3d`) y en CPU, así no compite por la VRAM con SAM 3D Body. (SAM 3D Objects, el modelo de la demo de Meta, no se puede usar aquí: su repo oficial pide Linux y una GPU de 32 GB.)
+
+1. **Acceso al modelo**: entra a <https://huggingface.co/stabilityai/stable-fast-3d> con tu cuenta, acepta las condiciones (Stability AI Community License) y haz `hf auth login` (o ten ya el token guardado). Pesos: `model.safetensors`, **4.0 GB**.
+2. **Entorno** (Python 3.11, Visual Studio 2022 con «Desarrollo para el escritorio con C++»), en tu carpeta de caché:
+   ```powershell
+   mkdir $HOME\.cache\ondressme-sf3d; cd $HOME\.cache\ondressme-sf3d
+   git clone --depth 1 https://github.com/Stability-AI/stable-fast-3d repo
+   py -3.11 -m venv venv
+   .\venv\Scripts\python -m pip install -U pip "setuptools==69.5.1" wheel
+   .\venv\Scripts\python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+   .\venv\Scripts\python -m pip install -r <repo OnDressMe>\backend-sam3d\requirements-sf3d.txt
+   ```
+3. **Compilar** las dos extensiones de SF3D (en «x64 Native Tools Command Prompt for VS 2022»):
+   ```bat
+   set USE_CUDA=0 & set USE_NATIVE_ARCH=0 & set DISTUTILS_USE_SDK=1
+   cd %USERPROFILE%\.cache\ondressme-sf3d\repo
+   ..\venv\Scripts\python -m pip install --no-build-isolation ./texture_baker/ ./uv_unwrapper/
+   ```
+4. **Pesos**:
+   ```powershell
+   cd $HOME\.cache\ondressme-sf3d
+   .\venv\Scripts\python -c "from huggingface_hub import hf_hub_download as d; [d('stabilityai/stable-fast-3d', f, local_dir='weights') for f in ('config.yaml','model.safetensors')]"
+   ```
+   La primera generación baja además DINOv2-large (1.2 GB) y CLIP (0.6 GB) a la caché de Hugging Face y tarda ~5 min; después, ~1.5 min por zapato.
+5. El recorte usa el mismo ISNet de la ropa (`~/.rembg/models/isnet-general-use/`, paso 5.4). Reinicia el servidor 3D (el código nuevo se carga al arrancar).
+
+Variables opcionales: `ONDRESSME_SF3D_HOME` (carpeta, por defecto `~/.cache/ondressme-sf3d`), `ONDRESSME_SF3D_PYTHON`, `ONDRESSME_SF3D_DEVICE` (`cpu`; `cuda` solo si te sobra VRAM, no compila el baker de CUDA aquí) y `ONDRESSME_SF3D_TIMEOUT`. Gasta ~6 GB de RAM mientras genera. Prueba real (lenta): `set ONDRESSME_RUN_SF3D=1` y `python -m unittest tests.test_shoe_from_photo`. Detalles en `backend-sam3d/DOCUMENTACION_CREACION.md`.
+
 ## 6. Colorimetría (:8001)
 
 Es independiente del servidor 3D y no necesita GPU ni Redis (Redis solo lo usa la cola de trabajos de
@@ -246,6 +276,8 @@ vuelve solo si Docker Desktop abre con Windows (`restart: unless-stopped`).
 | `SAM 3D Body requiere una GPU CUDA disponible` | `torch` quedó sin CUDA: repite `pip install torch==2.5.1 ... --index-url .../cu121`. |
 | Error 401/403 al bajar el modelo | Falta el acceso en Hugging Face o no hiciste `hf auth login`. |
 | La complexión o el busto no cambian | Faltan los `.onnx` (paso 5.4). |
+| «Falta SF3D…» al subir la foto de un zapato | No hiciste el paso 5.6 (o `ONDRESSME_SF3D_HOME` apunta a otro lado): sube el zapato como GLB o instálalo. |
+| «No se encontró un zapato en la foto» | Foto con varios objetos o muy parecida al fondo: usa un solo zapato, de lado, sobre fondo liso. |
 | `No se encontró Blender` | Instala Blender 4.2 o define `ONDRESSME_BLENDER_PATH`. |
 | La página dice «No worker is connected…» | Modo central sin workers vivos y sin servidor 3D local: conecta un worker o arranca el servidor 3D de la central. |
 | Un worker sale «Offline» con «token» | El `WORKER_TOKEN` del worker no es el de la central. |

@@ -53,9 +53,10 @@ from services.garment_library import (
     process_or_reuse_garment,
     texture_garment,
 )
+from services import shoe_from_photo
 from services.photo_texture import PhotoError
 from services import worker_mode
-from services.green_backdrop import on_green
+from services.green_backdrop import on_green, white_thumbnail
 from services.garment_from_photos import create_garment
 
 app = FastAPI(title="OnDressMe 3D Generation Server")
@@ -404,7 +405,10 @@ async def generate_garment(
     image: UploadFile | None = File(default=None),
 ):
     try:
-        if image is not None:
+        shoes_photo = None
+        if image is not None and garment_type.strip().lower() == "shoes":
+            shoes_photo = image  # la foto de un zapato se convierte en malla 3D con SF3D
+        elif image is not None:
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -413,7 +417,7 @@ async def generate_garment(
                     "una malla base y una malla objetivo, normalmente generada con InstantMesh."
                 ),
             )
-        if garment_mesh is None:
+        if garment_mesh is None and shoes_photo is None:
             raise HTTPException(
                 status_code=422,
                 detail="Falta la malla 3D de la prenda (archivo GLB u OBJ).",
@@ -441,19 +445,27 @@ async def generate_garment(
                 ),
             )
 
-        mesh_bytes = await garment_mesh.read(MAX_GARMENT_MESH_BYTES + 1)
+        upload = shoes_photo or garment_mesh
+        mesh_bytes = await upload.read(MAX_GARMENT_MESH_BYTES + 1)
         if len(mesh_bytes) > MAX_GARMENT_MESH_BYTES:
             raise HTTPException(
                 status_code=413,
                 detail="La malla de prenda supera el límite de 64 MB.",
             )
+        filename = upload.filename or ""
+        if garment_type == "shoes" and shoe_from_photo.looks_like_photo(mesh_bytes):
+            # Foto de un zapato -> Stable Fast 3D (proceso aparte, bajo demanda) -> GLB de un zapato.
+            mesh_bytes = await run_in_threadpool(shoe_from_photo.shoe_glb_from_photo, mesh_bytes)
+            filename = "zapato_desde_foto.glb"
+        elif shoes_photo is not None:
+            raise HTTPException(status_code=422, detail="La foto del zapato no es una imagen válida.")
 
         result = await run_in_threadpool(
             process_or_reuse_garment,
             body_mesh,
             body_landmarks,
             mesh_bytes,
-            garment_mesh.filename or "",
+            filename,
             garment_type,
             fit.strip().lower(),
             piece_edits or None,
@@ -619,6 +631,23 @@ async def create_from_photos(
         raise HTTPException(status_code=500, detail=str(error)) from error
     result["previews"] = [_jpeg_base64(preview) for preview in result["previews"]]
     return result
+
+
+@app.post("/garment-thumbnail")
+async def garment_thumbnail(image: UploadFile = File(...), garment_type: str = Form(default="")):
+    """Miniatura del clóset: la prenda recortada de su foto sobre fondo blanco (JPEG).
+
+    Solo es diseño: nada de la creación 3D la usa. 204 si no se pudo recortar (el cliente
+    deja entonces la foto tal cual).
+    """
+    contents = await image.read(_MAX_PHOTO_BYTES + 1)
+    if len(contents) > _MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="La foto debe pesar menos de 20 MB.")
+    shoes = garment_type.strip().lower() == "shoes"
+    jpeg = await run_in_threadpool(white_thumbnail, contents, shoes)
+    if jpeg is None:
+        return Response(status_code=204)
+    return Response(jpeg, media_type="image/jpeg")
 
 
 @app.delete("/wardrobe/{avatar_id}/{item_id}")

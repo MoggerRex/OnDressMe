@@ -240,3 +240,24 @@ export async function createGarmentFromPhotos(avatarId, { front, back, garmentTy
     previews: data.previews.map((preview) => `data:image/jpeg;base64,${preview}`),
   };
 }
+
+// Miniatura del clóset: la prenda recortada de su foto sobre fondo blanco (data URL), o null si el servidor no
+// pudo (sin modelo de recorte, servidor sin esta ruta, sin conexión): entonces se deja la foto tal cual.
+export async function garmentThumbnail(file, garmentType) {
+  const formData = new FormData();
+  formData.append('image', file);
+  formData.append('garment_type', garmentType);
+  try {
+    const response = await fetch(`${API_BASE_URL}/garment-thumbnail`, { method: 'POST', body: formData });
+    if (response.status !== 200) return null;
+    const blob = await response.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}

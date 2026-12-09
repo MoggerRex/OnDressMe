@@ -89,6 +89,7 @@ import useObjectUrl from '../hooks/useObjectUrl.js';
 import {
   adjustAvatar,
   createGarmentFromPhotos,
+  garmentThumbnail,
   generateAvatar,
   generateGarment,
   getAvatarState,
@@ -1876,10 +1877,12 @@ export default function Main() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (side === 'meshFile') { // zapatos: su modelo 3D en vez de fotos
+    if (side === 'meshFile') { // zapatos: una foto del zapato (se vuelve 3D en el servidor) o su modelo 3D
       const isModel = /\.(glb|obj)$/i.test(file.name);
-      setClosetDraft((current) => ({ ...current, meshFile: isModel ? file : null }));
-      setClosetAddError(isModel ? '' : 'Choose a GLB or OBJ 3D model.');
+      const isPhoto = file.type.startsWith('image/') || /\.(avif|heic|webp)$/i.test(file.name);
+      const tooBig = isPhoto && file.size > 15 * 1024 * 1024;
+      setClosetDraft((current) => ({ ...current, meshFile: (isModel || isPhoto) && !tooBig ? file : null }));
+      setClosetAddError(tooBig ? 'Choose an image smaller than 15 MB.' : isModel || isPhoto ? '' : 'Choose a photo of the shoe (or a GLB/OBJ 3D model).');
       return;
     }
     if (!file.type.startsWith('image/')) {
@@ -1896,7 +1899,7 @@ export default function Main() {
     setClosetAddError('');
   }
 
-  // "+" del clóset: crea la prenda 3D desde sus dos fotos (o, los zapatos, desde su modelo GLB), la cose en el
+  // "+" del clóset: crea la prenda 3D desde sus dos fotos (o, los zapatos, desde su foto o su modelo GLB), la cose en el
   // maniquí, la guarda en su clóset y se la pone.
   async function addClosetItem(event) {
     event.preventDefault();
@@ -1912,7 +1915,7 @@ export default function Main() {
       return;
     }
     if (shoes ? !meshFile : !file) {
-      setClosetAddError(shoes ? 'Upload the 3D model (GLB) of the shoes.' : 'Upload the front photo of this item.');
+      setClosetAddError(shoes ? 'Upload a photo of the shoe (side view, plain background).' : 'Upload the front photo of this item.');
       return;
     }
     if (!shoes && !backFile) {
@@ -1936,8 +1939,17 @@ export default function Main() {
     setClosetNotice('');
     setClosetDraft(EMPTY_CLOSET_DRAFT);
     setClosetAddOpen(false);
-    const image = shoes ? null : await photoThumbnail(frontUpload).catch(() => null);
+    const isModel = shoes && /\.(glb|obj)$/i.test(frontUpload.name || '');
+    const image = isModel
+      ? null // un modelo 3D no tiene foto; una foto de zapato sí sirve de miniatura
+      : await photoThumbnail(frontUpload).catch(() => null);
+    // La miniatura final es la prenda recortada sobre fondo blanco (solo diseño): se pide en segundo plano
+    // mientras se crea la prenda; si no llega, queda la foto.
+    const whiteThumbnail = isModel ? Promise.resolve(null) : garmentThumbnail(frontUpload, garmentType);
     setGarmentJobs((current) => [...current, { id: jobId, image, status: 'working' }]);
+    whiteThumbnail.then((white) => {
+      if (white) setGarmentJobs((current) => current.map((job) => (job.id === jobId ? { ...job, image: white } : job)));
+    });
 
     // Pide la prenda y, a la vez, la busca en la biblioteca de la compu: en el celular la petición larga
     // puede quedarse colgada sin respuesta ni error; gana lo que llegue primero.
@@ -1968,7 +1980,7 @@ export default function Main() {
           const made = await generateGarment(frontUpload, id, 'shoes', 'regular');
           return { item: { id: made.garmentId }, glb: made.blob };
         }));
-        record = { garmentId: result.item.id, glb: result.glb, name: info.name, detail: `${info.category} · 3D` };
+        record = { garmentId: result.item.id, glb: result.glb, image: (await whiteThumbnail) || image, name: info.name, detail: `${info.category} · 3D` }; // image: el zapato recortado sobre blanco, o su foto (null si se subió un modelo 3D)
       } else {
         const result = await withBackendAvatar((id) => make(id, async () => {
           const made = await createGarmentFromPhotos(id, {
@@ -1984,7 +1996,7 @@ export default function Main() {
         record = {
           garmentId: result.item.id,
           glb: result.glb,
-          image,
+          image: (await whiteThumbnail) || image,
           name: info.name,
           detail: `${info.category} · Size ${size} · ${fit} fit` + (garmentType === 'jacket' ? ` · ${front}` : ''),
         };
@@ -2862,12 +2874,12 @@ export default function Main() {
                       ref={uploadMeshInputRef}
                       className="sr-only"
                       type="file"
-                      accept=".glb,.obj,model/gltf-binary,model/obj"
-                      aria-label="Choose the 3D model of the shoes"
+                      accept="image/*,.avif,.glb,.obj,model/gltf-binary,model/obj"
+                      aria-label="Choose a photo of the shoe"
                       onChange={(event) => handlePhotoUpload(event, 'meshFile')}
                     />
                     <button className="button button-outline" type="button" onClick={() => uploadMeshInputRef.current?.click()}>
-                      <Upload size={15} /> {closetDraft.meshFile ? '3D model selected' : 'Upload 3D model (GLB)'}
+                      <Upload size={15} /> {closetDraft.meshFile ? 'Shoe file selected' : 'Upload shoe photo'}
                     </button>
                     {closetDraft.meshFile && <span>{closetDraft.meshFile.name}</span>}
                   </div>

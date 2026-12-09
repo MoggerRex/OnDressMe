@@ -96,3 +96,56 @@ def on_green(contents: bytes) -> bytes:
     except Exception:
         logger.exception("No se pudo quitar el fondo; se usa la foto original.")
         return contents
+
+
+THUMB_SIDE = 320  # largest side of the closet thumbnail
+THUMB_MARGIN = 0.10  # white left around the garment, as a share of its largest side
+
+
+def _shoe_region(photo: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """A shoe from the model's alpha: its biggest piece, holes filled. (garment_region drops
+    the white parts of a white shoe: it is made for clothes.)"""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((alpha > 0.5).astype(np.uint8), connectivity=4)
+    if count < 2:
+        return np.zeros(alpha.shape, bool)
+    return binary_fill_holes(labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA])))
+
+
+def white_thumbnail(contents: bytes, shoes: bool = False) -> bytes | None:
+    """JPEG thumbnail of the garment cut out of its photo and laid on a white background
+    (a design nicety for the closet card: nothing of the 3D pipeline uses it). None when the
+    cut-out cannot be made: the caller then keeps the plain photo."""
+    if not model_path().is_file():
+        return None
+    try:
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
+        image.thumbnail((PHOTO_SIZE, PHOTO_SIZE))
+        rgba = image.convert("RGBA")
+        photo = np.array(rgba.convert("RGB"))
+        own = np.array(rgba.getchannel("A"))
+        if (own < 250).mean() > 0.05:  # a photo that already comes without background
+            region = binary_fill_holes(own > 128)
+        else:
+            alpha = garment_alpha(photo)
+            region = _shoe_region(photo, alpha) if shoes else garment_region(alpha)
+        if not region.any():
+            return None
+        ys, xs = np.where(region)
+        top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        pad = round(THUMB_MARGIN * max(bottom - top, right - left))
+        soft = cv2.GaussianBlur(region.astype(np.float32), (0, 0), 1.0)[..., None]
+        flat = (photo.astype(np.float32) * soft + 255.0 * (1.0 - soft)).astype(np.uint8)
+        # Square, with the garment centred: the closet card crops its picture to fill a square,
+        # so a wide shoe would lose its toe and heel.
+        side = max(bottom - top, right - left) + 2 * pad
+        canvas = np.full((side, side, 3), 255, np.uint8)
+        y0, x0 = (side - (bottom - top)) // 2, (side - (right - left)) // 2
+        canvas[y0 : y0 + bottom - top, x0 : x0 + right - left] = flat[top:bottom, left:right]
+        picture = Image.fromarray(canvas)
+        picture.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+        buffer = io.BytesIO()
+        picture.save(buffer, "JPEG", quality=88)
+        return buffer.getvalue()
+    except Exception:
+        logger.exception("No se pudo hacer la miniatura sobre blanco.")
+        return None

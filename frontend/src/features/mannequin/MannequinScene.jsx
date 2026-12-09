@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls, useGLTF } from '@react-three/drei';
 import useObjectUrl from '../../hooks/useObjectUrl';
-import { applyLayers } from './layers';
+import { applyLayers, hideBodyUnderShoes } from './layers';
 
 // The SAM 3D body is in metres (about 1.7 m); the drawn mannequin is about 2.8 units tall.
 const AVATAR_SCALE = 1.65;
@@ -64,16 +64,23 @@ export function Avatar({ url, garments, onGarmentLoaded }) {
       return scene ? { ...rest, [id]: scene } : rest;
     });
   }, []);
+  // The body itself: under the shoes it is not drawn, whether or not it touches them.
+  const [bodyScene, setBodyScene] = useState(null);
   const worn = garments.map((garment) => `${garment.id}:${garment.type}`).join('|');
   useEffect(() => {
     applyLayers(worn.split('|').map((entry) => entry.split(':'))
       .filter(([id]) => scenes[id])
       .map(([id, type]) => ({ type, scene: scenes[id] })));
-  }, [worn, scenes]);
+    if (bodyScene) {
+      hideBodyUnderShoes(bodyScene, worn.split('|').map((entry) => entry.split(':'))
+        .filter(([id, type]) => type === 'shoes' && scenes[id])
+        .map(([id]) => scenes[id]));
+    }
+  }, [worn, scenes, bodyScene]);
 
   return (
     <group scale={AVATAR_SCALE}>
-      <Suspense fallback={null}><LoadedGltf url={url} /></Suspense>
+      <Suspense fallback={null}><LoadedGltf url={url} onScene={setBodyScene} /></Suspense>
       {garments.map((garment) => (
         <Suspense key={garment.id} fallback={null}>
           <GarmentModel id={garment.id} blob={garment.blob} onLoaded={onGarmentLoaded} onScene={handleScene} />

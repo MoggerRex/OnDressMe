@@ -174,11 +174,14 @@ export function coveredVertices(positions, surfaces) {
   return covered;
 }
 
-// The front opening of an open garment, slice by slice of its height: the gap
-// between its two front edges. Under it, a garment of priority 1 shows only
-// there: everything else of it is hidden, so it cannot poke out anywhere.
-const OPENING_SLICES = 48;
+// The front opening of an open garment: where, looking at the body from the front, nothing of the
+// garment is in the way (between its two front edges), from its hem up to its top. Under it, a
+// garment of priority 1 shows only there: everything else of it is hidden, so it cannot poke out
+// anywhere. The test is made point by point with a ray towards the front, not from the extremes
+// of slices of the jacket (a collar, a zip or a pocket in a slice used to cut the gap wrongly:
+// the top showed in stripes, or not at all on the chest).
 const OPENING_OVERLAP = 0.015; // metres kept under each front edge: no skin shows at the seam
+const FRONT_REACH = 0.5; // metres: how far in front of the body a ray looks for the garment
 
 function openingOf(surfaces) {
   const points = [];
@@ -192,30 +195,23 @@ function openingOf(surfaces) {
   const xs = points.map((p) => p[0]), zs = points.map((p) => p[2]);
   const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
   const depth = (Math.min(...zs) + Math.max(...zs)) / 2;
-  const fronts = Array.from({ length: OPENING_SLICES }, () => []);
-  for (const [x, y, z] of points) {
-    if (z <= depth) continue;
-    const k = Math.min(OPENING_SLICES - 1, Math.floor(((y - low) / (high - low || 1)) * OPENING_SLICES));
-    fronts[k].push(x);
-  }
-  // In each slice, the widest gap between front points that contains the middle.
-  const gaps = fronts.map((row) => {
-    const left = row.filter((x) => x < middle), right = row.filter((x) => x >= middle);
-    if (!left.length || !right.length) return null;
-    return [Math.max(...left) - OPENING_OVERLAP, Math.min(...right) + OPENING_OVERLAP];
-  });
   // The hem beside the opening: below it the top would hang out of the jacket.
   const near = points.filter(([x, , z]) => z > depth && Math.abs(x - middle) < 0.1).map((p) => p[1]);
   const hem = near.length ? Math.min(...near) : low;
-  return { low, high, depth, gaps, hem };
+  return { low, high, depth, hem, surfaces };
+}
+
+function blockedInFront(point, dx, surfaces) {
+  ray.origin.set(point.x + dx, point.y, point.z);
+  ray.direction.set(0, 0, 1);
+  return surfaces.some(({ bvh }) => bvh.raycastFirst(ray, side.value, 0, FRONT_REACH));
 }
 
 function inOpening(point, opening) {
-  const { low, high, depth, gaps, hem } = opening;
+  const { low, high, depth, hem, surfaces } = opening;
   if (point.z <= depth || point.y < Math.max(low, hem) || point.y > high) return false;
-  const k = Math.min(OPENING_SLICES - 1, Math.floor(((point.y - low) / (high - low || 1)) * OPENING_SLICES));
-  const gap = gaps[k] || gaps[k - 1] || gaps[k + 1];
-  return Boolean(gap) && point.x > gap[0] && point.x < gap[1];
+  // Clear to the front, or within the overlap of a front edge (the jacket edge then lies over it).
+  return ![0, -OPENING_OVERLAP, OPENING_OVERLAP].every((dx) => blockedInFront(point, dx, surfaces));
 }
 
 function openingOnly(positions, opening) {
@@ -289,4 +285,102 @@ export function applyLayers(entries) {
     }
   }
   return stats;
+}
+
+// The body under the shoes. The shoe is the lowest layer above the body, but it is not tested
+// for contact like the garments: wherever a shoe stands, the body below the top of that shoe is
+// not drawn at all (whether or not the two meshes touch), so no foot can poke through. Above
+// the top of the shoe the leg is left alone: it comes out of the collar.
+const FOOT_CELL = 0.01; // metres: size of the cells of the footprint map
+const FOOT_REACH = 0.01; // metres: the shoe hides the foot this far beyond its own edge too
+const FOOT_SOLE_REACH = 0.06; // metres: around the shoe, the body at the level of the sole is not drawn either
+const FOOT_SOLE_HEIGHT = 0.05; // metres above the bottom of the shoe that count as the level of the sole
+const FOOT_ABOVE = -0.025; // metres from the top of the shoe where the hidden body ends (negative: below it, so the leg dips into the collar and no gap shows)
+
+export function hideBodyUnderShoes(bodyScene, shoeScenes) {
+  const bodyMeshes = meshesOf(bodyScene);
+  for (const mesh of bodyMeshes) clearMask(mesh);
+  if (!shoeScenes.length) return 0;
+
+  // Sizes in metres: the avatar group is drawn scaled.
+  const scale = new Vector3().setFromMatrixScale(bodyScene.matrixWorld).x || 1;
+  const cell = FOOT_CELL * scale;
+  const reach = Math.max(1, Math.round(FOOT_REACH / FOOT_CELL));
+  const key = (i, j) => `${i},${j}`;
+
+  const tops = new Map();
+  let bottom = Infinity;
+  const point = new Vector3(), p0 = new Vector3(), p1 = new Vector3(), p2 = new Vector3();
+  for (const shoes of shoeScenes) {
+    for (const mesh of meshesOf(shoes)) {
+      const where = mesh.geometry.attributes.position;
+      const index = mesh.geometry.index;
+      const corner = (n) => (index ? index.getX(n) : n);
+      const mark = (p) => {
+        const k = key(Math.floor(p.x / cell), Math.floor(p.z / cell));
+        if (!(tops.get(k) >= p.y)) tops.set(k, p.y);
+        if (p.y < bottom) bottom = p.y;
+      };
+      // The whole surface counts, not only the vertices: a big flat face has none in the middle.
+      const triangles = (index ? index.count : where.count) / 3;
+      for (let t = 0; t < triangles; t += 1) {
+        p0.fromBufferAttribute(where, corner(3 * t)).applyMatrix4(mesh.matrixWorld);
+        p1.fromBufferAttribute(where, corner(3 * t + 1)).applyMatrix4(mesh.matrixWorld);
+        p2.fromBufferAttribute(where, corner(3 * t + 2)).applyMatrix4(mesh.matrixWorld);
+        const longest = Math.max(p0.distanceTo(p1), p1.distanceTo(p2), p2.distanceTo(p0));
+        const steps = Math.min(60, Math.max(1, Math.ceil(longest / (cell * 0.5))));
+        for (let i = 0; i <= steps; i += 1) {
+          for (let j = 0; j <= steps - i; j += 1) {
+            const u = i / steps, w = j / steps;
+            point.set(
+              p0.x + (p1.x - p0.x) * u + (p2.x - p0.x) * w,
+              p0.y + (p1.y - p0.y) * u + (p2.y - p0.y) * w,
+              p0.z + (p1.z - p0.z) * u + (p2.z - p0.z) * w,
+            );
+            mark(point);
+          }
+        }
+      }
+    }
+  }
+  // Each cell also takes the top of the cells around it (the shoe covers a little beyond itself).
+  const wide = new Map(tops);
+  for (const [k, top] of tops) {
+    const [i, j] = k.split(',').map(Number);
+    for (let di = -reach; di <= reach; di += 1) {
+      for (let dj = -reach; dj <= reach; dj += 1) {
+        const other = key(i + di, j + dj);
+        if (!(wide.get(other) >= top)) wide.set(other, top);
+      }
+    }
+  }
+
+  // Around the shoe, farther out than the foot should go: whatever is at the level of the sole
+  // (toes or heel sticking out of the shoe) is not drawn either.
+  const soleReach = Math.round(FOOT_SOLE_REACH / FOOT_CELL);
+  const near = new Set();
+  for (const k of tops.keys()) {
+    const [i, j] = k.split(',').map(Number);
+    for (let di = -soleReach; di <= soleReach; di += 1) {
+      for (let dj = -soleReach; dj <= soleReach; dj += 1) near.add(key(i + di, j + dj));
+    }
+  }
+  const soleTop = bottom + FOOT_SOLE_HEIGHT * scale;
+
+  let hidden = 0;
+  for (const mesh of bodyMeshes) {
+    const positions = mesh.geometry.attributes.position;
+    const covered = new Float32Array(positions.count);
+    for (let v = 0; v < positions.count; v += 1) {
+      point.fromBufferAttribute(positions, v).applyMatrix4(mesh.matrixWorld);
+      const cellKey = key(Math.floor(point.x / cell), Math.floor(point.z / cell));
+      const top = wide.get(cellKey);
+      if ((top !== undefined && point.y < top + FOOT_ABOVE * scale) || (near.has(cellKey) && point.y < soleTop)) {
+        covered[v] = 1;
+        hidden += 1;
+      }
+    }
+    setMask(mesh, covered);
+  }
+  return hidden;
 }

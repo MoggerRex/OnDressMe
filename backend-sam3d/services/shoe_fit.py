@@ -22,8 +22,13 @@ from services.garment_pipeline import (
 )
 from services.garment_rig import read_garment_rig
 
-SHOE_LENGTH_MARGIN = 1.18  # shoe length relative to the foot (heel point to toe point)
-SHOE_WIDTH_MARGIN = 1.12  # shoe width relative to the foot width
+SHOE_LENGTH_MARGIN = 1.10  # shoe length relative to the foot (heel point to toe point)
+SHOE_WIDTH_MARGIN = 1.05  # shoe width relative to the foot width
+KEYPOINT_AGREEMENT_DEG = 10.0  # footprint and keypoint axes closer than this weigh the same
+KEYPOINT_DISAGREEMENT_DEG = 30.0  # beyond this the footprint is ignored (crooked mesh foot)
+MAX_TOE_OUT_DEG = 20.0  # a foot never points further than this from where the body faces
+HEEL_MARGIN = 0.005  # the back of the shoe sits this far behind the back of the foot's heel (m)
+ANKLE_SHIFT_SIDE = 0.04  # most the shoe is moved sideways to centre its opening under the ankle (m)
 
 
 def _landmark_xz(landmarks, name):
@@ -34,6 +39,119 @@ def _landmark_xz(landmarks, name):
     if point.shape != (3,) or not np.isfinite(point).all():
         return None
     return point[[0, 2]]
+
+
+def support_plane(points: np.ndarray, cells: int = 24, limit_degrees: float = 35.0):
+    """Plano sobre el que se apoya una planta (de un pie o de una suela), con Y hacia arriba.
+
+    Se toma el punto más bajo de cada celda de la huella y se ajusta un plano; se repite
+    quedándose solo con los puntos que están sobre el plano (los de la bóveda de la planta,
+    más arriba, no cuentan). Devuelve (normal unitaria con y > 0, punto del plano). Si el plano
+    se inclina más de `limit_degrees` no es una planta: devuelve (arriba, el punto más bajo).
+    """
+    points = np.asarray(points, dtype=np.float64)
+    up = np.array([0.0, 1.0, 0.0])
+    height = float(np.ptp(points[:, 1]))
+    xz = points[:, [0, 2]]
+    low, high = xz.min(axis=0), xz.max(axis=0)
+    index = np.clip(((xz - low) / np.maximum(high - low, 1e-9) * cells).astype(int), 0, cells - 1)
+    lowest = {}
+    for i, key in enumerate(map(tuple, index)):
+        if key not in lowest or points[i, 1] < points[lowest[key], 1]:
+            lowest[key] = i
+    support = points[list(lowest.values())]
+    normal = up
+    for _ in range(6):
+        if len(support) < 6:
+            break
+        design = np.column_stack([support[:, 0], support[:, 2], np.ones(len(support))])
+        a, c, d = np.linalg.lstsq(design, support[:, 1], rcond=None)[0]
+        normal = np.array([-a, 1.0, -c]) / np.linalg.norm([-a, 1.0, -c])
+        residual = support[:, 1] - (a * support[:, 0] + c * support[:, 2] + d)
+        keep = residual <= max(0.015 * height, np.percentile(residual, 40))
+        if keep.sum() < 6 or keep.all():
+            break
+        support = support[keep]
+    if np.degrees(np.arccos(np.clip(normal[1], -1.0, 1.0))) > limit_degrees:
+        return up, points[int(np.argmin(points[:, 1]))]
+    return normal, support.mean(axis=0)
+
+
+def _tilt_rotation(forward: np.ndarray, normal: np.ndarray) -> np.ndarray:
+    """Giro que lleva un zapato apoyado en el suelo (arriba = Y, punta = `forward`, horizontal)
+    a una planta inclinada de normal `normal`: la punta sigue el plano de la planta."""
+    up = np.array([0.0, 1.0, 0.0])
+    if np.degrees(np.arccos(np.clip(float(normal @ up), -1.0, 1.0))) < 0.3:
+        return np.eye(3)
+    ahead = forward - float(forward @ normal) * normal
+    ahead /= np.linalg.norm(ahead)
+    before = np.column_stack([np.cross(up, forward), up, forward])
+    after = np.column_stack([np.cross(normal, ahead), normal, ahead])
+    return after @ before.T
+
+
+def _body_facing_xz(landmarks):
+    """Unit vector (x, z) where the body faces, or None.
+
+    The hip line gives the facing line; which way along it is the front comes from where
+    both feet's heel->toe keypoints point on average (so it does not depend on which
+    side of the body the model calls "left").
+    """
+    left = _landmark_xz(landmarks, "left-hip")
+    right = _landmark_xz(landmarks, "right-hip")
+    if left is None or right is None or np.linalg.norm(left - right) < 1e-6:
+        return None
+    hips = (left - right) / np.linalg.norm(left - right)
+    facing = np.array([-hips[1], hips[0]])
+    pointing = np.zeros(2)
+    for side in ("left", "right"):
+        heel = _landmark_xz(landmarks, f"{side}-heel")
+        toe = _landmark_xz(landmarks, f"{side}-big-toe-tip")
+        if heel is not None and toe is not None and np.linalg.norm(toe - heel) > 1e-6:
+            pointing += (toe - heel) / np.linalg.norm(toe - heel)
+    if np.linalg.norm(pointing) < 1e-6:
+        return None
+    return facing if facing @ pointing >= 0 else -facing
+
+
+def _angle_between(a: np.ndarray, b: np.ndarray) -> float:
+    """Signed angle in degrees that turns unit vector a into b (x, z plane)."""
+    return float(np.degrees(np.arctan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])))
+
+
+def _rotated_xz(vector: np.ndarray, degrees: float) -> np.ndarray:
+    radians = np.radians(degrees)
+    cos, sin = np.cos(radians), np.sin(radians)
+    return np.array([cos * vector[0] - sin * vector[1], sin * vector[0] + cos * vector[1]])
+
+
+def _foot_axis(footprint_axis, heel_hint, toe_hint, facing):
+    """Heel->toe axis (x, z) of a foot.
+
+    The keypoints (heel and big toe of the model) give the foot's real direction; the
+    footprint of the body mesh can come out crooked (a foot that reads as turned 24
+    degrees while the leg is straight) but it is where the skin is, so it still counts:
+    they weigh the same when they agree (within KEYPOINT_AGREEMENT_DEG), the footprint
+    counts half when it is up to KEYPOINT_DISAGREEMENT_DEG away, and not at all beyond.
+    Whatever the source, a foot never points more than MAX_TOE_OUT_DEG away from where
+    the body faces, so the shoes stay in line with the legs.
+    Returns (unit axis, source).
+    """
+    axis, source = footprint_axis, "footprint"
+    if heel_hint is not None and toe_hint is not None and np.linalg.norm(toe_hint - heel_hint) > 1e-6:
+        keypoints = (toe_hint - heel_hint) / np.linalg.norm(toe_hint - heel_hint)
+        footprint = footprint_axis if footprint_axis @ keypoints >= 0 else -footprint_axis
+        crooked = abs(_angle_between(keypoints, footprint))
+        weight = 1.0 if crooked <= KEYPOINT_AGREEMENT_DEG else 0.5 if crooked <= KEYPOINT_DISAGREEMENT_DEG else 0.0
+        mixed = keypoints + weight * footprint
+        axis = mixed / np.linalg.norm(mixed)
+        source = "keypoints+footprint" if weight else "keypoints"
+        if facing is not None:
+            turn = _angle_between(facing, axis)
+            if abs(turn) > MAX_TOE_OUT_DEG:
+                axis = _rotated_xz(facing, float(np.sign(turn)) * MAX_TOE_OUT_DEG)
+                source += "_limited"
+    return axis, source
 
 
 def _body_feet(vertices: np.ndarray, landmarks: dict[str, np.ndarray] | None):
@@ -69,11 +187,19 @@ def _body_feet(vertices: np.ndarray, landmarks: dict[str, np.ndarray] | None):
             raise GarmentPipelineError("La malla corporal no tiene suficientes vértices en el pie.")
         local_floor = float(vertices[mine, 1].min())
         sole_y = local_floor
+        sole_vertices = vertices[mine & (vertices[:, 1] < local_floor + 0.05 * height)]
+        sole_normal, sole_point = support_plane(sole_vertices, cells=16)
+        # La suela se apoya en lo más bajo de la planta (la piel redondeada no debe sobresalir debajo).
+        sole_point = sole_point + float(((sole_vertices - sole_point) @ sole_normal).min()) * sole_normal
         footprint = vertices[mine & (vertices[:, 1] < local_floor + 0.03 * height)]
         points = footprint[:, [0, 2]]
         mean = points.mean(axis=0)
         eigenvalues, eigenvectors = np.linalg.eigh(np.cov((points - mean).T))
         axis = eigenvectors[:, int(np.argmax(eigenvalues))]
+        side_name = ("left", "right")[index]
+        heel_hint = _landmark_xz(landmarks, f"{side_name}-heel")
+        toe_hint = _landmark_xz(landmarks, f"{side_name}-big-toe-tip")
+        axis, axis_source = _foot_axis(axis, heel_hint, toe_hint, _body_facing_xz(landmarks))
         side_axis = np.array([-axis[1], axis[0]])
         along = (points - mean) @ axis
         across = (points - mean) @ side_axis
@@ -85,9 +211,6 @@ def _body_feet(vertices: np.ndarray, landmarks: dict[str, np.ndarray] | None):
                 "La huella del pie no tiene una longitud válida para ajustar zapatos."
             )
 
-        side_name = ("left", "right")[index]
-        heel_hint = _landmark_xz(landmarks, f"{side_name}-heel")
-        toe_hint = _landmark_xz(landmarks, f"{side_name}-big-toe-tip")
         if heel_hint is not None and toe_hint is not None and np.linalg.norm(toe_hint - heel_hint) > 1e-6:
             positive = float(axis @ (toe_hint - heel_hint)) >= 0
             source = "keypoints"
@@ -101,9 +224,24 @@ def _body_feet(vertices: np.ndarray, landmarks: dict[str, np.ndarray] | None):
             source = "foot_profile"
         forward = axis if positive else -axis
         start_t, end_t = (t_lo, t_hi) if positive else (t_hi, t_lo)
+        # Solo se conserva el cabeceo de la planta (punta arriba o abajo, que coincide con los
+        # puntos talón-dedo). Su alabeo lateral es un artefacto de la malla (la pierna y el tobillo
+        # no lo confirman) y dejaba el zapato chueco visto de frente: el pie pisa sin volcarse.
+        forward3 = np.array([forward[0], 0.0, forward[1]])
+        pitch = np.arctan2(float(sole_normal @ forward3), float(sole_normal[1]))
+        sole_normal = np.array([0.0, np.cos(pitch), 0.0]) + np.sin(pitch) * forward3
+        sole_point = sole_point + float(((sole_vertices - sole_point) @ sole_normal).min()) * sole_normal
         centre = mean + side_axis * (w_lo + w_hi) / 2
         heel = centre + axis * start_t
         toe = centre + axis * end_t
+        # En un pie inclinado la huella (lo más bajo) queda corta: el largo real es hasta donde
+        # llega la malla del pie, medido desde el talón en la dirección de la punta.
+        forward2 = forward
+        reach = float(((vertices[mine & (vertices[:, 1] < local_floor + 0.07 * height)][:, [0, 2]] - heel) @ forward2).max())
+        if reach > length:
+            toe = heel + forward2 * reach
+            length = reach
+        heel_back = min(0.0, float(((vertices[mine & (vertices[:, 1] < local_floor + 0.07 * height)][:, [0, 2]] - heel) @ forward2).min()))
         feet.append(
             {
                 "heel": np.array([heel[0], sole_y, heel[1]]),
@@ -112,7 +250,12 @@ def _body_feet(vertices: np.ndarray, landmarks: dict[str, np.ndarray] | None):
                 "width": width,
                 "forward": np.array([forward[0], 0.0, forward[1]]),
                 "sole_y": sole_y,
+                "heel_back": heel_back,
+                "sole_normal": sole_normal,
+                "sole_point": sole_point,
                 "source": source,
+                "axis_source": axis_source,
+                "ankle": _landmark_xz(landmarks, f"{side_name}-ankle"),
             }
         )
     feet.sort(key=lambda foot: float((foot["heel"][0] + foot["toe"][0]) / 2))
@@ -182,6 +325,36 @@ def _shoe_frame(points: np.ndarray, toe_hint: np.ndarray | None):
     center_3d = np.array([center[0], float(points[:, 1].min()), center[1]])
     width = float(across.max() - across.min())
     return forward, center_3d, length, float(points[:, 1].min()), source, width
+
+
+def _heel_anchor_shift(points: np.ndarray, foot: dict):
+    """Move (x, z) that ties the back of the shoe to the heel of the foot.
+
+    The rear of the shoe (its heel counter) goes to the rearmost point of the foot's heel
+    (`heel_back`), so the back of the shoe is always aligned with the heel; from there the shoe
+    extends toward the toes (it is longer than the foot, so it also covers them). Sideways the
+    shoe's centre is lined up with the heel's centre.
+    """
+    forward = foot["forward"][[0, 2]]
+    forward = forward / np.linalg.norm(forward)
+    side = np.array([-forward[1], forward[0]])
+    heel = foot["heel"][[0, 2]]
+    rear = float(((points[:, [0, 2]] - heel) @ forward).min())
+    along = foot["heel_back"] - HEEL_MARGIN - rear
+    # Sideways: the shoe's opening (top of its rear part, the collar) goes under the ankle, so the
+    # ankle never shows at either side of the shoe; without an ankle, the shoe centre goes on the heel.
+    moved = points[:, [0, 2]] + forward * along
+    ankle = foot.get("ankle")
+    reference = None
+    if ankle is not None:
+        rear = points[(moved - heel) @ forward < foot["length"] * 0.5]
+        if len(rear) >= 4:
+            rim = rear[rear[:, 1] >= rear[:, 1].min() + 0.85 * np.ptp(rear[:, 1])]
+            reference = rim[:, [0, 2]].mean(axis=0) + forward * along
+    if reference is None:
+        reference, ankle = moved.mean(axis=0), heel
+    across = float(np.clip((np.asarray(ankle) - reference) @ side, -ANKLE_SHIFT_SIDE, ANKLE_SHIFT_SIDE))
+    return forward * along + side * across
 
 
 def _rotation_between(source: np.ndarray, target: np.ndarray) -> np.ndarray:
@@ -287,7 +460,7 @@ def fit_shoes(contents, filename, body_mesh, body_landmarks) -> GarmentBuildResu
         shoe_order = {label: index for index, label in enumerate(by_x)}
 
     updated = [np.asarray(g.vertices, dtype=np.float64).copy() for g in geometries]
-    scales, sources = [], []
+    scales, sources, shifts = [], [], []
     for label in (0, 1):
         foot = feet[shoe_order[label]]
         pts = np.concatenate(
@@ -299,19 +472,25 @@ def fit_shoes(contents, filename, body_mesh, body_landmarks) -> GarmentBuildResu
         by_length = SHOE_LENGTH_MARGIN * foot["length"] / length
         by_width = SHOE_WIDTH_MARGIN * foot["width"] / shoe_width
         scale = max(by_length, min(by_width, 1.3 * by_length))
-        rotation = _rotation_between(forward, foot["forward"])
+        rotation = _tilt_rotation(foot["forward"], foot["sole_normal"]) @ _rotation_between(forward, foot["forward"])
         target = (foot["heel"] + foot["toe"]) / 2
         masks = [geometry_labels == label for geometry_labels in labels]
         transformed_parts = [
             (vertices[mask] - center) @ rotation.T * scale + target
             for vertices, mask in zip(updated, masks)
         ]
-        vertical_offset = foot["sole_y"] - min(
-            float(part[:, 1].min()) for part in transformed_parts if len(part)
+        shift = _heel_anchor_shift(
+            np.concatenate([part for part in transformed_parts if len(part)]), foot
         )
+        for transformed in transformed_parts:
+            transformed[:, [0, 2]] += shift
+        # La suela apoya sobre el plano de la planta del pie (inclinado igual que el pie).
+        normal, plane_point = foot["sole_normal"], foot["sole_point"]
+        depth = min(float(((part - plane_point) @ normal).min()) for part in transformed_parts if len(part))
         for vertices, mask, transformed in zip(updated, masks, transformed_parts):
-            transformed[:, 1] += vertical_offset
+            transformed -= depth * normal
             vertices[mask] = transformed
+        shifts.append(float(np.linalg.norm(shift)))
         scales.append(scale)
         sources.append(source)
 
@@ -348,10 +527,13 @@ def fit_shoes(contents, filename, body_mesh, body_landmarks) -> GarmentBuildResu
         "fit_shoe_layout": layout,
         "fit_shoe_orientation": "rig" if "rig" in sources else sources[0],
         "fit_shoe_alignment": "heel_toe_3d",
+        "fit_foot_axis_source": "/".join(sorted({foot["axis_source"] for foot in feet})),
+        "fit_ankle_shift_max_m": round(max(shifts), 4),
         "fit_shoe_scale_min": round(float(min(scales)), 6),
         "fit_shoe_scale_max": round(float(max(scales)), 6),
         "fit_foot_angle_left_deg": round(float(np.degrees(np.arctan2(feet[0]["forward"][0], feet[0]["forward"][2]))), 2),
         "fit_foot_angle_right_deg": round(float(np.degrees(np.arctan2(feet[1]["forward"][0], feet[1]["forward"][2]))), 2),
+        "fit_foot_tilt_deg": round(max(float(np.degrees(np.arccos(np.clip(f["sole_normal"][1], -1, 1)))) for f in feet), 2),
         "fit_sole_y": round(float(min(f["sole_y"] for f in feet)), 5),
         "simulation": "rigid_fit",
     }
