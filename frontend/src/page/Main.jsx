@@ -34,6 +34,7 @@ import {
   UserRoundPlus,
   UserRoundStar,
   UsersRound,
+  LogOut,
   UserGroup,
   X,
 } from 'lucide-react';
@@ -1144,6 +1145,23 @@ export default function Main() {
     .filter(Boolean)
     .sort();
   const jam = useJam(Boolean(accountId), wornRemoteIds);
+  // La jam hace las veces de la pestaña Studio: al entrar a una (o al abrir la página estando en una) se muestra ahí.
+  const jamId = jam.jam?.id;
+  // Salir de la jam (o que te saquen) siempre regresa a Community (el Lobby).
+  const wasInJamRef = useRef(false);
+  useEffect(() => {
+    if (wasInJamRef.current && !jamId) navigateTo('lobby');
+    wasInJamRef.current = Boolean(jamId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jamId]);
+  function leaveJam() {
+    navigateTo('lobby');
+    jam.leave();
+  }
+  useEffect(() => {
+    if (jamId) navigateTo('studio');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jamId]);
   useEffect(() => {
     if (!accountId) return undefined;
     let active = true;
@@ -4059,7 +4077,19 @@ export default function Main() {
           ))}
         </nav>
         <div className="header-context-slot">
-          {activeSection === 'studio' && (
+          {activeSection === 'studio' && jam.jam && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Leave jam"
+              title="Leave jam"
+              disabled={jam.busy}
+              onClick={leaveJam}
+            >
+              <LogOut size={19} />
+            </button>
+          )}
+          {activeSection === 'studio' && !jam.jam && (
             <button
               className="icon-button header-context-action"
               type="button"
@@ -4128,13 +4158,12 @@ export default function Main() {
       </header>
 
       <main className="app-main">
-        {jam.jam && (
+        {jam.jam && activeSection === 'studio' && (
           <ClosetJam
             jam={jam.jam}
             maxMembers={jam.maxMembers}
             error={jam.error}
             busy={jam.busy}
-            onLeave={jam.leave}
             friends={connections.friends}
             avatarUrl={avatarUrl}
             ownGarments={sceneGarments}
@@ -4155,10 +4184,10 @@ export default function Main() {
           />
         )}
         {!jam.jam && activeSection === 'studio' && renderStudio()}
-        {!jam.jam && activeSection === 'closet' && renderCloset()}
-        {!jam.jam && activeSection === 'marketplace' && renderMarketplace()}
-        {!jam.jam && activeSection === 'lobby' && renderLobby()}
-        {!jam.jam && activeSection === 'profile' && (authUser.role === 'store'
+        {activeSection === 'closet' && renderCloset()}
+        {activeSection === 'marketplace' && renderMarketplace()}
+        {activeSection === 'lobby' && renderLobby()}
+        {activeSection === 'profile' && (authUser.role === 'store'
           ? renderStoreProfile()
           : colorimetryOpen ? renderColorimetry() : renderProfile())}
       </main>

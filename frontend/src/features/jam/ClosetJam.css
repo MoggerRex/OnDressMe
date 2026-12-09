@@ -3,7 +3,7 @@
 .jam-title { margin: 0; font-size: 1.05rem; font-family: var(--font-body); font-weight: 700; color: #1d1d1d; }
 .jam-count { font-size: 0.8em; opacity: 0.6; font-weight: 500; }
 .jam-bar-actions { display: flex; gap: 10px; }
-.jam-topline { align-items: center; }
+.jam-topline { align-items: center; justify-content: flex-end; }
 .jam-icon-button { position: static; }
 .jam-error { position: absolute; z-index: 3; top: 64px; left: 22px; right: 22px; margin: 0; }
 /* Escenario tipo sala de espera: sin cuadros, los avatares de pie sobre pedestales y el nombre flotando encima. */
