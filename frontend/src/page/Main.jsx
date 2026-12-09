@@ -172,6 +172,16 @@ function RectangleHorizontalPlus({ size = 24, ...props }) {
   );
 }
 
+// Ícono question-mark (solo el signo; no viene en la versión instalada de lucide-react)
+function QuestionMark({ size = 24, ...props }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M9.1 8.5a3 3 0 0 1 5.8 1c0 2.2-2.9 2.7-2.9 4.5" />
+      <path d="M12 18.5h.01" />
+    </svg>
+  );
+}
+
 const SECTIONS = [
   { id: 'studio', label: 'Studio', icon: Shirt },
   { id: 'closet', label: 'My closet', icon: WardrobeIcon },
@@ -1149,6 +1159,7 @@ export default function Main() {
   const collapseFrameRef = useRef(0);
   const liftRef = useRef(0); // 0 = normal, 1 = panel de ropa subido (el maniquí se encoge para dejarle más espacio)
   const collapseScrollRef = useRef(0); // scroll de la página al abrir el gesto: se recorre a 0 al ocultar y se restaura al abrir
+  const [tutorialConfirmOpen, setTutorialConfirmOpen] = useState(false); // ¿volver a ver el tutorial?
   const [tutorialOpen, setTutorialOpen] = useState(false); // recorrido inicial tras registrarse (una sola vez)
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
@@ -3029,7 +3040,7 @@ export default function Main() {
             setClosetAddOpen(true);
           }}
         >
-          <Plus size={20} />
+          <Plus size={27} />
         </button>
       </div>}
       {closetAddOpen && (
@@ -3604,7 +3615,7 @@ export default function Main() {
             aria-controls={marketplaceSellFormOpen ? 'marketplace-sell-form' : undefined}
             onClick={() => { setMarketplaceNotice(''); setMarketplaceSellFormOpen((open) => !open); }}
           >
-            {marketplaceSellFormOpen ? <X size={20} /> : <Plus size={20} />}
+            {marketplaceSellFormOpen ? <X size={27} /> : <Plus size={27} />}
           </button>
         </div>
       )}
@@ -4279,6 +4290,21 @@ export default function Main() {
           </button>
         </div>
 
+        {createPortal(
+        <div className="closet-add-row">
+          <button
+            className="button button-dark closet-add-button"
+            type="button"
+            aria-label="Replay the tutorial"
+            title="Replay the tutorial"
+            onClick={() => setTutorialConfirmOpen(true)}
+          >
+            <QuestionMark size={29} />
+          </button>
+        </div>,
+          document.body,
+        )}
+
       </section>
     );
   }
@@ -4686,6 +4712,33 @@ export default function Main() {
             </div>
           </section>
         </div>
+      )}
+
+      {tutorialConfirmOpen && createPortal(
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setTutorialConfirmOpen(false);
+        }}>
+          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="tutorial-confirm-title">
+            <h2 id="tutorial-confirm-title" className="confirm-dialog-title">Do you want to watch the tutorial again?</h2>
+            <div className="confirm-dialog-actions">
+              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setTutorialConfirmOpen(false)}>
+                <X size={15} /> Cancel
+              </button>
+              <button
+                className="button confirm-delete"
+                type="button"
+                onClick={() => {
+                  setTutorialConfirmOpen(false);
+                  navigateTo('studio');
+                  setTutorialOpen(true);
+                }}
+              >
+                <Check size={15} /> Yes, continue
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body,
       )}
 
       {tutorialOpen && <Tutorial onNavigate={navigateTo} onFinish={finishTutorial} />}
