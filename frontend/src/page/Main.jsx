@@ -4043,16 +4043,6 @@ export default function Main() {
             <p className="eyebrow">YOUR PROFILE</p>
             <h1 id="colorimetry-heading">Colorimetry</h1>
           </div>
-          <button
-            className="button button-outline"
-            type="button"
-            onClick={() => {
-              setProfileScreenDirection('backward');
-              setColorimetryOpen(false);
-            }}
-          >
-            <ArrowLeft size={15} /> Back to profile
-          </button>
         </div>
         <ColorimetryFlow
           onTryInStudio={tryRecommendedLook}
@@ -4365,6 +4355,20 @@ export default function Main() {
               onClick={() => { setFollowingClosing(false); setFollowingOpen(true); }}
             >
               <UserRoundStar size={19} />
+            </button>
+          )}
+          {activeSection === 'profile' && colorimetryOpen && (
+            <button
+              className="icon-button header-context-action"
+              type="button"
+              aria-label="Back to profile"
+              title="Back to profile"
+              onClick={() => {
+                setProfileScreenDirection('backward');
+                setColorimetryOpen(false);
+              }}
+            >
+              <ArrowLeft size={19} />
             </button>
           )}
           {activeSection === 'profile' && !colorimetryOpen && (
@@ -4703,7 +4707,7 @@ export default function Main() {
       )}
 
       {savePrompt && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setSavePrompt(null);
         }}>
           <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="save-look-title">
@@ -4753,7 +4757,7 @@ export default function Main() {
       )}
 
       {shareImage && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
+        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setShareImage(null);
         }}>
           <section className="profile-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">

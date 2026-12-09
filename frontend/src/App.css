@@ -6940,3 +6940,13 @@ body::before {
 :root[data-theme="dark"] .shared-plan-art {
   background: var(--garment-art-bg);
 }
+
+:root[data-theme="dark"] .confirm-cancel:not(:active),
+:root[data-theme="dark"] .confirm-delete:not(:active) {
+  border-color: var(--line-strong);
+}
+
+.share-dialog {
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
+}

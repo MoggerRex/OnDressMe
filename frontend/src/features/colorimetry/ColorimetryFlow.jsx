@@ -382,11 +382,11 @@ function Result({ saved, onRetake, onTryInStudio, onFindInCloset }) {
       <p className="cf-disclaimer">These are recommendations, not rules. Wear whatever makes you feel great.</p>
 
       <div className="color-actions">
-        <button className="button button-dark" type="button" onClick={onTryInStudio}>
+        <button className="button button-outline" type="button" onClick={onTryInStudio}>
           Try these in Studio <ArrowRight size={16} />
         </button>
         <button className="button button-outline" type="button" onClick={() => onFindInCloset(chosen)}>
-          Find {chosen.name} in my closet
+          <Palette size={15} /> Find {chosen.name} in my closet
         </button>
         <button className="button button-outline" type="button" onClick={onRetake}>
           <RotateCcw size={15} /> Retake analysis
