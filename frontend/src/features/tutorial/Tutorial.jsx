@@ -55,17 +55,14 @@ export default function Tutorial({ steps = TUTORIAL_STEPS, onNavigate, onFinish 
       if (cancelled) return;
       const el = findVisible(step.target);
       if (el) {
+        setRect(el.getBoundingClientRect()); // empieza a moverse ya; el scroll lo va corrigiendo mientras se desplaza
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        timer = setTimeout(() => {
-          if (cancelled) return;
-          const target = findVisible(step.target);
-          if (target) setRect(target.getBoundingClientRect());
-        }, 320);
+        timer = setTimeout(() => { const again = findVisible(step.target); if (!cancelled && again) setRect(again.getBoundingClientRect()); }, 350); // por si la página aún se asentaba
         return;
       }
       if (++tries < 20) timer = setTimeout(seek, 150);
     };
-    timer = setTimeout(seek, 80);
+    timer = setTimeout(seek, 120);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
