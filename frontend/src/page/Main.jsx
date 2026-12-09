@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import Tutorial from '../features/tutorial/Tutorial.jsx';
 import {
   ArrowLeft,
   ArrowRight,
@@ -1137,6 +1138,7 @@ export default function Main() {
   const collapseFrameRef = useRef(0);
   const liftRef = useRef(0); // 0 = normal, 1 = panel de ropa subido (el maniquí se encoge para dejarle más espacio)
   const collapseScrollRef = useRef(0); // scroll de la página al abrir el gesto: se recorre a 0 al ocultar y se restaura al abrir
+  const [tutorialOpen, setTutorialOpen] = useState(false); // recorrido inicial tras registrarse (una sola vez)
   const [bodyPromptOpen, setBodyPromptOpen] = useState(false); // primera vez: pide la foto de cuerpo completo
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
@@ -1606,6 +1608,16 @@ export default function Main() {
   const visibleSections = authUser?.role === 'store'
     ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
     : SECTIONS;
+
+  useEffect(() => {
+    if (authUser?.role === 'personal' && localStorage.getItem('ondressme.tutorial') === 'pending') setTutorialOpen(true);
+  }, [authUser]);
+
+  function finishTutorial() {
+    localStorage.removeItem('ondressme.tutorial');
+    setTutorialOpen(false);
+    navigateTo('studio');
+  }
 
   function navigateTo(section) {
     collapseScrollRef.current = 0;
@@ -4665,7 +4677,9 @@ export default function Main() {
         </div>
       )}
 
-      {bodyPromptOpen && !profileEditorOpen && (
+      {tutorialOpen && <Tutorial onNavigate={navigateTo} onFinish={finishTutorial} />}
+
+      {bodyPromptOpen && !tutorialOpen && !profileEditorOpen && (
         <div className="dialog-backdrop body-prompt-backdrop is-centered">
           <section className="profile-dialog body-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="body-prompt-title">
             <span className="body-prompt-icon"><UserRound size={26} /></span>
