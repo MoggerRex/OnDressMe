@@ -5,6 +5,7 @@ import { ContactShadows, Environment } from '@react-three/drei';
 import { Avatar, Mannequin } from '../mannequin/MannequinScene.jsx';
 import useObjectUrl from '../../hooks/useObjectUrl.js';
 
+const BASE_FOV = 32;
 const GAP = 1.35; // separación entre avatares
 // Blanco y negro, como el resto de la página: tú con el aro blanco; los demás, en grises.
 const NAME_HEIGHT = 3.45; // a qué altura (sobre el piso) flota el nombre
@@ -91,15 +92,23 @@ function NameTags({ slots, tags }) {
 // Acerca o aleja la cámara según el ancho de la pantalla para que todos queden juntos y bien grandes (en el celular,
 // que es angosto, la cámara se acerca; con más gente se aleja lo justo).
 function Rig({ count }) {
-  const { camera, size } = useThree();
+  const { camera, size, gl } = useThree();
   useEffect(() => {
+    // En celular el lienzo mide siempre lo mismo (todo el alto de pantalla) y el escenario lo recorta al abrir o cerrar el
+    // panel (igual que en Studio, ver StudioFraming en MannequinScene.jsx): el campo de visión se ajusta al alto del lienzo
+    // para que los avatares conserven su tamaño y no se reescalen ni den brincos.
+    camera.fov = BASE_FOV;
+    if (gl.domElement.closest('.studio-page') && window.matchMedia('(max-width: 640px)').matches) {
+      const baseHeight = Math.min(window.innerWidth * 1.1, 435) + 24 - 74; // alto que tenía el lienzo con el panel abierto
+      camera.fov = (2 * Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) * (size.height / baseHeight)) * 180) / Math.PI;
+    }
     const aspect = size.width / Math.max(size.height, 1);
     const halfWidth = ((count - 1) / 2) * GAP + 0.95; // avatares + margen
     const dist = Math.min(11, Math.max(6.2, halfWidth / (Math.tan((camera.fov * Math.PI) / 360) * aspect)));
     camera.position.set(0, 1.55 + (dist * 0.08), dist);
     camera.lookAt(0, 1.55, 0);
     camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height, count]);
+  }, [camera, gl, size.width, size.height, count]);
   return null;
 }
 
@@ -110,6 +119,7 @@ export default function JamStage({ members, avatarUrl, ownGarments, measurements
   return (
     <div className="jam-stage-inner">
       <Canvas camera={{ position: [0, 2.3, 9.4], fov: 32 }} dpr={[1, 1.7]} shadows gl={{ antialias: true, alpha: true }}
+        resize={{ scroll: false, offsetSize: true }}
         onCreated={({ camera }) => camera.lookAt(0, 1.55, 0)}>
         <ambientLight intensity={1} />
         <directionalLight castShadow intensity={2} position={[3, 6, 5]} />

@@ -98,7 +98,7 @@ export default function ClosetJam({
           </div>
         </div>
         {error && <p className="inline-notice error-notice jam-error" role="alert">{error}</p>}
-        <div className="jam-canvas">
+        <div className="stage-canvas jam-canvas">
           <JamStage
             members={jam.members}
             avatarUrl={avatarUrl}

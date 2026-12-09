@@ -8,7 +8,11 @@
 .jam-error { position: absolute; z-index: 3; top: 64px; left: 22px; right: 22px; margin: 0; }
 /* Escenario tipo sala de espera: sin cuadros, los avatares de pie sobre pedestales y el nombre flotando encima. */
 .studio-stage.jam-stage { border: 0; }
-.jam-canvas { position: absolute; inset: 0 0 24px; } /* el panel de ropa sube 24px sobre el escenario: así los pies no quedan tapados */
+/* En celular el lienzo usa la geometría de Studio (.studio-page .stage-canvas): mide siempre lo mismo y el escenario lo recorta
+   al abrir/cerrar el panel, así los avatares no se reescalan ni dan brincos. En pantallas anchas ocupa el escenario. */
+@media (min-width: 641px) {
+  .studio-stage .jam-canvas { inset: 0 0 24px; }
+}
 .jam-stage-inner { position: relative; width: 100%; height: 100%; }
 .jam-names { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .jam-names .jam-name { position: absolute; left: 0; top: 0; visibility: hidden; }
