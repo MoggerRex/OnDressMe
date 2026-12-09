@@ -161,6 +161,17 @@ function WardrobeIcon({ size = 24, strokeWidth = 2, ...props }) {
   );
 }
 
+// Ícono rectangle-horizontal-plus (no viene en la versión instalada de lucide-react)
+function RectangleHorizontalPlus({ size = 24, ...props }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect width="20" height="12" x="2" y="6" rx="2" />
+      <path d="M12 9v6" />
+      <path d="M9 12h6" />
+    </svg>
+  );
+}
+
 const SECTIONS = [
   { id: 'studio', label: 'Studio', icon: Shirt },
   { id: 'closet', label: 'My closet', icon: WardrobeIcon },
@@ -4087,7 +4098,7 @@ export default function Main() {
           aria-expanded={Boolean(bannerMenu)}
           onClick={() => setBannerMenu((open) => (open ? null : 'menu'))}
         >
-          <Upload size={14} /> {profileBanner || profileCardColor ? 'Change banner' : 'Add banner'}
+          <Upload size={14} /> Customize
         </button>
         {bannerMenu && (
           <div className="banner-menu" role="menu" aria-label="Banner options">
@@ -4097,7 +4108,7 @@ export default function Main() {
                   <UserRound size={15} /> Upload profile photo
                 </button>
                 <button className="banner-menu-item" type="button" role="menuitem" onClick={() => { setBannerMenu(null); profileBannerInputRef.current?.click(); }}>
-                  <Upload size={15} /> Upload banner photo
+                  <RectangleHorizontalPlus size={15} /> Upload banner photo
                 </button>
                 <button className="banner-menu-item" type="button" role="menuitem" onClick={() => setBannerMenu('color')}>
                   <Palette size={15} /> Change color

@@ -49,8 +49,7 @@ export default function Tutorial({ steps = TUTORIAL_STEPS, onNavigate, onFinish 
     if (!step) return undefined;
     let cancelled = false;
     let timer;
-    onNavigate(step.section);
-    setRect(null);
+    onNavigate(step.section); // el resaltado y la tarjeta se quedan donde estaban y se deslizan al nuevo elemento
     let tries = 0;
     const seek = () => {
       if (cancelled) return;
@@ -61,12 +60,12 @@ export default function Tutorial({ steps = TUTORIAL_STEPS, onNavigate, onFinish 
           if (cancelled) return;
           const target = findVisible(step.target);
           if (target) setRect(target.getBoundingClientRect());
-        }, 450);
+        }, 320);
         return;
       }
       if (++tries < 20) timer = setTimeout(seek, 150);
     };
-    timer = setTimeout(seek, 350);
+    timer = setTimeout(seek, 80);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -87,8 +86,12 @@ export default function Tutorial({ steps = TUTORIAL_STEPS, onNavigate, onFinish 
 
   useLayoutEffect(() => {
     const card = cardRef.current;
-    if (!card || !rect) return;
+    if (!card) return;
     const h = card.offsetHeight;
+    if (!rect) { // aún sin elemento: al centro, y de ahí se desliza al primer paso
+      setCardPos({ top: (window.innerHeight - h) / 2, left: (window.innerWidth - card.offsetWidth) / 2 });
+      return;
+    }
     const below = rect.top + rect.height / 2 < window.innerHeight / 2;
     let top = below ? rect.bottom + 14 : rect.top - h - 14;
     top = Math.max(12, Math.min(window.innerHeight - h - 12, top));
@@ -114,15 +117,18 @@ export default function Tutorial({ steps = TUTORIAL_STEPS, onNavigate, onFinish 
       </div>
     ) : (
       <div className="tutorial-layer" role="dialog" aria-modal="true" aria-label="App tour">
-        {rect
-          ? <div className="tutorial-spot" style={{ top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 }} />
-          : <div className="tutorial-dim" />}
-        <div className="tutorial-card" ref={cardRef} style={rect ? cardPos : { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
+        <div
+          className="tutorial-spot"
+          style={rect
+            ? { top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 }
+            : { top: window.innerHeight / 2, left: window.innerWidth / 2, width: 0, height: 0 }}
+        />
+        <div className="tutorial-card" ref={cardRef} style={cardPos}>
           <button className="tutorial-close" type="button" aria-label="Skip tour" onClick={onFinish}><X size={15} /></button>
-          <p className="tutorial-count">{index + 1} / {steps.length}</p>
           <h3>{step.title}</h3>
           <p>{step.text}</p>
           <div className="tutorial-actions">
+            <span className="tutorial-count">{index + 1} / {steps.length}</span>
             <button className="button dialog-button" type="button" onClick={onFinish}>Skip</button>
             <button className="button dialog-button" type="button" autoFocus onClick={next}>
               {last ? 'Finish' : 'Next'} {!last && <ArrowRight size={15} />}

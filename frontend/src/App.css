@@ -7008,3 +7008,8 @@ body::before {
 :root:not([data-theme="dark"]) .wardrobe-handle-bar {
   background: #000000;
 }
+
+/* con un pop-up o el tutorial abiertos la franja superior no debe quedar sin oscurecer */
+body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
+  display: none;
+}
