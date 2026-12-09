@@ -8,15 +8,16 @@
   -moz-osx-font-smoothing: grayscale;
 
   --canvas: #f8f7f3;
-  --surface: #fffefa;
+  --surface: #f8f7f3;
+  --btn: #ffffff;
   --line: #e8e6df;
   --line-strong: #d8d6cc;
-  --ink: #333333;
-  --muted: #89887f;
+  --ink: #000000;
+  --muted: #b1b1b1;
   --olive: #666666;
   --olive-dark: #303030;
   --olive-pale: #eeeeee;
-  --nav-press: #3a3a3a; /* gris de la sección activa del navbar y de los botones mientras se presionan */
+  --nav-press: #454545; /* gris de la sección activa del navbar y de los botones mientras se presionan */
   --garment-art-bg: #f8f7f3; /* fondo de las prendas en closet, studio, colors y outfits guardados */
   --font-body: "DM Sans", "Avenir Next", Avenir, sans-serif;
   --font-display: "Cantata One", "Iowan Old Style", Georgia, serif;

@@ -415,7 +415,7 @@
 
 .button-light {
   min-height: 40px;
-  background: #f7f5ef;
+  background: #ffffff;
   color: var(--olive-dark);
 }
 
@@ -975,7 +975,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #77766f;
+  color: #b1b1b1;
   font-size: 10px;
   font-weight: 550;
   text-align: left;
@@ -1119,7 +1119,7 @@
   bottom: auto;
   padding: 0;
   border: 0;
-  color: #77766e;
+  color: #b1b1b1;
   cursor: pointer;
 }
 
@@ -1275,7 +1275,7 @@
 
 .garment-card-name {
   overflow: hidden;
-  color: #3c3c36;
+  color: #000000;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 600;
@@ -1307,7 +1307,7 @@
   padding: 17px 19px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .closet-overview h2 {
@@ -1421,7 +1421,7 @@
   padding: 18px 20px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .closet-action-copy {
@@ -1639,7 +1639,7 @@
 .palette-swatch:hover,
 .palette-swatch.is-selected {
   border-color: var(--line);
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .swatch-circle {
@@ -1689,7 +1689,7 @@
   padding: 19px 24px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #ffffff;
 }
 
 .recommendation-art {
@@ -2210,7 +2210,7 @@
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fbfaf6;
+  background: #ffffff;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -2575,7 +2575,7 @@
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #fffefa;
+  background: #ffffff;
   color: var(--ink);
   font: 12px var(--font-body);
 }
@@ -2596,7 +2596,7 @@
   padding: 10px 11px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #fffefa;
+  background: #ffffff;
   color: var(--ink);
   font: 12px/1.5 var(--font-body);
   resize: vertical;
@@ -6858,7 +6858,7 @@ body::before {
 /* Botón de tema (claro/oscuro): en claro del mismo fondo que "Add banner"; en oscuro #232323 como los demás botones */
 .profile-theme-button {
   border-color: var(--line-strong);
-  background: #f7f5ef;
+  background: #ffffff;
   color: #111111;
 }
 
@@ -6949,4 +6949,62 @@ body::before {
 .share-dialog {
   max-height: calc(100dvh - 40px);
   border-radius: 14px;
+}
+
+/* ===== Paleta del tema claro (estricta) =====
+   fondo, paneles, pop-ups y header: #f8f7f3 · botones: #ffffff · borde de botones y prendas seleccionadas: #666666 ·
+   textos principales: #000000 · textos secundarios: #b1b1b1 · navbar: #171717 · selección: #454545 · corazón: #a64f55 */
+:root:not([data-theme="dark"]) .button:not(:active):not(.is-connected),
+:root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .dialog-button:not(:active),
+:root:not([data-theme="dark"]) .confirm-cancel:not(:active),
+:root:not([data-theme="dark"]) .confirm-delete:not(:active),
+:root:not([data-theme="dark"]) .profile-theme-button:not(:active),
+:root:not([data-theme="dark"]) .color-profile-link:not(:active),
+:root:not([data-theme="dark"]) .community-page-heading > .market-fav-toggle:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .wardrobe-filter-toggle:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .lobby-connections-bar {
+  border-color: #666666;
+  background: #ffffff;
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .button:not(:active) svg,
+:root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active) svg,
+:root:not([data-theme="dark"]) .text-link,
+:root:not([data-theme="dark"]) .garment-card-name,
+:root:not([data-theme="dark"]) .saved-count {
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .site-header,
+:root:not([data-theme="dark"]) .profile-dialog {
+  background: #f8f7f3;
+}
+
+:root:not([data-theme="dark"]) .mobile-nav {
+  background: #171717;
+}
+
+:root:not([data-theme="dark"]) .mobile-nav-item,
+:root:not([data-theme="dark"]) .mobile-nav-item svg {
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .garment-card.is-selected {
+  border-color: #666666;
+}
+
+:root:not([data-theme="dark"]) .garment-favorite.is-favorite,
+:root:not([data-theme="dark"]) .marketplace-save-button.is-saved {
+  color: #a64f55;
+}
+
+:root:not([data-theme="dark"]) .color-link-icon,
+:root:not([data-theme="dark"]) .color-link-icon svg {
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .wardrobe-handle-bar {
+  background: #000000;
 }
