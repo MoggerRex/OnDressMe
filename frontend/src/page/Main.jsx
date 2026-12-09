@@ -12,7 +12,6 @@ import {
   Mail,
   MessageCircle,
   Moon,
-  Palette,
   Plus,
   RotateCcw,
   Rotate3d,
@@ -20,7 +19,7 @@ import {
   Share2,
   Settings,
   Shirt,
-  SlidersHorizontal,
+  Palette,
   ShoppingBag,
   Sparkles,
   SquarePen,
@@ -33,7 +32,7 @@ import {
   UserRoundCheck,
   UserRoundPlus,
   UserRoundStar,
-  UsersRound,
+  UsersRoundCollaboration,
   LogOut,
   UserGroup,
   X,
@@ -722,6 +721,90 @@ function navPositionAt(nav, clientX, sectionCount = SECTIONS.length) {
   return Math.min(count - 1, Math.max(0, position));
 }
 
+// Familias de color para filtrar: cada código hex cae en una familia según su tono, saturación y luminosidad
+const COLOR_FAMILIES = [
+  { id: 'Black', hex: '#161616' }, { id: 'White', hex: '#ffffff' }, { id: 'Gray', hex: '#9a9a9a' },
+  { id: 'Beige', hex: '#d8c7a8' }, { id: 'Brown', hex: '#7a5a3a' }, { id: 'Red', hex: '#d03a35' },
+  { id: 'Orange', hex: '#e8872f' }, { id: 'Yellow', hex: '#eccb3c' }, { id: 'Green', hex: '#5d9a53' },
+  { id: 'Teal', hex: '#2f9a96' }, { id: 'Blue', hex: '#3d6fc4' }, { id: 'Purple', hex: '#8450b8' },
+  { id: 'Pink', hex: '#e68cb5' },
+];
+
+function colorFamilyOf(hex) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!match) return null;
+  const value = parseInt(match[1], 16);
+  const r = ((value >> 16) & 255) / 255;
+  const g = ((value >> 8) & 255) / 255;
+  const b = (value & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  if (l < 0.13) return 'Black';
+  if (l > 0.92 && s < 0.5) return 'White';
+  if (s < 0.1) return l > 0.85 ? 'White' : 'Gray';
+  if (h >= 20 && h < 55 && s < 0.45 && l >= 0.62) return 'Beige';
+  if (h >= 8 && h < 55 && l < 0.5) return 'Brown';
+  if (h >= 40 && h < 75 && s < 0.4) return l >= 0.62 ? 'Beige' : 'Green';
+  if (h < 15 || h >= 345) return l > 0.72 ? 'Pink' : 'Red';
+  if (h < 40) return 'Orange';
+  if (h < 70) return 'Yellow';
+  if (h < 165) return 'Green';
+  if (h < 195) return 'Teal';
+  if (h < 255) return 'Blue';
+  if (h < 295) return 'Purple';
+  return 'Pink';
+}
+
+// Color dominante de la foto de una prenda: la familia más frecuente en el centro de la imagen y el promedio de esos píxeles
+function dominantColorOfImage(src) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    if (!src.startsWith('data:') && !src.startsWith('blob:')) image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const size = 32;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0, size, size);
+        const { data } = context.getImageData(0, 0, size, size);
+        const buckets = {};
+        for (let y = 8; y < 24; y += 1) {
+          for (let x = 8; x < 24; x += 1) {
+            const i = (y * size + x) * 4;
+            if (data[i + 3] < 128) continue;
+            const hex = `#${[data[i], data[i + 1], data[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+            const family = colorFamilyOf(hex);
+            const bucket = buckets[family] || (buckets[family] = { n: 0, r: 0, g: 0, b: 0 });
+            bucket.n += 1;
+            bucket.r += data[i];
+            bucket.g += data[i + 1];
+            bucket.b += data[i + 2];
+          }
+        }
+        const best = Object.values(buckets).sort((a, b) => b.n - a.n)[0];
+        if (!best) return resolve(null);
+        resolve(`#${[best.r, best.g, best.b].map((v) => Math.round(v / best.n).toString(16).padStart(2, '0')).join('')}`);
+      } catch {
+        resolve(null);
+      }
+    };
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
 function FilterSelect({ label, value, options, onChange }) {
   const [isOpen, setIsOpen] = useState(false);
   const selectRef = useRef(null);
@@ -976,9 +1059,8 @@ export default function Main() {
   const [savedLooks, setSavedLooks] = useState([]); // outfits de la cuenta (base de datos)
   const [lookNotice, setLookNotice] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
-  const [colorFilter, setColorFilter] = useState('Color');
-  const [seasonFilter, setSeasonFilter] = useState('Season');
-  const [styleFilter, setStyleFilter] = useState('Style');
+  const [colorFilters, setColorFilters] = useState([]); // familias de color elegidas en el probador y el clóset
+  const [itemColors, setItemColors] = useState({}); // color dominante calculado desde la foto: { clave: '#rrggbb' }
   const [wardrobeFiltersOpen, setWardrobeFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1068,9 +1150,7 @@ export default function Main() {
   const [followingClosing, setFollowingClosing] = useState(false);
   // categoría y filtros del Marketplace (aparte de los del clóset)
   const [marketCategory, setMarketCategory] = useState('All');
-  const [marketColor, setMarketColor] = useState('Color');
-  const [marketSeason, setMarketSeason] = useState('Season');
-  const [marketStyle, setMarketStyle] = useState('Style');
+  const [marketColors, setMarketColors] = useState([]);
   const [savedMarketplaceIds, setSavedMarketplaceIds] = useState([]);
   const [selectedMarketplaceListing, setSelectedMarketplaceListing] = useState(null);
   const [marketplaceSellFormOpen, setMarketplaceSellFormOpen] = useState(false);
@@ -1098,6 +1178,11 @@ export default function Main() {
   const mobileNotificationsRef = useRef(null);
   const [mobileNotificationsOpen, setMobileNotificationsOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false); // paneles plegables de Community (todos cerrados al inicio)
+  const [outfitsOpen, setOutfitsOpen] = useState(false);
+  const lobbyStackRef = useRef(null);
+  const lobbyRectsRef = useRef({});
+  const [communityScope, setCommunityScope] = useState('People'); // qué se busca en Community: Friends, People u Outfits
   const [sharedOutfits, setSharedOutfits] = useState(SHARED_OUTFIT_SEED);
   const [joinedOutfitIds, setJoinedOutfitIds] = useState([]);
   const [showPlanForm, setShowPlanForm] = useState(false);
@@ -1408,10 +1493,6 @@ export default function Main() {
   useEffect(() => {
     if (!wardrobeFiltersOpen) return undefined;
 
-    function closeFiltersOnOutsideClick(event) {
-      if (!wardrobeFiltersRef.current?.contains(event.target)) setWardrobeFiltersOpen(false);
-    }
-
     function closeFiltersOnEscape(event) {
       if (event.key === 'Escape') {
         setWardrobeFiltersOpen(false);
@@ -1419,10 +1500,8 @@ export default function Main() {
       }
     }
 
-    document.addEventListener('pointerdown', closeFiltersOnOutsideClick);
     document.addEventListener('keydown', closeFiltersOnEscape);
     return () => {
-      document.removeEventListener('pointerdown', closeFiltersOnOutsideClick);
       document.removeEventListener('keydown', closeFiltersOnEscape);
     };
   }, [wardrobeFiltersOpen]);
@@ -1456,12 +1535,73 @@ export default function Main() {
       const matchesCategory = activeCategory === 'All'
         || (activeCategory === 'Favorites' ? item.isFavorite : item.category === activeCategory);
       const matchesSearch = !query || `${item.name} ${item.detail}`.toLowerCase().includes(query);
-      const matchesColor = colorFilter === 'Color' || item.colorTone === colorFilter;
-      const matchesSeason = seasonFilter === 'Season' || item.seasons?.includes(seasonFilter);
-      const matchesStyle = styleFilter === 'Style' || item.styles?.includes(styleFilter);
-      return matchesCategory && matchesSearch && matchesColor && matchesSeason && matchesStyle;
+      const matchesColor = colorFilters.length === 0
+        || colorFilters.includes(colorFamilyOf(itemColors[item.id] || item.color));
+      return matchesCategory && matchesSearch && matchesColor;
     });
-  }, [activeCategory, colorFilter, searchQuery, seasonFilter, styleFilter, wardrobe]);
+  }, [activeCategory, colorFilters, itemColors, searchQuery, wardrobe]);
+
+  // Calcula el color de las prendas con foto (clóset y Marketplace) para poder filtrar por familia de color
+  useEffect(() => {
+    const sources = [
+      ...wardrobe.filter((item) => item.image).map((item) => [item.id, item.image]),
+      ...marketplaceListings.filter((listing) => listing.hasPhoto).map((listing) => [`market-${listing.id}`, listingPhotoUrl(listing.id)]),
+    ].filter(([key]) => !(key in itemColors));
+    if (sources.length === 0) return undefined;
+    let cancelled = false;
+    Promise.all(sources.map(async ([key, src]) => [key, await dominantColorOfImage(src)])).then((entries) => {
+      if (cancelled) return;
+      setItemColors((current) => {
+        const next = { ...current };
+        entries.forEach(([key, hex]) => { next[key] = hex || ''; });
+        return next;
+      });
+    });
+    return () => { cancelled = true; };
+  }, [wardrobe, marketplaceListings, itemColors]);
+
+  // Buscar en celular: la barra de búsqueda (junto al título) sube suave hasta el lugar del encabezado y baja al cerrarla
+  const searchActive = (activeSection === 'closet' && searchOpen)
+    || (activeSection === 'marketplace' && marketSearchOpen)
+    || (activeSection === 'lobby' && mobilePeopleSearchOpen);
+  useLayoutEffect(() => {
+    const heading = document.querySelector('.closet-page .page-heading, .marketplace-page .community-page-heading, .lobby-heading');
+    if (!heading) return;
+    if (searchActive && window.matchMedia('(max-width: 640px)').matches) {
+      heading.style.marginTop = `${-(heading.getBoundingClientRect().top + window.scrollY - 8)}px`;
+    } else {
+      heading.style.marginTop = '';
+    }
+  }, [searchActive, activeSection]);
+
+  // Community: al buscar, el bloque de la pestaña elegida sube al inicio y los demás se acomodan; todo se anima (FLIP) y al
+  // cerrar la búsqueda cada bloque regresa suave a su lugar
+  useLayoutEffect(() => {
+    const stack = lobbyStackRef.current;
+    if (!stack) {
+      lobbyRectsRef.current = {};
+      return;
+    }
+    const blocks = [...stack.querySelectorAll('[data-lobby-block]')];
+    blocks.forEach((el) => { el.style.transition = 'none'; el.style.transform = ''; });
+    const base = stack.getBoundingClientRect().top;
+    const next = {};
+    blocks.forEach((el) => {
+      const key = el.dataset.lobbyBlock;
+      if (el.offsetParent === null) { next[key] = null; return; }
+      const top = el.getBoundingClientRect().top - base;
+      next[key] = top;
+      const prev = lobbyRectsRef.current[key];
+      if (typeof prev === 'number' && Math.abs(prev - top) > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        el.style.transform = `translateY(${prev - top}px)`;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          el.style.transition = 'transform .38s cubic-bezier(.2, .8, .2, 1)';
+          el.style.transform = '';
+        }));
+      }
+    });
+    lobbyRectsRef.current = next;
+  }, [communityScope, mobilePeopleSearchOpen, activeSection]);
 
   const visibleSections = authUser?.role === 'store'
     ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
@@ -1747,9 +1887,7 @@ export default function Main() {
 
   function resetWardrobeFilters() {
     setActiveCategory('All');
-    setColorFilter('Color');
-    setSeasonFilter('Season');
-    setStyleFilter('Style');
+    setColorFilters([]);
     setSearchQuery('');
   }
 
@@ -2388,13 +2526,49 @@ export default function Main() {
     return <div className="page-heading">{trailing}</div>;
   }
 
-  function renderFilters(market = false) {
-    return (
-      <div className="filter-row">
-        <FilterSelect label="Color filter" value={market ? marketColor : colorFilter} options={['Color', 'Warm', 'Cool', 'Neutral']} onChange={market ? setMarketColor : setColorFilter} />
-        <FilterSelect label="Season filter" value={market ? marketSeason : seasonFilter} options={['Season', 'Spring', 'Summer', 'Autumn', 'Winter']} onChange={market ? setMarketSeason : setSeasonFilter} />
-        <FilterSelect label="Style filter" value={market ? marketStyle : styleFilter} options={['Style', 'Relaxed', 'Classic', 'Minimal']} onChange={market ? setMarketStyle : setStyleFilter} />
-      </div>
+  function renderColorFilterDialog(market = false) {
+    const selected = market ? marketColors : colorFilters;
+    const setSelected = market ? setMarketColors : setColorFilters;
+    const close = () => setWardrobeFiltersOpen(false);
+    return createPortal(
+      <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}>
+        <section className="profile-dialog closet-add-dialog color-filter-dialog" role="dialog" aria-modal="true" aria-labelledby="color-filter-title">
+          <div className="dialog-heading">
+            <h2 id="color-filter-title">Filter by color</h2>
+            <button className="icon-button" type="button" onClick={close} aria-label="Close color filter">
+              <X size={19} />
+            </button>
+          </div>
+          <div className="color-filter-grid">
+            {COLOR_FAMILIES.map((family) => {
+              const active = selected.includes(family.id);
+              return (
+                <button
+                  key={family.id}
+                  className={`color-filter-option${active ? ' is-active' : ''}`}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelected((current) => (
+                    current.includes(family.id) ? current.filter((id) => id !== family.id) : [...current, family.id]
+                  ))}
+                >
+                  <span className="color-filter-swatch" style={{ backgroundColor: family.hex }}>
+                    {active && <Check size={16} />}
+                  </span>
+                  <span>{family.id}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="dialog-actions">
+            <button className="button dialog-button" type="button" disabled={selected.length === 0} onClick={() => setSelected([])}>Clear</button>
+            <button className="button dialog-button" type="button" onClick={close}>Done</button>
+          </div>
+        </section>
+      </div>,
+      document.body,
     );
   }
 
@@ -2461,8 +2635,15 @@ export default function Main() {
     if (collapseScrollRef.current > 0) window.scrollTo({ top: collapseScrollRef.current * (1 - value), behavior: 'instant' });
   }
 
+  // Alto del escenario con el panel a media altura: igual que --stage-open en App.css (se recorta en pantallas bajas para que
+  // la primera fila de prendas quede completa sobre la barra de navegación)
+  function stageOpenPx() {
+    const width = window.innerWidth;
+    return Math.max(300, Math.min(Math.min(width * 1.1, 435) + 24, window.innerHeight - 218 - width * 0.43));
+  }
+
   function liftTravel() {
-    return Math.max(60, Math.min(window.innerWidth * 1.1, 435) - 130);
+    return Math.max(60, stageOpenPx() - 154);
   }
 
   function setLift(value) {
@@ -2488,7 +2669,7 @@ export default function Main() {
   }
 
   function collapseTravel() {
-    const expandedStage = Math.min(window.innerWidth * 1.1, 435) + 24;
+    const expandedStage = stageOpenPx();
     return Math.max(80, window.innerHeight - 72 - expandedStage - COLLAPSE_PEEK);
   }
 
@@ -2602,20 +2783,15 @@ export default function Main() {
         <CategoryTabs categories={market ? CATEGORIES : WARDROBE_CATEGORIES} active={market ? marketCategory : activeCategory} onSelect={market ? setMarketCategory : setActiveCategory} />
         <button
           ref={wardrobeFiltersTriggerRef}
-          className={`icon-button wardrobe-filter-toggle${wardrobeFiltersOpen ? ' is-active' : ''}`}
+          className={`icon-button wardrobe-filter-toggle${(market ? marketColors : colorFilters).length > 0 ? ' is-active' : ''}`}
           type="button"
-          aria-label={wardrobeFiltersOpen ? 'Close wardrobe filters' : 'Open wardrobe filters'}
-          aria-expanded={wardrobeFiltersOpen}
-          aria-controls="wardrobe-filters-panel"
-          onClick={() => setWardrobeFiltersOpen((open) => !open)}
+          aria-label="Filter by color"
+          aria-haspopup="dialog"
+          onClick={() => setWardrobeFiltersOpen(true)}
         >
-          <SlidersHorizontal size={19} />
+          <Palette size={19} />
         </button>
-        {wardrobeFiltersOpen && (
-          <div className="wardrobe-filters-panel" id="wardrobe-filters-panel">
-            {renderFilters(market)}
-          </div>
-        )}
+        {wardrobeFiltersOpen && renderColorFilterDialog(market)}
       </div>
     );
   }
@@ -2959,9 +3135,8 @@ export default function Main() {
       && (!marketFavoritesOnly || savedMarketplaceIds.includes(listing.id))
       && (!marketSeller || sellerKeyOf(listing) === marketSeller)
       && `${listing.name} ${listing.category} ${listing.seller.name}`.toLowerCase().includes(query)
-      && (marketColor === 'Color' || listing.colorTone === marketColor)
-      && (marketSeason === 'Season' || listing.seasons?.includes(marketSeason))
-      && (marketStyle === 'Style' || listing.styles?.includes(marketStyle))
+      && (marketColors.length === 0
+        || marketColors.includes(colorFamilyOf(itemColors[`market-${listing.id}`] || CATEGORY_ART[listing.category]?.color)))
     ));
     const canSell = authUser.role === 'personal';
     const garments = marketplaceSellFormOpen ? sellableGarments() : [];
@@ -3485,7 +3660,17 @@ export default function Main() {
   }
 
   function renderLobby() {
-    const searching = peopleQuery.trim().replace(/^@/, '').length >= 2;
+    const searching = communityScope === 'People' && peopleQuery.trim().replace(/^@/, '').length >= 2;
+    const searchTerm = mobilePeopleSearchOpen ? peopleQuery.trim().replace(/^@/, '').toLowerCase() : '';
+    const friendsOpen = connectionsOpen || (mobilePeopleSearchOpen && communityScope === 'Friends');
+    const peoplePanelOpen = peopleOpen || (mobilePeopleSearchOpen && communityScope === 'People');
+    const outfitsPanelOpen = outfitsOpen || (mobilePeopleSearchOpen && communityScope === 'Outfits');
+    const shownFriends = communityScope === 'Friends' && searchTerm
+      ? connections.friends.filter((friend) => `${friend.name} ${friend.username || ''}`.toLowerCase().includes(searchTerm))
+      : connections.friends;
+    const shownOutfits = communityScope === 'Outfits' && searchTerm
+      ? sharedOutfits.filter((outfit) => `${outfit.title} ${outfit.lookName} ${outfit.host}`.toLowerCase().includes(searchTerm))
+      : sharedOutfits;
     return (
       <section className="page-content lobby-page" aria-labelledby="lobby-heading">
         <div className={`community-page-heading lobby-heading${mobilePeopleSearchOpen ? ' is-search-open' : ''}`}>
@@ -3497,8 +3682,8 @@ export default function Main() {
                 <input
                   autoFocus
                   type="search"
-                  aria-label="Search people by name or username"
-                  placeholder="Search people"
+                  aria-label={`Search ${communityScope.toLowerCase()}`}
+                  placeholder={`Search ${communityScope.toLowerCase()}`}
                   value={peopleQuery}
                   onChange={(event) => setPeopleQuery(event.target.value)}
                 />
@@ -3527,11 +3712,30 @@ export default function Main() {
           </button>
         </div>
 
+        {mobilePeopleSearchOpen && (
+          <div className="marketplace-tabs lobby-scope-tabs" role="tablist" aria-label="What to search">
+            {['Friends', 'People', 'Outfits'].map((scope) => (
+              <button
+                key={scope}
+                className={`marketplace-tab${communityScope === scope ? ' is-active' : ''}`}
+                role="tab"
+                type="button"
+                aria-selected={communityScope === scope}
+                onClick={() => setCommunityScope(scope)}
+              >
+                {scope}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="lobby-stack" ref={lobbyStackRef}>
+        <div className={`lobby-block ${mobilePeopleSearchOpen && communityScope === 'Friends' ? ' is-top' : ''}`} data-lobby-block="Friends">
         <div className="lobby-connections-row">
           <button
-            className={`lobby-connections-bar${connectionsOpen ? ' is-open' : ''}`}
+            className={`lobby-connections-bar${friendsOpen ? ' is-open' : ''}`}
             type="button"
-            aria-expanded={connectionsOpen}
+            aria-expanded={friendsOpen}
             aria-controls="your-connections-list"
             onClick={() => setConnectionsOpen((open) => !open)}
           >
@@ -3554,10 +3758,10 @@ export default function Main() {
           </button>
         </div>
 
-        {connectionsOpen && (
+        {friendsOpen && (
           <section className="lobby-panel lobby-connections-list" id="your-connections-list" aria-label="Your connections">
             <div className="community-member-list">
-              {connections.friends.map((friend) => renderMemberCard(
+              {shownFriends.map((friend) => renderMemberCard(
                 friend,
                 connectedSince(friend.since),
                 <div className="community-member-actions">
@@ -3575,6 +3779,9 @@ export default function Main() {
                 </div>,
               ))}
             </div>
+            {connections.friends.length > 0 && shownFriends.length === 0 && (
+              <p className="lobby-empty">No friends match “{peopleQuery.trim()}”.</p>
+            )}
             {connections.friends.length === 0 && (
               <p className="lobby-empty">
                 {connections.outgoing.length
@@ -3584,6 +3791,7 @@ export default function Main() {
             )}
           </section>
         )}
+        </div>
 
         {mobileNotificationsOpen && createPortal(
           <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
@@ -3615,15 +3823,8 @@ export default function Main() {
 
         {accountId && (
           <section className="lobby-panel jam-lobby-panel" aria-labelledby="jam-lobby-heading">
-            <div className="lobby-panel-heading">
-              <div>
-                <h2 id="jam-lobby-heading">Shared closet</h2>
-                <p>Dress up with up to {jam.maxMembers} friends in the same room and see each other's outfits live.</p>
-              </div>
-              <button className="button" type="button" disabled={jam.busy} onClick={jam.enter}>
-                <UsersRound size={15} /> Enter shared closet
-              </button>
-            </div>
+            <h2 id="jam-lobby-heading" className="jam-lobby-title">Shared closet</h2>
+            <p className="jam-lobby-text">Dress up with up to {jam.maxMembers} friends in the same room and see each other's outfits live.</p>
             {jam.error && <p className="inline-notice error-notice" role="alert">{jam.error}</p>}
             {jam.invites.map((invite) => (
               <div className="jam-invite" key={invite.jamId}>
@@ -3638,6 +3839,9 @@ export default function Main() {
                 </span>
               </div>
             ))}
+            <button className="button jam-lobby-enter" type="button" disabled={jam.busy} onClick={jam.enter}>
+              <UsersRoundCollaboration size={16} /> Enter shared closet
+            </button>
           </section>
         )}
 
@@ -3661,50 +3865,39 @@ export default function Main() {
               </section>
             )}
 
-            <section
-              className={`lobby-panel lobby-search-results-panel${searching ? ' is-searching' : ''}`}
-              aria-labelledby="community-members-heading"
-            >
-              <div className="lobby-panel-heading">
-                {searching && <span>{peopleSearching ? 'Searching…' : `${peopleResults.length} found`}</span>}
-              </div>
-              <div className="community-member-list">
-                {searching && peopleResults.map((person) => renderMemberCard(
-                  person,
-                  person.relation === 'received' ? 'Wants to connect with you' : null,
-                  renderConnectionActions(person),
-                ))}
-              </div>
-              {searching && !peopleSearching && peopleResults.length === 0 && (
-                <p className="lobby-empty">No one matches “{peopleQuery.trim()}”.</p>
-              )}
-            </section>
           </div>
 
           <div className="lobby-column">
-          <section className="lobby-panel shared-outfits-panel" aria-labelledby="shared-outfits-heading">
-            <div className="lobby-panel-heading">
-              <div>
-                <h2 id="shared-outfits-heading">Shared outfits</h2>
-              </div>
-              <button
-                className="button button-outline button-small shared-plan-toggle-button"
-                type="button"
-                aria-expanded={showPlanForm}
-                onClick={() => {
-                  setShowPlanForm((open) => !open);
-                  setLobbyNotice('');
-                }}
-              >
-                <span className={`shared-plan-toggle-icon${showPlanForm ? ' is-open' : ''}`} aria-hidden="true">
-                  <Plus className="shared-plan-toggle-plus" size={14} />
-                  <X className="shared-plan-toggle-x" size={14} />
-                </span>
-                <span className="shared-plan-toggle-label">
-                  {showPlanForm ? 'Cancel' : 'Plan an outfit'}
-                </span>
-              </button>
-            </div>
+          <div data-lobby-block="Outfits" className={`lobby-fold lobby-block${mobilePeopleSearchOpen && communityScope === 'Outfits' ? ' is-top' : ''}`}>
+          <div className="lobby-connections-row">
+            <button
+              className={`lobby-connections-bar${outfitsPanelOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-expanded={outfitsPanelOpen}
+              aria-controls="shared-outfits-panel"
+              onClick={() => setOutfitsOpen((open) => !open)}
+            >
+              <span className="lobby-connections-title" id="shared-outfits-heading">Shared outfits</span>
+              <span className="lobby-connections-count">{shownOutfits.length}</span>
+              <ChevronDown className="lobby-connections-chevron" size={16} aria-hidden="true" />
+            </button>
+            <button
+              className="button button-outline lobby-mobile-action"
+              type="button"
+              aria-label={showPlanForm ? 'Cancel planning an outfit' : 'Plan an outfit'}
+              title={showPlanForm ? 'Cancel' : 'Plan an outfit'}
+              aria-expanded={showPlanForm}
+              onClick={() => {
+                if (!showPlanForm) setOutfitsOpen(true);
+                setShowPlanForm(!showPlanForm);
+                setLobbyNotice('');
+              }}
+            >
+              {showPlanForm ? <X size={18} /> : <Plus size={18} />}
+            </button>
+          </div>
+          {outfitsPanelOpen && (
+          <section className="lobby-panel shared-outfits-panel" id="shared-outfits-panel" aria-labelledby="shared-outfits-heading">
             {showPlanForm && (
               <form className="shared-plan-form" onSubmit={createSharedOutfit}>
                 <label className="form-field">
@@ -3741,7 +3934,7 @@ export default function Main() {
               </form>
             )}
             <div className="shared-plan-list">
-              {sharedOutfits.map((outfit) => {
+              {shownOutfits.map((outfit) => {
                 const hasJoined = joinedOutfitIds.includes(outfit.id);
                 return (
                   <article className="shared-plan-card" key={outfit.id}>
@@ -3770,10 +3963,44 @@ export default function Main() {
                 );
               })}
             </div>
+            {shownOutfits.length === 0 && <p className="lobby-empty">No outfits match “{peopleQuery.trim()}”.</p>}
           </section>
+          )}
+          </div>
+          <div data-lobby-block="People" className={`lobby-fold lobby-block${mobilePeopleSearchOpen && communityScope === 'People' ? ' is-top' : ''}`}>
+            <button
+              className={`lobby-connections-bar${peoplePanelOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-expanded={peoplePanelOpen}
+              aria-controls="community-people-panel"
+              onClick={() => setPeopleOpen((open) => !open)}
+            >
+              <span className="lobby-connections-title" id="community-members-heading">People</span>
+              {searching && !peopleSearching && <span className="lobby-connections-count">{peopleResults.length} found</span>}
+              <ChevronDown className="lobby-connections-chevron" size={16} aria-hidden="true" />
+            </button>
+            {peoplePanelOpen && (
+              <section className="lobby-panel lobby-search-results-panel is-searching" id="community-people-panel" aria-labelledby="community-members-heading">
+                {!searching && (
+                  <p className="lobby-empty">Use the search to find people on OnDressMe by name or @username.</p>
+                )}
+                {searching && peopleSearching && <p className="lobby-empty">Searching…</p>}
+                <div className="community-member-list">
+                  {searching && peopleResults.map((person) => renderMemberCard(
+                    person,
+                    person.relation === 'received' ? 'Wants to connect with you' : null,
+                    renderConnectionActions(person),
+                  ))}
+                </div>
+                {searching && !peopleSearching && peopleResults.length === 0 && (
+                  <p className="lobby-empty">No one matches “{peopleQuery.trim()}”.</p>
+                )}
+              </section>
+            )}
+          </div>
           </div>
         </div>
-        <p className="community-demo-note">Preview only: shared plans stay in this browser session.</p>
+        </div>
 
         {friendToRemove && (
           <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
@@ -4054,7 +4281,7 @@ export default function Main() {
 
   return (
     <div
-      className={`app-shell${(searchOpen && activeSection === 'closet') || (marketSearchOpen && activeSection === 'marketplace') ? ' is-searching' : ''}`}
+      className={`app-shell${searchActive ? ' is-searching' : ''}`}
       onClickCapture={(event) => {
         // buscando en el closet, el header y el navbar quedan desenfocados: picarlos solo cierra la búsqueda
         if (!(searchOpen && activeSection === 'closet') || !event.target.closest('.site-header, .mobile-nav')) return;
