@@ -7024,7 +7024,6 @@ body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
 .icon-button,
 .stage-share-button,
 .stage-action-button,
-.garment-favorite,
 .profile-theme-button,
 .wardrobe-filter-toggle,
 .search-toggle,
@@ -7072,4 +7071,43 @@ body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
   color: #a64f55;
   fill: #a64f55;
   stroke: #a64f55;
+}
+
+/* botones flotantes (+ subir prenda y ? tutorial): negro con ícono blanco en claro, al revés en oscuro, sin borde */
+:root:root:root:root .closet-add-button,
+:root:root:root:root .closet-add-button:hover,
+:root:root:root:root .closet-add-button:active {
+  border: 0;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"]:root:root:root .closet-add-button,
+:root[data-theme="dark"]:root:root:root .closet-add-button:hover,
+:root[data-theme="dark"]:root:root:root .closet-add-button:active {
+  background: #ffffff;
+  color: #111111;
+}
+
+:root:root:root:root:root:root .closet-add-button svg {
+  color: inherit;
+}
+
+:root:root .garment-favorite {
+  border: 0;
+}
+
+/* Friends / People: iguales a Marketplace / My listings (a la izquierda, mismas medidas y misma distancia a la barra) */
+.lobby-heading.is-search-open {
+  margin-bottom: 0;
+}
+
+.marketplace-tabs.lobby-scope-tabs {
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 33px 0 12px;
+}
+
+.lobby-scope-tabs .marketplace-tab {
+  padding: 10px 14px;
 }

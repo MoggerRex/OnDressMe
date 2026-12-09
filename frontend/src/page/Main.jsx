@@ -3747,7 +3747,7 @@ export default function Main() {
 
         {mobilePeopleSearchOpen && (
           <div className="marketplace-tabs lobby-scope-tabs" role="tablist" aria-label="What to search">
-            {['Friends', 'People', 'Outfits'].map((scope) => (
+            {['Friends', 'People'].map((scope) => (
               <button
                 key={scope}
                 className={`marketplace-tab${communityScope === scope ? ' is-active' : ''}`}
@@ -3901,105 +3901,6 @@ export default function Main() {
           </div>
 
           <div className="lobby-column">
-          <div data-lobby-block="Outfits" className={`lobby-fold lobby-block${mobilePeopleSearchOpen && communityScope === 'Outfits' ? ' is-top' : ''}`}>
-          <div className="lobby-connections-row">
-            <button
-              className={`lobby-connections-bar${outfitsPanelOpen ? ' is-open' : ''}`}
-              type="button"
-              aria-expanded={outfitsPanelOpen}
-              aria-controls="shared-outfits-panel"
-              onClick={() => setOutfitsOpen((open) => !open)}
-            >
-              <span className="lobby-connections-title" id="shared-outfits-heading">Shared outfits</span>
-              <span className="lobby-connections-count">{shownOutfits.length}</span>
-              <ChevronDown className="lobby-connections-chevron" size={16} aria-hidden="true" />
-            </button>
-            <button
-              className="button button-outline lobby-mobile-action"
-              type="button"
-              aria-label={showPlanForm ? 'Cancel planning an outfit' : 'Plan an outfit'}
-              title={showPlanForm ? 'Cancel' : 'Plan an outfit'}
-              aria-expanded={showPlanForm}
-              onClick={() => {
-                if (!showPlanForm) setOutfitsOpen(true);
-                setShowPlanForm(!showPlanForm);
-                setLobbyNotice('');
-              }}
-            >
-              {showPlanForm ? <X size={18} /> : <Plus size={18} />}
-            </button>
-          </div>
-          {outfitsPanelOpen && (
-          <section className="lobby-panel shared-outfits-panel" id="shared-outfits-panel" aria-labelledby="shared-outfits-heading">
-            {showPlanForm && (
-              <form className="shared-plan-form" onSubmit={createSharedOutfit}>
-                <label className="form-field">
-                  Plan name
-                  <input
-                    type="text"
-                    required
-                    maxLength={60}
-                    value={planDraft.title}
-                    onChange={(event) => setPlanDraft((current) => ({ ...current, title: event.target.value }))}
-                    placeholder="e.g. Dinner downtown"
-                  />
-                </label>
-                <label className="form-field">
-                  Start with a saved look
-                  <select
-                    required
-                    value={planDraft.lookId || savedLooks[0]?.id || ''}
-                    onChange={(event) => setPlanDraft((current) => ({ ...current, lookId: event.target.value }))}
-                  >
-                    {savedLooks.map((look) => <option key={look.id} value={look.id}>{look.title}</option>)}
-                  </select>
-                </label>
-                <label className="form-field">
-                  Date and time
-                  <input
-                    type="datetime-local"
-                    required
-                    value={planDraft.date}
-                    onChange={(event) => setPlanDraft((current) => ({ ...current, date: event.target.value }))}
-                  />
-                </label>
-                <button className="button button-dark button-small" type="submit"><CalendarDays size={14} /> Create shared plan</button>
-              </form>
-            )}
-            <div className="shared-plan-list">
-              {shownOutfits.map((outfit) => {
-                const hasJoined = joinedOutfitIds.includes(outfit.id);
-                return (
-                  <article className="shared-plan-card" key={outfit.id}>
-                    <div className="shared-plan-art" aria-hidden="true">
-                      {outfit.colors.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
-                    </div>
-                    <div className="shared-plan-copy">
-                      <div className="shared-plan-title">
-                        <div>
-                          <h3>{outfit.title}</h3>
-                          <span>{outfit.lookName}</span>
-                        </div>
-                        <button
-                          className={`shared-plan-join${hasJoined ? ' is-joined' : ''}`}
-                          type="button"
-                          aria-pressed={hasJoined}
-                          onClick={() => toggleOutfitJoin(outfit.id)}
-                        >
-                          {hasJoined ? 'Joined' : 'Join'}
-                        </button>
-                      </div>
-                      <p><CalendarDays size={13} /> {outfit.date}</p>
-                      <small>Hosted by {outfit.host} · {outfit.members.length + 1} people</small>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-            {shownOutfits.length === 0 && <p className="lobby-empty">No outfits match “{peopleQuery.trim()}”.</p>}
-          </section>
-          )}
-          </div>
           <div data-lobby-block="People" className={`lobby-fold lobby-block${mobilePeopleSearchOpen && communityScope === 'People' ? ' is-top' : ''}`}>
             <button
               className={`lobby-connections-bar${peoplePanelOpen ? ' is-open' : ''}`}

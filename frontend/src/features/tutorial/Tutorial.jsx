@@ -26,7 +26,6 @@ export const TUTORIAL_STEPS = [
   { section: 'studio', target: '[aria-label="Go to Lobby"]', title: 'Community', text: 'Back in the Studio, this button takes you to Community. Let’s take a look.' },
   { section: 'lobby', target: '[data-lobby-block="Friends"]', title: 'Friends and invitations', text: 'See your friends here and receive invitations to join shared closets. The envelope shows your requests.' },
   { section: 'lobby', target: '.jam-lobby-enter', title: 'Shared closet', text: 'Create a shared closet, invite your friends and dress up together live. Use the leave button in the Studio header to exit whenever you want.' },
-  { section: 'lobby', target: '[data-lobby-block="Outfits"]', title: 'Shared outfits', text: 'Plan outfits with friends and join the plans others create.' },
   { section: 'lobby', target: '[data-lobby-block="People"]', title: 'Find people', text: 'Search for people on OnDressMe and send them a request. That’s the tour. Enjoy OnDressMe!' },
 ];
 
