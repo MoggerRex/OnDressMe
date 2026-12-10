@@ -25,6 +25,7 @@ export default function AuthScreen({ onAuthenticated }) {
       const account = isRegistering
         ? await registerAccount({ name, email, phone, password, role, username, birthDate, heightCm })
         : await signIn({ email, password });
+      if (isRegistering && role === 'personal') localStorage.setItem('ondressme.tutorial', 'pending'); // el recorrido sale una sola vez tras registrarse
       onAuthenticated(account);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to continue. Try again.');

@@ -415,7 +415,7 @@
 
 .button-light {
   min-height: 40px;
-  background: #f7f5ef;
+  background: #ffffff;
   color: var(--olive-dark);
 }
 
@@ -975,7 +975,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #77766f;
+  color: #b1b1b1;
   font-size: 10px;
   font-weight: 550;
   text-align: left;
@@ -1119,7 +1119,7 @@
   bottom: auto;
   padding: 0;
   border: 0;
-  color: #77766e;
+  color: #b1b1b1;
   cursor: pointer;
 }
 
@@ -1275,7 +1275,7 @@
 
 .garment-card-name {
   overflow: hidden;
-  color: #3c3c36;
+  color: #000000;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 600;
@@ -1307,7 +1307,7 @@
   padding: 17px 19px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .closet-overview h2 {
@@ -1398,19 +1398,6 @@
   font: 12px var(--font-body);
 }
 
-/* buscando en el closet: solo el header y el navbar se desenfocan (las prendas se siguen viendo y picando) */
-.app-shell.is-searching .site-header,
-.app-shell.is-searching .mobile-nav {
-  filter: blur(5px);
-  opacity: .6;
-  cursor: default;
-  transition: filter .18s ease, opacity .18s ease;
-}
-
-.app-shell.is-searching .site-header *,
-.app-shell.is-searching .mobile-nav * {
-  cursor: default;
-}
 
 .closet-garment-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1434,7 +1421,7 @@
   padding: 18px 20px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .closet-action-copy {
@@ -1652,7 +1639,7 @@
 .palette-swatch:hover,
 .palette-swatch.is-selected {
   border-color: var(--line);
-  background: #fbfaf6;
+  background: #f8f7f3;
 }
 
 .swatch-circle {
@@ -1702,7 +1689,7 @@
   padding: 19px 24px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fbfaf6;
+  background: #ffffff;
 }
 
 .recommendation-art {
@@ -2223,7 +2210,7 @@
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fbfaf6;
+  background: #ffffff;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -2588,7 +2575,7 @@
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #fffefa;
+  background: #ffffff;
   color: var(--ink);
   font: 12px var(--font-body);
 }
@@ -2609,7 +2596,7 @@
   padding: 10px 11px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #fffefa;
+  background: #ffffff;
   color: var(--ink);
   font: 12px/1.5 var(--font-body);
   resize: vertical;
@@ -4789,26 +4776,26 @@
 
 :root[data-theme="dark"] .desktop-nav-item:hover,
 :root[data-theme="dark"] .desktop-nav-item.is-active {
-  color: #dddddd;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .button-light {
-  background: #303030;
-  color: #e2e2e2;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .button-light:hover {
-  background: #393939;
+  background: #232323;
 }
 
 :root[data-theme="dark"] .text-link,
 :root[data-theme="dark"] .category-tab:hover {
-  color: #cccccc;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .icon-button:hover,
 :root[data-theme="dark"] .button-outline:hover {
-  color: #dddddd;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .stage-live,
@@ -4824,7 +4811,7 @@
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button,
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover {
-  background: rgb(17 17 17 / 72%);
+  background: #232323;
   box-shadow: none;
   color: #ffffff;
 }
@@ -4840,14 +4827,14 @@
 }
 
 :root[data-theme="dark"] .garment-tag {
-  background: rgb(30 30 30 / 90%);
-  color: #e3e0d6;
+  background: rgb(23 23 23 / 90%);
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .garment-check,
 :root[data-theme="dark"] .garment-favorite {
-  background: #252525;
-  color: #d9d9d9;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .garment-check {
@@ -4882,14 +4869,14 @@
 :root[data-theme="dark"] .action-icon,
 :root[data-theme="dark"] .color-link-icon,
 :root[data-theme="dark"] .saved-count {
-  background: #030403;
-  color: #cccccc;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .inline-notice {
-  border-color: #4a4a4a;
-  background: #252525;
-  color: #cccccc;
+  border-color: var(--line);
+  background: #171717;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .error-notice {
@@ -4903,18 +4890,18 @@
 }
 
 :root[data-theme="dark"] .fit-note {
-  color: #cccccc;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .fit-note-icon {
-  background: #343434;
-  color: #cccccc;
+  background: #232323;
+  color: #ffffff;
 }
 
 :root[data-theme="dark"] .style-tags span {
   border-color: var(--line-strong);
-  background: #2a2a2a;
-  color: #d9d9d9;
+  background: #232323;
+  color: #b1b1b1;
 }
 
 :root[data-theme="dark"] .saved-look-heart {
@@ -4928,7 +4915,7 @@
 :root[data-theme="dark"] .form-field input,
 :root[data-theme="dark"] .form-field select,
 :root[data-theme="dark"] .form-field textarea {
-  background-color: #1c1c1c;
+  background-color: #232323;
   color: var(--ink);
 }
 
@@ -4938,7 +4925,7 @@
 
 :root[data-theme="dark"] .mobile-nav {
   border-color: var(--line);
-  background: rgb(25 25 25 / 96%);
+  background: #171717;
 }
 
 :root[data-theme="dark"] .closet-add-button {
@@ -5007,7 +4994,7 @@
 }
 
 :root[data-theme="dark"] .stage-share-button {
-  background: rgb(17 17 17 / 72%);
+  background: #232323;
   color: #ffffff;
 }
 
@@ -5046,8 +5033,8 @@
 }
 
 :root[data-theme="dark"] .dialog-button {
-  border-color: #3a3a3a;
-  background: #111111;
+  border-color: var(--line-strong);
+  background: #232323;
   color: #ffffff;
 }
 
@@ -5298,9 +5285,9 @@
 }
 
 .confirm-delete {
-  border-color: #111111;
-  background: #111111;
-  color: #ffffff;
+  border-color: rgb(0 0 0 / 25%);
+  background: #ffffff;
+  color: #111111;
 }
 
 .confirm-cancel:active,
@@ -5311,8 +5298,8 @@
 }
 
 :root[data-theme="dark"] .profile-dialog.confirm-dialog {
-  border-color: #2a2a2a;
-  background: #111111;
+  border-color: var(--line);
+  background: #171717;
   color: #ffffff;
 }
 
@@ -5455,7 +5442,7 @@
   }
 
   .studio-wardrobe {
-    min-height: calc(100svh - 60px - min(110vw, 435px) + var(--lift, 0) * (min(110vw, 435px) - 130px)); /* con el panel subido el escenario mide menos: el panel crece hasta el borde inferior */
+    min-height: calc(100svh - 36px - var(--stage-open, calc(min(110vw, 435px) + 24px)) + var(--lift, 0) * (var(--stage-open, calc(min(110vw, 435px) + 24px)) - 154px)); /* con el panel subido el escenario mide menos: el panel crece hasta el borde inferior */
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
 }
@@ -5721,7 +5708,7 @@
 :root[data-theme="dark"] .stage-actions > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:hover,
 :root[data-theme="dark"] .stage-share-button {
-  background: #111111;
+  background: #232323;
 }
 
 /* Botones del visor (compartir, luz, reiniciar) en tema claro: blanco liso; en oscuro siguen en #111111 (regla anterior) */
@@ -6029,6 +6016,9 @@
   .studio-page {
     --collapse: 0;
     --lift: 0;
+    /* alto del escenario con el panel a media altura: el máximo de siempre, pero se recorta en pantallas bajas para que la
+       primera fila de prendas (≈43vw) quede completa sobre la barra de navegación */
+    --stage-open: max(300px, min(calc(min(110vw, 435px) + 24px), calc(100svh - 218px - 43vw)));
     --fade: clamp(0, calc((1 - var(--collapse)) / .35), 1); /* 1 mientras el panel está conectado; baja a 0 al separarse */
   }
 
@@ -6076,25 +6066,24 @@
   }
 
   :root[data-theme="dark"] .wardrobe-handle-bar {
-    background: #f1f1f1;
+    background: #ffffff;
   }
 
   /* El escenario crece hasta el borde inferior y el lienzo cubre todo el fondo gris (el maniquí conserva su tamaño: ver
      StudioFraming en MannequinScene.jsx) */
   .studio-page .studio-stage {
     min-height: 0;
-    height: calc(min(110vw, 435px) + 24px + (100svh - 72px - min(110vw, 435px) - 24px) * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px));
+    height: calc(var(--stage-open) + (100svh - 72px - var(--stage-open)) * var(--collapse) - var(--lift) * (var(--stage-open) - 154px));
   }
 
   /* El lienzo 3D mide siempre lo mismo (todo el alto del escenario abierto) y el escenario lo recorta: no se redimensiona
      durante la animación, solo se desplaza con CSS junto con el escenario, así que el maniquí no se mueve ni se estira.
      Con el panel abierto queda donde estaba; con el panel oculto, centrado en el espacio libre sobre la barrita */
   .studio-page .stage-canvas {
-    --stage-open: calc(min(110vw, 435px) + 24px);
     /* svh (no dvh): el alto no cambia cuando la barra de direcciones del navegador aparece o se esconde; con dvh el lienzo
        cambiaba de tamaño y el maniquí se corría al hacer scroll en la ropa */
     --stage-full: calc(100svh - 72px);
-    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse) - var(--lift) * (min(110vw, 435px) - 130px) / 2);
+    top: calc((var(--stage-open) / 2 - 18px - var(--stage-full) / 2) * (1 - var(--collapse)) - 43.5px * var(--collapse) - var(--lift) * (var(--stage-open) - 154px) / 2);
     transform: scale(calc(1 - var(--lift) * .6));
     right: -10px;
     bottom: auto;
@@ -6115,7 +6104,7 @@
   /* La franja fija de arriba (barrita + categorías) tiene su propio fondo: al hacer scroll el contenido pasa por debajo sin
      solaparse, y se desvanece igual que el panel al ocultarlo */
   .studio-page > .studio-wardrobe .wardrobe-controls {
-    top: calc(max(365px, min(110vw, 435px)) - var(--lift) * (min(110vw, 435px) - 130px));
+    top: calc(max(300px, var(--stage-open) - 24px) - var(--lift) * (var(--stage-open) - 154px));
     background: color-mix(in srgb, var(--surface) calc(var(--fade) * 100%), transparent);
   }
 
@@ -6300,44 +6289,7 @@
   font-size: 11px;
 }
 
-/* Buscar (clóset y Marketplace): además del header y el navbar, el contenido que pasa por detrás de ellos también se
-   desenfoca con un degradado, para enfocar solo lo que queda entre los dos. No tapa ni bloquea las prendas. */
-.app-shell.is-searching::before {
-  content: "";
-  position: fixed;
-  z-index: 9;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 96px;
-  background: rgb(250 249 245 / 18%);
-  backdrop-filter: blur(6px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  pointer-events: none;
-}
-
-:root[data-theme="dark"] .app-shell.is-searching::before,
-:root[data-theme="dark"] .app-shell.is-searching::after {
-  background: rgb(0 0 0 / 18%);
-}
-
 @media (max-width: 640px) {
-  .app-shell.is-searching::after {
-    content: "";
-    position: fixed;
-    z-index: 9;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: 128px;
-    background: rgb(250 249 245 / 18%);
-    backdrop-filter: blur(6px);
-    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
-    mask-image: linear-gradient(to top, #000 55%, transparent);
-    pointer-events: none;
-  }
-
   /* la lupa abierta ocupa todo el ancho disponible: su borde izquierdo queda alineado con las tarjetas, simétrico con la X */
   .closet-page.is-search-open .search-field,
   .marketplace-page.is-search-open .search-field {
@@ -6421,17 +6373,6 @@
   .community-page-heading h1 {
     font-size: 28px;
   }
-
-  /* el desenfoque de abajo baja y sube con el navbar, al ritmo del scroll (--mobile-nav-progress: 0 visible, 1 escondido) */
-  .app-shell.is-searching::after {
-    bottom: -2px;
-    height: 150px;
-    backdrop-filter: blur(9px);
-    -webkit-mask-image: linear-gradient(to top, #000 62%, transparent);
-    mask-image: linear-gradient(to top, #000 62%, transparent);
-    transform: translate3d(0, calc(var(--mobile-nav-progress, 0) * 100%), 0);
-    will-change: transform;
-  }
 }
 
 /* Panel de personas que sigues: sale desde la derecha */
@@ -6447,7 +6388,7 @@
 }
 
 .following-backdrop.is-closing {
-  animation: following-fade .22s ease reverse both;
+  animation: following-fade-out .22s ease both;
 }
 
 .following-panel {
@@ -6465,7 +6406,7 @@
 }
 
 .following-backdrop.is-closing .following-panel {
-  animation: following-slide .22s ease-in reverse both;
+  animation: following-slide-out .22s ease-in both;
 }
 
 .following-heading {
@@ -6484,6 +6425,16 @@
 @keyframes following-slide {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
+}
+
+@keyframes following-slide-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes following-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes following-fade {
@@ -6684,4 +6635,479 @@ body::before {
   height: 4px;
   background: var(--canvas);
   pointer-events: none;
+}
+
+/* Buscar en celular: el título con la barra de búsqueda sube suave hasta el encabezado (que se desvanece) y baja al cerrar */
+@media (max-width: 640px) {
+  .site-header {
+    transition: opacity .25s ease;
+  }
+
+  .app-shell.is-searching .site-header {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .closet-page .page-heading,
+  .marketplace-page .community-page-heading,
+  .lobby-heading {
+    position: relative;
+    z-index: 22;
+    background: var(--canvas);
+    transition: margin-top .3s cubic-bezier(.2, .8, .2, 1);
+  }
+
+  .closet-page.is-search-open .page-heading,
+  .marketplace-page.is-search-open .community-page-heading,
+  .lobby-heading.is-search-open {
+    position: sticky;
+    top: 0;
+    padding: 10px 0;
+  }
+}
+
+/* Filtro por color (paleta) */
+.color-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 8px;
+  margin: 4px 0 18px;
+}
+
+.color-filter-option {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.color-filter-swatch {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  color: #ffffff;
+  transition: transform .15s ease, border-color .15s ease;
+}
+
+.color-filter-option[aria-pressed="true"] .color-filter-swatch {
+  border-color: var(--ink);
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
+}
+
+.color-filter-option:first-child .color-filter-swatch,
+.color-filter-option:nth-child(2) .color-filter-swatch { color: #888; }
+.color-filter-option:first-child .color-filter-swatch { color: #fff; }
+
+.wardrobe-filter-toggle.is-active {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .wardrobe-filter-toggle.is-active {
+  border-color: #f2f2f2;
+  background: #f2f2f2;
+  color: #111111;
+}
+
+/* Closet compartido (Community): título, texto y botón a todo el ancho abajo */
+.jam-lobby-panel { gap: 10px; }
+.jam-lobby-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+}
+.jam-lobby-panel .jam-lobby-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 1;
+  color: var(--muted);
+}
+.jam-lobby-enter {
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* Community: pestañas de búsqueda (Friends / People / Outfits) bajo la barra */
+.lobby-scope-tabs { margin: -2px 0 12px; }
+.lobby-scope-tabs .category-tabs { width: 100%; }
+
+/* Community: pestañas de búsqueda como las del Marketplace, centradas; el bloque elegido sube al inicio */
+.marketplace-tabs.lobby-scope-tabs {
+  justify-content: center;
+  gap: 4px;
+  margin: 0 0 14px;
+}
+
+.lobby-block {
+  position: relative;
+}
+
+@media (max-width: 640px) {
+  .lobby-stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lobby-stack .lobby-layout,
+  .lobby-stack .lobby-column {
+    display: contents;
+  }
+
+  .lobby-stack .lobby-column > .lobby-panel,
+  .lobby-stack .lobby-search-results-panel,
+  .lobby-stack .shared-outfits-panel {
+    margin-bottom: 16px;
+  }
+
+  .lobby-stack .lobby-block.is-top {
+    order: -1;
+    z-index: 2;
+  }
+}
+
+/* Community: paneles plegables (People y Shared outfits) como "Your connections"; separación compacta bajo la búsqueda */
+.lobby-fold {
+  margin-bottom: 14px;
+}
+
+.lobby-fold > .lobby-connections-bar {
+  width: 100%;
+}
+
+.lobby-fold > .lobby-panel {
+  margin-top: 10px;
+}
+
+.shared-outfits-actions {
+  justify-content: flex-end;
+}
+
+@media (min-width: 641px) {
+  .lobby-column > .lobby-fold:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.lobby-heading.is-search-open {
+  padding-bottom: 0;
+}
+
+.marketplace-tabs.lobby-scope-tabs {
+  margin: 0 0 12px;
+}
+
+.lobby-scope-tabs .marketplace-tab {
+  padding: 6px 14px 8px;
+}
+
+@media (max-width: 640px) {
+  .lobby-stack .lobby-fold {
+    margin-bottom: 16px;
+  }
+}
+
+/* Community: los botones de la derecha (notificaciones, planear outfit) con fondo blanco como las barras */
+.lobby-connections-row .lobby-mobile-action {
+  background: var(--surface);
+}
+
+.lobby-fold > .lobby-connections-row {
+  margin-bottom: 0;
+}
+
+/* misma separación con el siguiente bloque esté el panel abierto o cerrado: el margen lo pone solo el contenedor */
+.lobby-stack .lobby-fold > .lobby-panel,
+.lobby-column .lobby-fold > .lobby-panel {
+  margin-bottom: 0;
+}
+
+/* misma distancia entre cada barra y su lista desplegable (Your connections, Shared outfits, People) */
+.lobby-fold > .lobby-panel,
+.lobby-block > .lobby-connections-list {
+  margin-top: 12px;
+}
+
+.lobby-block .lobby-connections-row {
+  margin-bottom: 0;
+}
+
+.lobby-block > .lobby-connections-list {
+  margin-bottom: 0;
+}
+
+.lobby-stack > .lobby-block:not(.lobby-fold) {
+  margin-bottom: 16px;
+}
+
+/* Botón de tema (claro/oscuro): en claro del mismo fondo que "Add banner"; en oscuro #232323 como los demás botones */
+.profile-theme-button {
+  border-color: var(--line-strong);
+  background: #ffffff;
+  color: #111111;
+}
+
+.profile-theme-button:hover {
+  border-color: var(--line-strong);
+  background: #ffffff;
+}
+
+/* Tema oscuro: todos estos botones tienen fondo #232323 (activos o presionados conservan su inversión) */
+:root[data-theme="dark"] .profile-theme-button:not(:active),
+:root[data-theme="dark"] .profile-banner-change:not(:active),
+:root[data-theme="dark"] .device-reset-button:not(:active),
+:root[data-theme="dark"] .color-profile-link:not(:active),
+:root[data-theme="dark"] .community-page-heading > .market-fav-toggle:not(.is-active):not(:active),
+:root[data-theme="dark"] .closet-toolbar-actions > .button-outline:not(:active),
+:root[data-theme="dark"] .studio-save-button:not(:active),
+:root[data-theme="dark"] .stage-share-button:not(:active),
+:root[data-theme="dark"] .stage-actions > .stage-action-button:not(:active),
+:root[data-theme="dark"] .stage-actions > .lighting-control > .stage-action-button:not(:active),
+:root[data-theme="dark"] .wardrobe-filter-toggle:not(.is-active):not(:active) {
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .profile-theme-button:not(:active),
+:root[data-theme="dark"] .profile-banner-change:not(:active),
+:root[data-theme="dark"] .device-reset-button:not(:active),
+:root[data-theme="dark"] .studio-save-button:not(:active),
+:root[data-theme="dark"] .wardrobe-filter-toggle:not(.is-active):not(:active) {
+  border-color: var(--line-strong);
+}
+
+/* ===== Paleta del tema oscuro (estricta) =====
+   fondo principal, paneles, pop-ups, header y navbar: #171717 · botones: #232323 · textos principales: #ffffff ·
+   textos secundarios: #b1b1b1 · filtro/sección seleccionada: #454545 · corazón de favorito: #a64f55 */
+:root[data-theme="dark"] .site-header,
+:root[data-theme="dark"] .mobile-nav,
+:root[data-theme="dark"] .profile-dialog,
+:root[data-theme="dark"] .lobby-panel,
+:root[data-theme="dark"] .following-panel,
+:root[data-theme="dark"] .jam-panel {
+  background: #171717;
+}
+
+:root[data-theme="dark"] .button:not(.button-dark):not(.is-connected):not(:active),
+:root[data-theme="dark"] .icon-button:not(.is-active):not(:active),
+:root[data-theme="dark"] .dialog-button:not(:active),
+:root[data-theme="dark"] .confirm-cancel:not(:active),
+:root[data-theme="dark"] .confirm-delete:not(:active),
+:root[data-theme="dark"] .lobby-connections-bar,
+:root[data-theme="dark"] .shared-plan-join:not(.is-joined),
+:root[data-theme="dark"] .my-listing-status-button:not(.is-active),
+:root[data-theme="dark"] .community-connect-button:not(.is-connected):not(:active) {
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .category-tab.is-active,
+:root[data-theme="dark"] .mobile-nav-indicator {
+  background: #454545;
+}
+
+:root[data-theme="dark"] .garment-favorite.is-favorite,
+:root[data-theme="dark"] .marketplace-save-button.is-saved {
+  color: #a64f55;
+}
+
+:root[data-theme="dark"] .marketplace-save-button {
+  border-color: var(--line-strong);
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .mobile-nav-item,
+:root[data-theme="dark"] .desktop-nav-item {
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .shared-plan-art {
+  background: var(--garment-art-bg);
+}
+
+:root[data-theme="dark"] .confirm-cancel:not(:active),
+:root[data-theme="dark"] .confirm-delete:not(:active) {
+  border-color: var(--line-strong);
+}
+
+.share-dialog {
+  max-height: calc(100dvh - 40px);
+  border-radius: 14px;
+}
+
+/* ===== Paleta del tema claro (estricta) =====
+   fondo, paneles, pop-ups y header: #f8f7f3 · botones: #ffffff · borde de botones y prendas seleccionadas: #515151 ·
+   textos principales: #000000 · textos secundarios: #b1b1b1 · navbar: #171717 · selección: #454545 · corazón: #a64f55 */
+:root:not([data-theme="dark"]) .button:not(:active):not(.is-connected),
+:root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .dialog-button:not(:active),
+:root:not([data-theme="dark"]) .confirm-cancel:not(:active),
+:root:not([data-theme="dark"]) .confirm-delete:not(:active),
+:root:not([data-theme="dark"]) .profile-theme-button:not(:active),
+:root:not([data-theme="dark"]) .color-profile-link:not(:active),
+:root:not([data-theme="dark"]) .community-page-heading > .market-fav-toggle:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .wardrobe-filter-toggle:not(.is-active):not(:active),
+:root:not([data-theme="dark"]) .lobby-connections-bar {
+  border-color: #515151;
+  background: #ffffff;
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .button:not(:active) svg,
+:root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active) svg,
+:root:not([data-theme="dark"]) .text-link,
+:root:not([data-theme="dark"]) .garment-card-name,
+:root:not([data-theme="dark"]) .saved-count {
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .site-header,
+:root:not([data-theme="dark"]) .profile-dialog {
+  background: #f8f7f3;
+}
+
+:root:not([data-theme="dark"]) .mobile-nav {
+  background: #171717;
+}
+
+:root:not([data-theme="dark"]) .mobile-nav-item,
+:root:not([data-theme="dark"]) .mobile-nav-item svg {
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .garment-card.is-selected {
+  border-color: #515151;
+}
+
+:root:not([data-theme="dark"]) .garment-favorite.is-favorite,
+:root:not([data-theme="dark"]) .marketplace-save-button.is-saved {
+  color: #a64f55;
+}
+
+:root:not([data-theme="dark"]) .color-link-icon,
+:root:not([data-theme="dark"]) .color-link-icon svg {
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .wardrobe-handle-bar {
+  background: #000000;
+}
+
+/* con un pop-up o el tutorial abiertos la franja superior no debe quedar sin oscurecer */
+body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
+  display: none;
+}
+
+/* el botón X de los pop-ups no se encoge cuando el título es largo (quedaba ovalado) */
+.dialog-heading > .icon-button {
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+}
+
+/* Todos los botones llevan borde (#515151 en claro y oscuro); las pestañas, el navbar y los enlaces de texto no son botones de este tipo */
+.icon-button,
+.stage-share-button,
+.stage-action-button,
+.profile-theme-button,
+.wardrobe-filter-toggle,
+.search-toggle,
+.header-context-action,
+.header-avatar-button,
+.garment-check {
+  border: 1px solid #515151;
+}
+
+.icon-button:active,
+.icon-button.is-active,
+.wardrobe-filter-toggle.is-active {
+  border-color: #515151;
+}
+
+.stage-actions > .stage-action-button,
+.stage-actions > .lighting-control > .stage-action-button,
+.stage-actions button {
+  border: 1px solid #515151;
+}
+
+/* borde uniforme #515151 en todos los botones, también donde otras reglas del tema lo teñían */
+:root:root .icon-button,
+:root:root .icon-button.search-toggle,
+:root:root .lobby-connections-bar,
+:root:root .community-stat.market-fav-toggle,
+:root:root .jam-lobby-enter,
+:root:root .stage-share-button,
+:root:root .stage-action-button,
+:root:root .header-context-action {
+  border: 1px solid #515151;
+}
+
+:root:root .color-profile-link,
+:root:root .cf-pick,
+:root:root .color-actions .button,
+:root:root .button.button-dark,
+:root:root .button.button-outline,
+:root:root .button.button-light {
+  border: 1px solid #515151;
+}
+
+/* filtro de favoritos activo: el corazón se rellena con #a64f55 (como el de una prenda favorita); el botón conserva su fondo */
+:root:root .community-stat.market-fav-toggle.is-active svg {
+  color: #a64f55;
+  fill: #a64f55;
+  stroke: #a64f55;
+}
+
+/* botones flotantes (+ subir prenda y ? tutorial): negro con ícono blanco en claro, al revés en oscuro, sin borde */
+:root:root:root:root .closet-add-button,
+:root:root:root:root .closet-add-button:hover,
+:root:root:root:root .closet-add-button:active {
+  border: 0;
+  background: #111111;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"]:root:root:root .closet-add-button,
+:root[data-theme="dark"]:root:root:root .closet-add-button:hover,
+:root[data-theme="dark"]:root:root:root .closet-add-button:active {
+  background: #ffffff;
+  color: #111111;
+}
+
+:root:root:root:root:root:root .closet-add-button svg {
+  color: inherit;
+}
+
+:root:root .garment-favorite {
+  border: 0;
+}
+
+/* Friends / People: iguales a Marketplace / My listings (a la izquierda, mismas medidas y misma distancia a la barra) */
+.lobby-heading.is-search-open {
+  margin-bottom: 0;
+}
+
+.marketplace-tabs.lobby-scope-tabs {
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 33px 0 12px;
+}
+
+.lobby-scope-tabs .marketplace-tab {
+  padding: 10px 14px;
 }

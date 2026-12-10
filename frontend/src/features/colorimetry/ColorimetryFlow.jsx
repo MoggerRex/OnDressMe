@@ -85,7 +85,7 @@ function Intro({ onStart }) {
         <li><span>2</span> Answer {QUESTIONS.length} quick questions</li>
         <li><span>3</span> Get your colors</li>
       </ol>
-      <button className="button button-dark" type="button" onClick={onStart}>
+      <button className="button button-outline" type="button" onClick={onStart}>
         Analyze colorimetry <ArrowRight size={16} />
       </button>
     </div>
@@ -103,10 +103,10 @@ function Capture({ onPick, onCancel }) {
         <li>Pull your hair back so it does not cast shadows.</li>
         <li>Look straight at the camera, close enough to fill the frame.</li>
       </ul>
-      <button className="button button-dark cf-pick" type="button" onClick={onPick}>
+      <button className="button button-outline cf-pick" type="button" onClick={onPick}>
         <Camera size={18} /> Take or upload a photo
       </button>
-      <button className="cf-link" type="button" onClick={onCancel}>Cancel</button>
+      <button className="button button-outline cf-cancel" type="button" onClick={onCancel}>Cancel</button>
     </div>
   );
 }
@@ -206,10 +206,10 @@ function Problem({ message, actionLabel, onAction, onCancel }) {
     <div className="cf-card cf-problem" role="alert">
       <h2>That did not work</h2>
       <p>{message}</p>
-      <button className="button button-dark" type="button" onClick={onAction}>
+      <button className="button button-outline" type="button" onClick={onAction}>
         <Camera size={16} /> {actionLabel}
       </button>
-      <button className="cf-link" type="button" onClick={onCancel}>Cancel</button>
+      <button className="button button-outline cf-cancel" type="button" onClick={onCancel}>Cancel</button>
     </div>
   );
 }
@@ -382,11 +382,11 @@ function Result({ saved, onRetake, onTryInStudio, onFindInCloset }) {
       <p className="cf-disclaimer">These are recommendations, not rules. Wear whatever makes you feel great.</p>
 
       <div className="color-actions">
-        <button className="button button-dark" type="button" onClick={onTryInStudio}>
+        <button className="button button-outline" type="button" onClick={onTryInStudio}>
           Try these in Studio <ArrowRight size={16} />
         </button>
         <button className="button button-outline" type="button" onClick={() => onFindInCloset(chosen)}>
-          Find {chosen.name} in my closet
+          <Palette size={15} /> Find {chosen.name} in my closet
         </button>
         <button className="button button-outline" type="button" onClick={onRetake}>
           <RotateCcw size={15} /> Retake analysis

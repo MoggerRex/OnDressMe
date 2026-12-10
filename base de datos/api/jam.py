@@ -5,6 +5,7 @@ Una jam vive solo en la memoria de la API: se crea cuando entra la primera perso
 personas son amigas y qué prendas/maniquí tienes. Cada cliente consulta GET /jam cada ~1.5 s (eso es también su
 señal de vida); los modelos 3D de los demás se descargan por /jam/members/... solo entre miembros de la misma jam.
 """
+import itertools
 import threading
 import time
 import uuid
@@ -13,7 +14,7 @@ from typing import Annotated, Callable
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
@@ -28,6 +29,8 @@ MAX_MEMBERS = 4
 MEMBER_TIMEOUT = 20.0  # sin consultar en tanto tiempo = se fue (cerró la pestaña, se cayó la red)
 INVITE_TTL = 300.0
 MAX_WORN = 12
+MAX_MESSAGE = 300
+MAX_HISTORY = 100  # mensajes que conserva cada jam
 
 
 class JamError(Exception):
@@ -50,6 +53,7 @@ class Member:
 class Jam:
     id: str
     members: dict[str, Member] = field(default_factory=dict)  # en orden de llegada
+    messages: list[dict] = field(default_factory=list)  # el chat; se borra junto con la jam
 
 
 class JamStore:
@@ -62,6 +66,7 @@ class JamStore:
         self.jams: dict[str, Jam] = {}
         self._of: dict[str, str] = {}  # persona -> jam
         self._invites: dict[tuple[str, str], dict] = {}  # (invitada, jam) -> {from, at}
+        self._message_ids = itertools.count(1)
 
     # ---- internos (con el candado tomado)
     def _drop(self, person_id: str) -> None:
@@ -143,6 +148,19 @@ class JamStore:
                 raise JamError(409, f"This jam is full ({self.max_members} people).")
             self._invites[(to_id, jam.id)] = {"from": jam.members[from_id], "at": self._clock()}
 
+    def send_message(self, person_id: str, message: str) -> None:
+        message = message.strip()
+        if not message or len(message) > MAX_MESSAGE:
+            raise JamError(422, f"Write a message of up to {MAX_MESSAGE} characters.")
+        with self._lock:
+            self._purge()
+            member = self._member(person_id)
+            member.seen = self._clock()
+            messages = self.jams[self._of[person_id]].messages
+            messages.append({"id": next(self._message_ids), "from": member.id, "name": member.name,
+                             "username": member.username, "text": message, "at": int(time.time() * 1000)})
+            del messages[:-MAX_HISTORY]
+
     def _member(self, person_id: str) -> Member:
         jam = self.jams.get(self._of.get(person_id, ""))
         if jam is None:
@@ -157,8 +175,10 @@ class JamStore:
         with self._lock:
             return {item["id"] for item in self._member(person_id).worn}
 
-    def state(self, person_id: str) -> dict:
-        """Lo que ve esta persona: su jam (si está en una) y sus invitaciones. Consultar cuenta como señal de vida."""
+    def state(self, person_id: str, after: int = 0) -> dict:
+        """Lo que ve esta persona: su jam (si está en una) y sus invitaciones. Consultar cuenta como señal de vida.
+
+        Del chat solo van los mensajes posteriores a `after` (el último que ya tiene), para no repetirlos cada vez."""
         with self._lock:
             member = None
             jam = self.jams.get(self._of.get(person_id, ""))
@@ -183,6 +203,7 @@ class JamStore:
                         "worn": m.worn, "avatarVersion": m.avatar_version,
                     } for m in jam.members.values()],
                     "invited": invited,
+                    "messages": [{**m, "you": m["from"] == person_id} for m in jam.messages if m["id"] > after],
                 },
                 "invites": invites,
                 "maxMembers": self.max_members,
@@ -237,8 +258,8 @@ Person = Annotated[dict, Depends(current_person)]
 
 
 @router.get("")
-def get_jam(person: Person) -> dict:
-    return store.state(person["uuid"])
+def get_jam(person: Person, after: int = 0) -> dict:
+    return store.state(person["uuid"], after)
 
 
 @router.post("", status_code=201)
@@ -282,6 +303,16 @@ def _publish_outfit(db: Connection, person: dict, garment_ids: list[str]) -> Non
 def set_outfit(body: OutfitIn, person: Person, db: DB) -> None:
     """Tu outfit actual (ids de prendas de tu clóset) para que los demás lo vean."""
     _publish_outfit(db, person, body.garment_ids)
+
+
+class MessageIn(BaseModel):
+    text: str = Field(max_length=MAX_MESSAGE)
+
+
+@router.post("/chat", status_code=204)
+def send_message(body: MessageIn, person: Person) -> None:
+    """Manda un mensaje al chat de tu jam."""
+    _call(store.send_message, person["uuid"], body.text)
 
 
 @router.post("/invite/{person_id}", status_code=204)

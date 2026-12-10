@@ -16,16 +16,39 @@ export default function useJam(enabled, outfit) {
   const inJam = Boolean(state.jam);
   const outfitKey = outfit.join('|');
   const publishedRef = useRef(null);
+  const chatRef = useRef({ jamId: null, messages: [], synced: false });
+
+  // La API solo manda los mensajes nuevos del chat: aquí se juntan con los anteriores en `jam.messages`.
+  // `fresh` marca los que llegaron estando ya dentro (esos flotan en pantalla; el historial no).
+  const withChat = useCallback((next, after) => {
+    if (!next.jam) {
+      chatRef.current = { jamId: null, messages: [], synced: false };
+      return next;
+    }
+    if (chatRef.current.jamId !== next.jam.id) {
+      chatRef.current = { jamId: next.jam.id, messages: [], synced: false };
+      // Se pidió solo lo posterior a un mensaje de otra jam: la próxima consulta trae el historial completo.
+      if (after) return { ...next, jam: { ...next.jam, messages: [] } };
+    }
+    const chat = chatRef.current;
+    const last = chat.messages.at(-1)?.id || 0;
+    const added = (next.jam.messages || []).filter((message) => message.id > last)
+      .map((message) => ({ ...message, fresh: chat.synced }));
+    if (added.length) chat.messages = [...chat.messages, ...added].slice(-100);
+    chat.synced = true;
+    return { ...next, jam: { ...next.jam, messages: chat.messages } };
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
-      setState(await getJam());
+      const after = chatRef.current.messages.at(-1)?.id || 0;
+      setState(withChat(await getJam(after), after));
       setError('');
     } catch (cause) {
       if (cause.status === 401) setState(NO_JAM);
       else setError(cause.message);
     }
-  }, []);
+  }, [withChat]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -59,7 +82,7 @@ export default function useJam(enabled, outfit) {
     setError('');
     try {
       const next = await action();
-      if (next) setState(next);
+      if (next) setState(withChat(next, 0));
       else await refresh();
     } catch (cause) {
       setError(cause.message);
@@ -67,7 +90,7 @@ export default function useJam(enabled, outfit) {
     } finally {
       setBusy(false);
     }
-  }, [refresh]);
+  }, [refresh, withChat]);
 
   return {
     ...(enabled ? state : NO_JAM),

@@ -132,11 +132,13 @@ export const removeConnection = (personId) => request(personPath(personId), { me
 // ---------- Closet compartido (jam) ----------
 // { jam: { id, members: [{ id, name, username, you, worn: [{ id, type }], avatarVersion }], invited } | null,
 //   invites: [{ jamId, from, members }], maxMembers }. Consultarlo es también la señal de vida del miembro.
-export const getJam = async () => (await request('/jam')).json();
+// jam.messages: [{ id, from, name, username, you, text, at }], solo los posteriores a `after`.
+export const getJam = async (after = 0) => (await request(`/jam?after=${after}`)).json();
 export const enterJam = async () => (await request('/jam', { method: 'POST' })).json();
 export const joinJam = async (jamId) => (await request(`/jam/${encodeURIComponent(jamId)}/join`, { method: 'POST' })).json();
 export const declineJamInvite = (jamId) => request(`/jam/${encodeURIComponent(jamId)}/decline`, { method: 'POST' });
 export const leaveJam = (options = {}) => request('/jam', { method: 'DELETE', ...options });
+export const sendJamMessage = (text) => request('/jam/chat', { method: 'POST', ...json({ text }) });
 export const inviteToJam = (personId) => request(`/jam/invite/${encodeURIComponent(personId)}`, { method: 'POST' });
 export const setJamOutfit = (garmentIds) => request('/jam/outfit', { method: 'PUT', ...json({ garment_ids: garmentIds }) });
 export const downloadJamAvatar = async (personId) => (await request(`/jam/members/${encodeURIComponent(personId)}/avatar`)).blob();

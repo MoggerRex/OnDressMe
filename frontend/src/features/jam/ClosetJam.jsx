@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, UserPlus, UsersRound, X } from 'lucide-react';
+import { Check, UserPlus, X } from 'lucide-react';
 import JamStage from './JamStage.jsx';
+import JamChat from './JamChat.jsx';
 import { downloadJamAvatar, downloadJamGarment, inviteToJam } from '../../services/cloudStore.js';
 import './ClosetJam.css';
 
@@ -63,20 +64,11 @@ export default function ClosetJam({
   pageRef, pageClassName, renderWardrobeTabs, lightingMode,
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
-  const [panelTop, setPanelTop] = useState(0); // el panel arranca justo debajo del header
   const [inviting, setInviting] = useState(null);
   const [inviteNotice, setInviteNotice] = useState('');
+  const [stage, setStage] = useState(null);
   const looks = useRemoteLooks(jam.members);
 
-  // El panel de amigos va en <body> (no dentro de la página): la animación de entrada de la página crea un contexto que
-  // dejaba el panel con un margen a la derecha en vez de pegado al borde. Su borde superior es el borde inferior del header.
-  useEffect(() => {
-    if (!panelOpen) return undefined;
-    const place = () => setPanelTop(Math.max(0, Math.round(document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0)));
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [panelOpen]);
   const memberIds = useMemo(() => new Set(jam.members.map((member) => member.id)), [jam.members]);
   const invited = new Set(jam.invited);
   const full = jam.members.length >= maxMembers;
@@ -97,9 +89,10 @@ export default function ClosetJam({
   // Misma estructura y clases que el Studio (escenario sin bordes + panel de ropa con barrita y categorías).
   return (
     <section className={`page-content studio-page jam-room${pageClassName}`} aria-labelledby="jam-heading" ref={pageRef}>
-      <div className="studio-stage jam-stage" data-lighting={lightingMode} aria-label="Shared closet avatars">
+      <div className="studio-stage jam-stage" data-lighting={lightingMode} aria-label="Shared closet avatars" ref={setStage}>
         <div className="stage-topline jam-topline">
           <h1 id="jam-heading" className="sr-only">Shared closet {jam.members.length}/{maxMembers}</h1>
+          <JamChat messages={jam.messages || []} floatingTarget={stage} />
           <button className="stage-share-button jam-icon-button" type="button" aria-label="Invite friends" title="Invite friends" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
             <UserPlus size={16} />
           </button>
@@ -126,9 +119,15 @@ export default function ClosetJam({
       </div>
 
       {createPortal(
-        <aside className={`jam-panel${panelOpen ? ' is-open' : ''}`} style={{ top: panelTop }} aria-label="Invite friends" aria-hidden={!panelOpen} inert={!panelOpen}>
+        <div
+          className={`jam-backdrop${panelOpen ? ' is-open' : ''}`}
+          aria-hidden={!panelOpen}
+          inert={!panelOpen}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setPanelOpen(false); }}
+        >
+        <aside className="jam-panel" aria-label="Invite friends">
           <div className="jam-panel-head">
-            <h2><UsersRound size={17} /> Friends</h2>
+            <h2>Friends</h2>
             <button className="icon-button" type="button" aria-label="Close friends panel" onClick={() => setPanelOpen(false)}><X size={17} /></button>
           </div>
           {inviteNotice && <p className="inline-notice" role="status">{inviteNotice}</p>}
@@ -155,7 +154,8 @@ export default function ClosetJam({
           </ul>
           {friends.length === 0 && <p className="lobby-empty">You have no connections yet. Add friends in the Lobby.</p>}
           {full && <p className="lobby-empty">The jam is full ({maxMembers} people).</p>}
-        </aside>,
+        </aside>
+        </div>,
         document.body,
       )}
     </section>

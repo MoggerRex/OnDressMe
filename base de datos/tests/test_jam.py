@@ -148,6 +148,40 @@ def test_las_invitaciones_caducan_y_se_pueden_rechazar(store, clock):
     assert store.state(B)["invites"] == []
 
 
+def test_el_chat_lo_ven_los_miembros_y_solo_llega_lo_nuevo(store):
+    jam_id = store.enter(member(A))
+    store.send_message(A, "  hola  ")
+    store.invite(A, B)
+    store.accept(jam_id, member(B))
+    store.send_message(B, "qué tal")
+    history = store.state(B)["jam"]["messages"]  # quien llega después ve todo el historial
+    assert [(m["text"], m["name"], m["you"]) for m in history] == [("hola", "N1", False), ("qué tal", "N2", True)]
+    assert history[0]["at"] > 0
+    assert [m["text"] for m in store.state(A, after=history[0]["id"])["jam"]["messages"]] == ["qué tal"]
+
+
+def test_el_chat_rechaza_vacios_largos_y_a_quien_no_esta(store):
+    with pytest.raises(JamError) as error:
+        store.send_message(A, "hola")
+    assert error.value.status == 404
+    store.enter(member(A))
+    for bad in ("   ", "x" * (jam.MAX_MESSAGE + 1)):
+        with pytest.raises(JamError):
+            store.send_message(A, bad)
+    for n in range(jam.MAX_HISTORY + 5):
+        store.send_message(A, str(n))
+    messages = store.state(A)["jam"]["messages"]
+    assert len(messages) == jam.MAX_HISTORY and messages[0]["text"] == "5"
+
+
+def test_el_chat_se_borra_con_la_jam(store):
+    store.enter(member(A))
+    store.send_message(A, "secreto")
+    store.leave(A)
+    store.enter(member(A))
+    assert store.state(A)["jam"]["messages"] == []
+
+
 # ---------- HTTP: el router con la identidad y la base reemplazadas ----------
 @pytest.fixture
 def web(store, monkeypatch):
@@ -186,3 +220,17 @@ def test_http_los_modelos_solo_se_sirven_dentro_de_la_jam(web):
     assert http.get("/jam/members/xx/avatar").status_code == 404
     me["who"] = "b"
     assert http.get(f"/jam/members/{A}/avatar").status_code == 403  # B no está en ninguna jam
+
+
+def test_http_chat(web):
+    http, me = web
+    assert http.post("/jam/chat", json={"text": "hola"}).status_code == 404  # sin jam
+    http.post("/jam")
+    assert http.post("/jam/chat", json={"text": "hola"}).status_code == 204
+    assert http.post("/jam/chat", json={"text": "   "}).status_code == 422
+    assert http.post("/jam/chat", json={"text": "x" * 301}).status_code == 422
+    messages = http.get("/jam").json()["jam"]["messages"]
+    assert [m["text"] for m in messages] == ["hola"]
+    assert http.get(f"/jam?after={messages[0]['id']}").json()["jam"]["messages"] == []
+    me["who"] = "b"  # quien no está en la jam no ve el chat
+    assert http.get("/jam").json()["jam"] is None
