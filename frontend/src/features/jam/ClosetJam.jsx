@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, UserPlus, X } from 'lucide-react';
+import { Check, Mic, MicOff, UserPlus, X } from 'lucide-react';
 import JamStage from './JamStage.jsx';
 import JamChat from './JamChat.jsx';
 import { downloadJamAvatar, downloadJamGarment, inviteToJam } from '../../services/cloudStore.js';
@@ -97,7 +97,7 @@ export default function ClosetJam({
             <UserPlus size={16} />
           </button>
         </div>
-        {error && <p className="inline-notice error-notice jam-error" role="alert">{error}</p>}
+        {(error || jam.voice?.error) && <p className="inline-notice error-notice jam-error" role="alert">{error || jam.voice.error}</p>}
         <div className="stage-canvas jam-canvas">
           <JamStage
             members={jam.members}
@@ -117,6 +117,23 @@ export default function ClosetJam({
           {wardrobe.length === 0 && <p className="empty-state">No pieces match these filters.</p>}
         </div>
       </div>
+
+      {/* El micrófono: mismo botón redondo y mismo lugar fijo que el de agregar prendas del clóset. */}
+      {jam.voice && createPortal(
+        <div className="closet-add-row">
+          <button
+            className="button button-dark closet-add-button"
+            type="button"
+            aria-label={jam.voice.micOn ? 'Turn microphone off' : 'Turn microphone on'}
+            title={jam.voice.micOn ? 'Microphone on' : 'Microphone off'}
+            aria-pressed={jam.voice.micOn}
+            onClick={jam.voice.toggle}
+          >
+            {jam.voice.micOn ? <Mic size={25} /> : <MicOff size={25} />}
+          </button>
+        </div>,
+        document.body,
+      )}
 
       {createPortal(
         <div

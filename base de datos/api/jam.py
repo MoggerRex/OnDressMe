@@ -4,13 +4,14 @@ Una jam vive solo en la memoria de la API: se crea cuando entra la primera perso
 última (o cuando todas dejan de dar señales). No toca la base de datos más que para saber quién eres, si dos
 personas son amigas y qué prendas/maniquí tienes. Cada cliente consulta GET /jam cada ~1.5 s (eso es también su
 señal de vida); los modelos 3D de los demás se descargan por /jam/members/... solo entre miembros de la misma jam.
+La voz va directo entre navegadores (WebRTC): la API solo les pasa los mensajes para conectarse (/jam/signal).
 """
 import itertools
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Annotated, Callable
+from typing import Annotated, Callable, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -31,6 +32,8 @@ INVITE_TTL = 300.0
 MAX_WORN = 12
 MAX_MESSAGE = 300
 MAX_HISTORY = 100  # mensajes que conserva cada jam
+MAX_SDP = 20_000
+MAX_SIGNALS = 20  # pendientes de recoger por persona
 
 
 class JamError(Exception):
@@ -47,6 +50,8 @@ class Member:
     worn: list[dict] = field(default_factory=list)  # [{id, type}] prendas del clóset que lleva puestas
     avatar_version: str | None = None
     seen: float = 0.0
+    mic: bool = False  # tiene el micrófono encendido
+    signals: list[dict] = field(default_factory=list)  # mensajes de conexión de voz que aún no recoge
 
 
 @dataclass
@@ -67,6 +72,7 @@ class JamStore:
         self._of: dict[str, str] = {}  # persona -> jam
         self._invites: dict[tuple[str, str], dict] = {}  # (invitada, jam) -> {from, at}
         self._message_ids = itertools.count(1)
+        self._signal_ids = itertools.count(1)
 
     # ---- internos (con el candado tomado)
     def _drop(self, person_id: str) -> None:
@@ -161,6 +167,21 @@ class JamStore:
                              "username": member.username, "text": message, "at": int(time.time() * 1000)})
             del messages[:-MAX_HISTORY]
 
+    def set_mic(self, person_id: str, on: bool) -> None:
+        with self._lock:
+            self._member(person_id).mic = on
+
+    def signal(self, from_id: str, to_id: str, kind: str, sdp: str) -> None:
+        """Deja un mensaje de conexión de voz a otra persona de tu jam; lo recoge en su siguiente consulta."""
+        with self._lock:
+            self._purge()
+            self._member(from_id)
+            if to_id == from_id or not self.same_jam(from_id, to_id):
+                raise JamError(403, "That person is not in your jam.")
+            pending = self._member(to_id).signals
+            pending.append({"id": next(self._signal_ids), "from": from_id, "type": kind, "sdp": sdp})
+            del pending[:-MAX_SIGNALS]
+
     def _member(self, person_id: str) -> Member:
         jam = self.jams.get(self._of.get(person_id, ""))
         if jam is None:
@@ -175,7 +196,7 @@ class JamStore:
         with self._lock:
             return {item["id"] for item in self._member(person_id).worn}
 
-    def state(self, person_id: str, after: int = 0) -> dict:
+    def state(self, person_id: str, after: int = 0, signal_after: int = 0) -> dict:
         """Lo que ve esta persona: su jam (si está en una) y sus invitaciones. Consultar cuenta como señal de vida.
 
         Del chat solo van los mensajes posteriores a `after` (el último que ya tiene), para no repetirlos cada vez."""
@@ -186,6 +207,8 @@ class JamStore:
                 member = jam.members[person_id]
                 member.seen = self._clock()
             self._purge()
+            if member is not None:  # `signal_after`: hasta aquí ya los recibió, se pueden borrar
+                member.signals = [s for s in member.signals if s["id"] > signal_after]
             invites = [
                 {"jamId": jam_id, "from": {"id": inv["from"].id, "name": inv["from"].name,
                                            "username": inv["from"].username},
@@ -200,9 +223,10 @@ class JamStore:
                     "id": jam.id,
                     "members": [{
                         "id": m.id, "name": m.name, "username": m.username, "you": m.id == person_id,
-                        "worn": m.worn, "avatarVersion": m.avatar_version,
+                        "worn": m.worn, "avatarVersion": m.avatar_version, "mic": m.mic,
                     } for m in jam.members.values()],
                     "invited": invited,
+                    "signals": list(member.signals),
                     "messages": [{**m, "you": m["from"] == person_id} for m in jam.messages if m["id"] > after],
                 },
                 "invites": invites,
@@ -258,8 +282,8 @@ Person = Annotated[dict, Depends(current_person)]
 
 
 @router.get("")
-def get_jam(person: Person, after: int = 0) -> dict:
-    return store.state(person["uuid"], after)
+def get_jam(person: Person, after: int = 0, signal_after: int = 0) -> dict:
+    return store.state(person["uuid"], after, signal_after)
 
 
 @router.post("", status_code=201)
@@ -313,6 +337,26 @@ class MessageIn(BaseModel):
 def send_message(body: MessageIn, person: Person) -> None:
     """Manda un mensaje al chat de tu jam."""
     _call(store.send_message, person["uuid"], body.text)
+
+
+class MicIn(BaseModel):
+    on: bool
+
+
+class SignalIn(BaseModel):
+    type: Literal["offer", "answer"]
+    sdp: str = Field(min_length=1, max_length=MAX_SDP)
+
+
+@router.put("/mic", status_code=204)
+def set_mic(body: MicIn, person: Person) -> None:
+    """Avisa a los demás si tienes el micrófono encendido."""
+    _call(store.set_mic, person["uuid"], body.on)
+
+
+@router.post("/signal/{person_id}", status_code=204)
+def send_signal(person_id: str, body: SignalIn, person: Person) -> None:
+    _call(store.signal, person["uuid"], _canon(person_id), body.type, body.sdp)
 
 
 @router.post("/invite/{person_id}", status_code=204)

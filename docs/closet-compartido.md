@@ -5,11 +5,12 @@ Sala en la que hasta **4 personas** se ven vestirse en vivo. Se abre desde el **
 ## Cómo funciona para el usuario
 
 - Entrar crea una jam nueva contigo adentro (si ya estás en una, vuelves a ella). La jam **se elimina cuando sale el último**.
-- La sala es un escenario único (estilo sala de espera de un videojuego): los avatares de pie, lado a lado, sobre una sombra circular suave, con el nombre del dueño flotando encima; el tuyo dice **"Tú"** y queda al centro, un poco al frente. Sin cuadros. Como en Studio, **arrastrar gira tu avatar** (los demás se quedan de frente) y la **rueda del ratón o pellizcar con dos dedos hace zoom hacia ti**. El orden de los demás es el de llegada.
+- La sala es un escenario único (estilo sala de espera de un videojuego): los avatares de pie, lado a lado, sobre una sombra circular suave, con el @usuario del dueño flotando encima; el tuyo dice **"Tú"** y queda al centro, un poco al frente. Sin cuadros. Como en Studio, **arrastrar gira tu avatar** (los demás se quedan de frente) y la **rueda del ratón o pellizcar con dos dedos hace zoom hacia ti**. El orden de los demás es el de llegada.
 - Abajo está tu clóset 3D: al ponerte o quitarte una prenda, los demás lo ven en ~1.5 s.
 - **Invite friends** abre un panel que se desliza desde la derecha con tus conexiones (amigos). Solo se invita a amigos; el invitado ve la invitación en su Lobby (con una insignia en el icono del Lobby) y elige *Join* o la X para rechazar.
 - **Leave jam** sale de la sala. Máximo 4 personas: con la jam llena no se puede invitar ni aceptar.
 - **Chat**: el botón redondo de arriba a la izquierda abre el chat de la jam, con todo el historial (quién lo mandó y a qué hora). Con la ventana cerrada, los mensajes nuevos flotan unos segundos debajo del botón como "@usuario: mensaje". El chat se borra cuando la jam se elimina; hasta 300 caracteres por mensaje y se conservan los últimos 100.
+- **Voz**: el botón negro del micrófono (fijo abajo a la derecha, como el de agregar prendas) enciende o apaga tu micrófono; arranca apagado. Quien lo tiene encendido muestra un micrófono junto a su nombre. Para escuchar no hace falta encender el tuyo.
 - Si recargas la página, sales de la jam (y puedes volver a entrar o te vuelven a invitar).
 
 ## Diseño
@@ -37,11 +38,21 @@ Sala en la que hasta **4 personas** se ven vestirse en vivo. Se abre desde el **
 | `DELETE /jam` | Sale de la jam. |
 | `PUT /jam/outfit` | `{ garment_ids }`: prendas de tu clóset que llevas puestas (se validan: solo las tuyas). |
 | `POST /jam/chat` | `{ text }` (1–300 caracteres): manda un mensaje al chat de tu jam. Los mensajes llegan en `jam.messages` de `GET /jam`; con `?after=<id>` solo los posteriores. |
+| `PUT /jam/mic` | `{ on }`: avisa si tienes el micrófono encendido (`members[].mic`). |
+| `POST /jam/signal/{person_id}` | `{ type: "offer" \| "answer", sdp }`: mensaje para conectar la voz con otro miembro. Llega en `jam.signals` de `GET /jam`; se borra al confirmarlo con `?signal_after=<id>`. |
 | `POST /jam/invite/{person_id}` | Invita a una conexión (403 si no es tu amigo; 409 si ya está o la jam está llena). Las invitaciones caducan a los 5 min. |
 | `GET /jam/members/{person_id}/avatar` | GLB del maniquí de otro miembro. |
 | `GET /jam/members/{person_id}/garments/{garment_id}` | GLB de una prenda **que ese miembro lleva puesta ahora**. |
 
 Privacidad: los modelos de otra persona solo se sirven a quien comparte jam con ella, y de sus prendas solo las puestas en ese momento. Fuera de la jam siguen siendo privados como antes.
+
+## Voz
+
+El audio va **directo entre navegadores** (WebRTC, `frontend/src/features/jam/useVoice.js`); no pasa por tu computadora ni por el túnel. La API solo intercambia la oferta y la respuesta para conectarlos, así que tarda unos segundos en conectar la primera vez.
+
+- El micrófono requiere **HTTPS** (el túnel de Cloudflare) o `localhost`; por la IP de la red local con `http` el navegador no lo permite.
+- Cada navegador usa el servidor STUN de Cloudflare (`stun.cloudflare.com`) para averiguar su dirección pública, y los miembros de la jam intercambian direcciones IP para conectarse.
+- No hay servidor TURN (relevo): en algunas redes móviles o de empresa dos personas pueden no lograr oírse. Si pasa, hay que agregar un TURN en `ICE` dentro de `useVoice.js`.
 
 ## Pruebas
 

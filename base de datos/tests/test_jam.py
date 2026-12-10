@@ -182,6 +182,24 @@ def test_el_chat_se_borra_con_la_jam(store):
     assert store.state(A)["jam"]["messages"] == []
 
 
+def test_voz_las_senales_llegan_solo_al_destinatario_y_se_borran_al_recibirlas(store):
+    jam_id = store.enter(member(A))
+    with pytest.raises(JamError):
+        store.signal(A, B, "offer", "sdp")  # B no está en la jam
+    store.invite(A, B)
+    store.accept(jam_id, member(B))
+    store.set_mic(A, True)
+    store.signal(A, B, "offer", "sdp-1")
+    assert store.state(A)["jam"]["signals"] == []
+    seen = store.state(B)["jam"]
+    assert [(s["from"], s["type"], s["sdp"]) for s in seen["signals"]] == [(A, "offer", "sdp-1")]
+    assert {m["id"]: m["mic"] for m in seen["members"]} == {A: True, B: False}
+    # Sigue pendiente hasta que confirma que le llegó.
+    assert store.state(B)["jam"]["signals"]
+    assert store.state(B, signal_after=seen["signals"][0]["id"])["jam"]["signals"] == []
+    assert store.state(B)["jam"]["signals"] == []
+
+
 # ---------- HTTP: el router con la identidad y la base reemplazadas ----------
 @pytest.fixture
 def web(store, monkeypatch):
@@ -234,3 +252,20 @@ def test_http_chat(web):
     assert http.get(f"/jam?after={messages[0]['id']}").json()["jam"]["messages"] == []
     me["who"] = "b"  # quien no está en la jam no ve el chat
     assert http.get("/jam").json()["jam"] is None
+
+
+def test_http_voz(web):
+    http, me = web
+    assert http.put("/jam/mic", json={"on": True}).status_code == 404  # sin jam
+    jam_id = http.post("/jam").json()["jam"]["id"]
+    assert http.put("/jam/mic", json={"on": True}).status_code == 204
+    offer = {"type": "offer", "sdp": "v=0"}
+    assert http.post(f"/jam/signal/{B}", json=offer).status_code == 403  # B no está
+    jam.store.invite(A, B)
+    jam.store.accept(jam_id, member(B))
+    assert http.post(f"/jam/signal/{B}", json=offer).status_code == 204
+    assert http.post(f"/jam/signal/{B}", json={"type": "otro", "sdp": "v=0"}).status_code == 422
+    me["who"] = "b"
+    pending = http.get("/jam").json()["jam"]["signals"]
+    assert [s["from"] for s in pending] == [A]
+    assert http.get(f"/jam?signal_after={pending[0]['id']}").json()["jam"]["signals"] == []

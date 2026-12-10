@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CanvasTexture, MathUtils, Vector3 } from 'three';
 import { ContactShadows, Environment } from '@react-three/drei';
+import { Mic } from 'lucide-react';
 import { Avatar, Mannequin } from '../mannequin/MannequinScene.jsx';
 import useObjectUrl from '../../hooks/useObjectUrl.js';
 
@@ -213,8 +214,7 @@ export default function JamStage({ members, avatarUrl, ownGarments, measurements
             data-testid={`jam-name-${member.you ? 'you' : member.username}`}
             ref={(element) => { if (element) tags.current[member.id] = element; else delete tags.current[member.id]; }}
           >
-            <strong>{member.you ? 'Tú' : member.name}</strong>
-            {!member.you && member.username && <span>@{member.username}</span>}
+            <strong>{member.mic && <Mic size={13} aria-label="Microphone on" />}{member.you ? 'Tú' : (member.username ? `@${member.username}` : member.name)}</strong>
           </div>
         ))}
       </div>

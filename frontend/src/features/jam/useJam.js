@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   declineJamInvite, enterJam, getJam, joinJam, leaveJam, setJamOutfit,
 } from '../../services/cloudStore.js';
+import useVoice from './useVoice.js';
 
 const IN_JAM_MS = 1500; // en la sala: así se ven en vivo los cambios de los demás
 const IDLE_MS = 5000; // fuera de la sala: solo para enterarse de invitaciones
@@ -16,6 +17,9 @@ export default function useJam(enabled, outfit) {
   const inJam = Boolean(state.jam);
   const outfitKey = outfit.join('|');
   const publishedRef = useRef(null);
+  const signalRef = useRef(0); // última señal de voz recibida
+  const voice = useVoice(enabled ? state.jam : null);
+  const { receive } = voice;
   const chatRef = useRef({ jamId: null, messages: [], synced: false });
 
   // La API solo manda los mensajes nuevos del chat: aquí se juntan con los anteriores en `jam.messages`.
@@ -42,13 +46,20 @@ export default function useJam(enabled, outfit) {
   const refresh = useCallback(async () => {
     try {
       const after = chatRef.current.messages.at(-1)?.id || 0;
-      setState(withChat(await getJam(after), after));
+      const next = await getJam(after, signalRef.current);
+      if (!next.jam) signalRef.current = 0;
+      for (const signal of next.jam?.signals || []) {
+        if (signal.id <= signalRef.current) continue;
+        signalRef.current = signal.id;
+        receive(signal);
+      }
+      setState(withChat(next, after));
       setError('');
     } catch (cause) {
       if (cause.status === 401) setState(NO_JAM);
       else setError(cause.message);
     }
-  }, [withChat]);
+  }, [withChat, receive]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -92,8 +103,11 @@ export default function useJam(enabled, outfit) {
     }
   }, [refresh, withChat]);
 
+  const shown = enabled ? state : NO_JAM;
+
   return {
-    ...(enabled ? state : NO_JAM),
+    ...shown,
+    jam: shown.jam && { ...shown.jam, voice },
     error,
     busy,
     refresh,

@@ -10,7 +10,6 @@ const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minu
 // flotando debajo del botón ("@usuario: texto") hasta que se desvanecen.
 export default function JamChat({ messages, floatingTarget }) {
   const [open, setOpen] = useState(false);
-  const [top, setTop] = useState(0);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -22,12 +21,6 @@ export default function JamChat({ messages, floatingTarget }) {
   useEffect(() => {
     if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [open, lastId]);
-
-  function toggle() {
-    // La ventana empieza debajo del encabezado, para no taparlo.
-    setTop(Math.max(0, document.querySelector('header')?.getBoundingClientRect().bottom || 0));
-    setOpen((value) => !value);
-  }
 
   async function send(event) {
     event.preventDefault();
@@ -50,7 +43,7 @@ export default function JamChat({ messages, floatingTarget }) {
 
   return (
     <>
-      <button className="stage-share-button jam-icon-button" type="button" aria-label="Open chat" title="Chat" aria-expanded={open} onClick={toggle}>
+      <button className="stage-share-button jam-icon-button" type="button" aria-label="Open chat" title="Chat" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <MessageCircle size={16} />
       </button>
 
@@ -67,7 +60,6 @@ export default function JamChat({ messages, floatingTarget }) {
       {createPortal(
         <div
           className={`jam-backdrop jam-chat-backdrop${open ? ' is-open' : ''}`}
-          style={{ top }}
           aria-hidden={!open}
           inert={!open}
           onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
