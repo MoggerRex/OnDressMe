@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Shirt, Store, UserRound } from 'lucide-react';
 import { registerAccount, signIn } from '../../services/auth.js';
+import PhoneField from './PhoneField.jsx';
 
 export default function AuthScreen({ onAuthenticated }) {
   const [mode, setMode] = useState('signin');
@@ -36,6 +37,7 @@ export default function AuthScreen({ onAuthenticated }) {
 
   function changeMode(nextMode) {
     setMode(nextMode);
+    setPhone('');
     setError('');
   }
 
@@ -159,20 +161,7 @@ export default function AuthScreen({ onAuthenticated }) {
               </label>
             </>
           )}
-          {isRegistering && (
-            <label className="auth-field">
-              Phone number (WhatsApp, include country code)
-              <input
-                type="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="+52 55 1234 5678"
-              />
-              <small className="auth-field-hint">Used as the WhatsApp contact on your marketplace listings.</small>
-            </label>
-          )}
+          {isRegistering && <PhoneField onChange={setPhone} />}
           <label className="auth-field">
             {isRegistering ? 'Email' : 'Email or username'}
             <input
@@ -181,7 +170,7 @@ export default function AuthScreen({ onAuthenticated }) {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder={isRegistering ? 'you@example.com' : 'you@example.com or admin'}
+              placeholder={isRegistering ? 'you@example.com' : 'you@example.com'}
             />
           </label>
           <label className="auth-field">

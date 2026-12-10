@@ -52,6 +52,14 @@ export const logoutRequest = () => request('/auth/logout', { method: 'POST' });
 export const meRequest = async () => (await request('/auth/me')).json();
 export const updateMeRequest = async (body) => (await request('/auth/me', { method: 'PATCH', ...json(body) })).json();
 
+// ---------- Perfil: foto, banner y colorimetría ----------
+export const getProfileExtras = async () => (await request('/profile')).json();
+export const profileImageUrl = (kind, version) => (version ? `${DATA_API_URL}/profile/${kind}?v=${version}` : null);
+export const uploadProfileImage = (kind, file) => request(`/profile/${kind}`, { method: 'PUT', body: form({ image: file }) });
+export const deleteProfileBanner = () => request('/profile/banner', { method: 'DELETE' });
+export const saveCloudBannerColor = (color) => request('/profile/banner-color', { method: 'PUT', ...json({ color }) });
+export const saveCloudColorimetry = (saved) => request('/profile/colorimetry', { method: 'PUT', ...json(saved) });
+
 // ---------- Maniquí ----------
 // { id, baseKey, shape, source, version } o null si la cuenta aún no tiene maniquí.
 export async function getCloudAvatar() {

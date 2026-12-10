@@ -14,7 +14,7 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from api import auth, avatar, friends, garments, jam, marketplace, outfits, workers
+from api import auth, avatar, friends, garments, jam, marketplace, outfits, profile, workers
 from api.config import LOCAL_3D_URL, MODE, STORAGE, WORKER_CHECK_SECONDS, JOB_TIMEOUT_SECONDS
 from api.coordinator import Coordinator, Monitor, build_router
 from api.db import engine
@@ -58,6 +58,7 @@ app.include_router(friends.router)
 app.include_router(outfits.router)
 app.include_router(jam.router)
 app.include_router(marketplace.router)
+app.include_router(profile.router)
 app.include_router(workers.router)
 if MODE == "central":
     # El coordinador se monta solo en modo central; en local /coordinator no existe.

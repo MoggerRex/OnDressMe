@@ -21,7 +21,6 @@ export const TUTORIAL_STEPS = [
   { section: 'profile', target: '.profile-theme-button', title: 'Light or dark', text: 'Switch the theme of the whole app with this button.' },
   { section: 'profile', target: '.profile-banner-change', title: 'Your banner', text: 'Change your banner and profile picture to make the page yours.' },
   { section: 'profile', target: '.color-profile-link', title: 'Colorimetry', text: 'Answer a short form to discover which colors suit you best.' },
-  { section: 'profile', target: '.device-reset-button', title: 'Temporary reset', text: 'This deletes your mannequin and your closet so you can start over.' },
   { section: 'profile', target: '[aria-label="Edit profile"]', title: 'Settings', text: 'Change your details here. This is also where you generate your body (your mannequin) from a full-body photo.' },
   { section: 'studio', target: '[aria-label="Go to Lobby"]', title: 'Community', text: 'Back in the Studio, this button takes you to Community. Let’s take a look.' },
   { section: 'lobby', target: '[data-lobby-block="Friends"]', title: 'Friends and invitations', text: 'See your friends here and receive invitations to join shared closets. The envelope shows your requests.' },

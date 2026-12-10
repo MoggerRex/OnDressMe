@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { saveCloudColorimetry } from '../../services/cloudStore.js';
 
-// El resultado de colorimetría se guarda en este navegador (por ahora no hay perfil en el servidor) y se avisa con un
+// El resultado de colorimetría se guarda en la cuenta (con copia en este navegador) y se avisa con un
 // evento para que otras partes de la app (p. ej. el acceso en Profile) se actualicen sin recargar.
 const KEY = 'ondressme.colorimetry.v1';
 const EVENT = 'ondressme:colorimetry';
@@ -14,9 +15,18 @@ export function readColorimetryResult() {
   }
 }
 
-export function saveColorimetryResult(result) {
-  localStorage.setItem(KEY, JSON.stringify({ result, savedAt: new Date().toISOString() }));
+// Solo la copia de este navegador: { result, savedAt } o null para borrarla.
+export function writeColorimetryResult(saved) {
+  if (saved) localStorage.setItem(KEY, JSON.stringify(saved));
+  else localStorage.removeItem(KEY);
   window.dispatchEvent(new Event(EVENT));
+}
+
+export function saveColorimetryResult(result) {
+  const saved = { result, savedAt: new Date().toISOString() };
+  writeColorimetryResult(saved);
+  // Si falla, syncProfile lo vuelve a subir la próxima vez que se abra la cuenta.
+  saveCloudColorimetry(saved).catch((error) => console.warn('Could not save the color analysis:', error.message));
 }
 
 // { result, savedAt } o null si todavía no se hace el análisis.

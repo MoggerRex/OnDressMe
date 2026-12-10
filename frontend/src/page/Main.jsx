@@ -81,7 +81,9 @@ function PersonHeight({ size }) {
     </LucideGlyph>
   );
 }
-import { profileCardStyle, saveProfileCardColor, useProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import { profileCardStyle, saveProfileCardColor, useProfileCardColor, writeProfileCardColor } from '../features/profile-card/profileCardColor.js';
+import { syncProfile } from '../services/profileSync.js';
+import { deleteProfileBanner, uploadProfileImage } from '../services/cloudStore.js';
 import ClosetJam from '../features/jam/ClosetJam.jsx';
 import useJam from '../features/jam/useJam.js';
 import BannerColorPicker from '../features/profile-card/BannerColorPicker.jsx';
@@ -114,7 +116,6 @@ import {
   acceptConnection,
   createCloudOutfit,
   declineConnection,
-  deleteCloudAvatar,
   deleteCloudGarment,
   deleteCloudOutfit,
   downloadCloudAvatar,
@@ -1098,6 +1099,21 @@ export default function Main() {
   const bannerActionsRef = useRef(null);
   const [profileBanner, setProfileBanner] = useState(null);
   const [profileBannerError, setProfileBannerError] = useState('');
+  // Foto, banner, color y colorimetría guardados en la cuenta.
+  useEffect(() => {
+    setProfilePhoto(null);
+    setProfileBanner(null);
+    if (!authUser || authUser.role === 'admin') return undefined;
+    let cancelled = false;
+    syncProfile(authUser.id)
+      .then(({ photo, banner }) => {
+        if (cancelled) return;
+        setProfilePhoto(photo);
+        setProfileBanner(banner);
+      })
+      .catch((error) => console.warn('Could not load your profile:', error.message));
+    return () => { cancelled = true; };
+  }, [authUser?.id]);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [storeProfileEditorOpen, setStoreProfileEditorOpen] = useState(false);
   const [storeProfileDraft, setStoreProfileDraft] = useState(null);
@@ -1127,7 +1143,6 @@ export default function Main() {
   const [wornModels, setWornModels] = useState({}); // { garmentId: GLB }: lo que lleva puesto el maniquí
   const wornReadyRef = useRef(false); // no guardar lo puesto hasta haber leído lo que había guardado
   const [trashItemId, setTrashItemId] = useState(null); // prenda del clóset que muestra su basura
-  const [deviceResetOpen, setDeviceResetOpen] = useState(false);
   const avatarPhotoInputRef = useRef(null);
   const uploadMeshInputRef = useRef(null);
   const longPressRef = useRef(null); // { timer, fired }
@@ -1839,15 +1854,6 @@ export default function Main() {
     removeClosetItem(item);
   }
 
-  // Borrado temporal: la cuenta (base de datos y este dispositivo) olvida el maniquí y su ropa; se puede
-  // generar todo de cero.
-  async function resetDevice() {
-    setDeviceResetOpen(false);
-    await deleteCloudAvatar();
-    await clearDevice();
-    forgetMannequin();
-  }
-
   // La página deja de mostrar un maniquí (borrado, o se cerró la sesión de su dueño).
   function forgetMannequin() {
     avatarIdRef.current = null;
@@ -2501,7 +2507,13 @@ export default function Main() {
     setProfileBannerError('');
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
+    const previous = profilePhoto;
     setProfilePhoto(image);
+    uploadProfileImage('photo', file).catch((error) => {
+      setProfilePhoto(previous);
+      setProfileError(error.message);
+      setProfileBannerError(error.message);
+    });
   }
 
   function handleProfileBannerUpload(event) {
@@ -2519,8 +2531,14 @@ export default function Main() {
 
     const image = URL.createObjectURL(file);
     objectUrlsRef.current.add(image);
+    const previous = profileBanner;
     setProfileBanner(image);
     setProfileBannerError('');
+    writeProfileCardColor(null); // banner de imagen o de color, no los dos
+    uploadProfileImage('banner', file).catch((error) => {
+      setProfileBanner(previous);
+      setProfileBannerError(error.message);
+    });
   }
 
   function tryRecommendedLook() {
@@ -4060,6 +4078,7 @@ export default function Main() {
             onClick={() => {
               setProfileBanner(null);
               setProfileBannerError('');
+              deleteProfileBanner().catch((error) => setProfileBannerError(error.message));
             }}
           >
             <Trash2 size={14} />
@@ -4093,7 +4112,7 @@ export default function Main() {
           style={{ ...profileCardStyle(profileCardColor), ...(profileBanner ? { '--profile-banner-image': `url("${profileBanner}")` } : {}) }}
         >
           <div className="profile-identity">
-            <ProfileAvatar photo={null} name={authUser.name} />
+            <ProfileAvatar photo={profilePhoto} name={authUser.name} />
             <div className="profile-identity-copy">
               <span className="profile-membership">STORE ACCOUNT</span>
               <h2 id="store-profile-heading">{authUser.name}</h2>
@@ -4193,13 +4212,6 @@ export default function Main() {
             ))}
           </div>
           {lookNotice && <p className="inline-notice" role="status">{lookNotice}</p>}
-          <button
-            className="button button-outline device-reset-button"
-            type="button"
-            onClick={() => setDeviceResetOpen(true)}
-          >
-            <Trash2 size={15} /> Temporary reset
-          </button>
         </div>
 
         {createPortal(
@@ -4344,9 +4356,6 @@ export default function Main() {
             </button>
           )}
         </div>
-        <button className="header-avatar-button" type="button" onClick={() => navigateTo('profile')} aria-label="Open your profile">
-          <ProfileAvatar photo={profilePhoto} name={profile.name} />
-        </button>
       </header>
 
       <main className="app-main">
@@ -4529,30 +4538,6 @@ export default function Main() {
               {job.status === 'error' && <span className="garment-job-message">{job.message}</span>}
             </button>
           ))}
-        </div>
-      )}
-
-      {deviceResetOpen && (
-        <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setDeviceResetOpen(false);
-        }}>
-          <section className="profile-dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="device-reset-title">
-            <h2 id="device-reset-title" className="confirm-dialog-title">
-              Delete your mannequin and all its clothes from your account and this device?
-            </h2>
-            <div className="confirm-dialog-actions">
-              <button className="button confirm-cancel" type="button" autoFocus onClick={() => setDeviceResetOpen(false)}>
-                <X size={15} /> Cancel
-              </button>
-              <button
-                className="button confirm-delete"
-                type="button"
-                onClick={() => resetDevice().catch((error) => setClosetNotice(error.message))}
-              >
-                <Trash2 size={15} /> Yes, delete
-              </button>
-            </div>
-          </section>
         </div>
       )}
 
