@@ -1049,7 +1049,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #b1b1b1;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 550;
   text-align: left;
@@ -1230,7 +1230,7 @@
   bottom: auto;
   padding: 0;
   border: 0;
-  color: #b1b1b1;
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -2674,7 +2674,7 @@
   flex-direction: column;
   gap: 7px;
   margin-bottom: 14px;
-  color: #5d5e55;
+  color: var(--ink);
   font-size: 10px;
   font-weight: 650;
 }
@@ -7052,7 +7052,7 @@ body::before {
 
 /* ===== Paleta del tema claro (estricta) =====
    fondo, paneles, pop-ups y header: #f8f7f3 · botones: #ffffff · borde de botones y prendas seleccionadas: #515151 ·
-   textos principales: #000000 · textos secundarios: #b1b1b1 · navbar: #171717 · selección: #454545 · corazón: #a64f55 */
+   textos principales: #000000 · textos secundarios: #707070 · navbar: #171717 · selección: #454545 · corazón: #a64f55 */
 :root:not([data-theme="dark"]) .button:not(:active):not(.is-connected),
 :root:not([data-theme="dark"]) .icon-button:not(.is-active):not(:active),
 :root:not([data-theme="dark"]) .dialog-button:not(:active),
@@ -7209,4 +7209,39 @@ body:has(.dialog-backdrop, .tutorial-layer, .jam-backdrop.is-open)::before {
 
 .lobby-scope-tabs .marketplace-tab {
   padding: 10px 14px;
+}
+
+/* correcciones de la auditoría de paleta */
+.form-select-trigger,
+.marketplace-garment-choose {
+  border-color: #515151;
+}
+
+:root:not([data-theme="dark"]) .category-tab-pill {
+  background: #454545;
+}
+
+:root:not([data-theme="dark"]) .profile-dialog.confirm-dialog,
+:root:not([data-theme="dark"]) .confirm-dialog-title,
+:root:not([data-theme="dark"]) .jam-stage svg,
+:root:not([data-theme="dark"]) .jam-stage strong {
+  color: #000000;
+}
+
+:root:not([data-theme="dark"]) .color-link-icon,
+:root:not([data-theme="dark"]) .saved-count,
+:root:not([data-theme="dark"]) .cf-intro-icon {
+  background: #ffffff;
+  color: #000000;
+}
+
+:root[data-theme="dark"] .color-link-icon,
+:root[data-theme="dark"] .saved-count,
+:root[data-theme="dark"] .cf-intro-icon {
+  background: #232323;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .profile-dialog svg.lucide-rotate-3d {
+  color: #ffffff;
 }

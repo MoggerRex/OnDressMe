@@ -1,6 +1,6 @@
 .jam-room { position: relative; }
 
-.jam-title { margin: 0; font-size: 1.05rem; font-family: var(--font-body); font-weight: 700; color: #1d1d1d; }
+.jam-title { margin: 0; font-size: 1.05rem; font-family: var(--font-body); font-weight: 700; color: var(--ink); }
 .jam-count { font-size: 0.8em; opacity: 0.6; font-weight: 500; }
 .jam-bar-actions { display: flex; gap: 10px; }
 .jam-topline { align-items: center; justify-content: space-between; }
@@ -26,7 +26,7 @@
   justify-items: center;
   gap: 1px;
   padding: 4px 12px;
-  color: #1d1d1d;
+  color: var(--ink);
   font-family: var(--font-body);
   white-space: nowrap;
   user-select: none;
