@@ -78,7 +78,11 @@ def _name(value: str) -> str:
 def account_out(db: Connection, account_id: int) -> dict:
     row = db.execute(text("""
         SELECT BIN_TO_UUID(a.uuid) AS id, a.type AS role, a.email, a.phone,
-               COALESCE(p.name, s.name, 'Administrator') AS name, p.username, p.birth_date, p.height_cm
+               COALESCE(s.name, p.name, 'Administrator') AS name,
+               -- La fila person de una tienda es interna (su maniquí y clóset): no tiene usuario ni datos propios.
+               IF(s.id IS NULL, p.username, NULL) AS username,
+               IF(s.id IS NULL, p.birth_date, NULL) AS birth_date,
+               IF(s.id IS NULL, p.height_cm, NULL) AS height_cm
         FROM account a
         LEFT JOIN person p ON p.account_id = a.id
         LEFT JOIN store s ON s.account_id = a.id
@@ -124,13 +128,35 @@ def current_account(db: DB, token: Annotated[str | None, Cookie(alias=COOKIE)] =
 CurrentAccount = Annotated[int, Depends(current_account)]
 
 
+_PERSON_OF = "SELECT id, BIN_TO_UUID(uuid) AS uuid FROM person WHERE account_id = :a"
+
+
 def current_person(db: DB, account_id: CurrentAccount) -> dict:
-    """La persona de la cuenta: el maniquí y el clóset son solo de cuentas personales."""
-    row = db.execute(text("SELECT id, BIN_TO_UUID(uuid) AS uuid FROM person WHERE account_id = :a"),
-                     {"a": account_id}).mappings().first()
+    """La dueña del maniquí y el clóset: una cuenta personal o una tienda. El administrador no tiene."""
+    row = db.execute(text(_PERSON_OF), {"a": account_id}).mappings().first()
     if row is None:
-        raise HTTPException(status_code=403, detail="Only personal accounts have a mannequin and a closet.")
+        row = _store_person(db, account_id)
+    if row is None:
+        raise HTTPException(status_code=403, detail="This account has no mannequin or closet.")
     return dict(row)
+
+
+def _store_person(db: Connection, account_id: int):
+    """Maniquí, prendas y publicaciones cuelgan de la tabla person, así que una tienda recibe ahí una fila interna
+    la primera vez que los usa. Usuario, fecha y estatura son de relleno: nunca se muestran y la tienda no aparece
+    en la búsqueda de personas. Devuelve None si la cuenta no es de tienda."""
+    name = db.execute(text("""
+        SELECT s.name FROM store s JOIN account a ON a.id = s.account_id
+        WHERE s.account_id = :a AND a.type = 'store'
+    """), {"a": account_id}).scalar()
+    if name is None:
+        return None
+    # IGNORE: dos peticiones a la vez no chocan; la segunda lee la fila que creó la primera (FOR UPDATE).
+    db.execute(text("""
+        INSERT IGNORE INTO person (account_id, username, name, birth_date, height_cm, uuid)
+        VALUES (:a, :username, :name, '1900-01-01', 170, :uuid)
+    """), {"a": account_id, "username": "store." + secrets.token_hex(10), "name": name, "uuid": uuid.uuid4().bytes})
+    return db.execute(text(_PERSON_OF + " FOR UPDATE"), {"a": account_id}).mappings().first()
 
 
 CurrentPerson = Annotated[dict, Depends(current_person)]

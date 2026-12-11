@@ -16,7 +16,6 @@ export const TUTORIAL_STEPS = [
   { section: 'marketplace', target: '.marketplace-page .community-page-heading', title: 'Marketplace', text: 'Sell your own pieces or find pieces from other people and stores inside OnDressMe. You can filter and search just like in your closet.' },
   { section: 'marketplace', target: '.market-fav-toggle', title: 'Favorites', text: 'Tap the heart on any piece to save it, then use this button to see only your favorites.' },
   { section: 'marketplace', target: '[aria-label="Publish a listing"]', title: 'Sell a piece', text: 'List one of the pieces you already have in your closet.' },
-  { section: 'marketplace', target: '[aria-label="Sellers you follow"]', title: 'Sellers you follow', text: 'Open the accounts you follow from here.' },
   { section: 'marketplace', target: '.marketplace-tabs', title: 'Your listings', text: 'The “My listings” tab shows everything you have published.' },
   { section: 'profile', target: '.profile-theme-button', title: 'Light or dark', text: 'Switch the theme of the whole app with this button.' },
   { section: 'profile', target: '.profile-banner-change', title: 'Your banner', text: 'Change your banner and profile picture to make the page yours.' },

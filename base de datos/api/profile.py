@@ -38,7 +38,7 @@ class ColorimetryIn(BaseModel):
 
 def _owner(db: Connection, account_id: int) -> dict:
     """La fila de la persona o la tienda de la cuenta, con la carpeta de sus archivos."""
-    for table in ("person", "store"):
+    for table in ("store", "person"):  # store primero: una tienda también tiene fila person (maniquí y clóset)
         row = db.execute(text(f"""
             SELECT BIN_TO_UUID(uuid) AS uuid, photo_path, banner_path, banner_color_hex
             FROM {table} WHERE account_id = :a

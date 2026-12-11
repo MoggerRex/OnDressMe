@@ -195,3 +195,8 @@ export const setListingStatus = async (id, status) => (
 ).json();
 export const listingPhotoUrl = (id) => `${DATA_API_URL}/marketplace/${encodeURIComponent(id)}/photo`;
 export const deleteListing = (id) => request(`/marketplace/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+// Perfil público de una tienda: { name, bannerColor, bannerVersion, mine }
+export const getStorePage = async (sellerId) => (await request(`/marketplace/stores/${encodeURIComponent(sellerId)}`)).json();
+export const storeBannerUrl = (sellerId, version) => `${DATA_API_URL}/marketplace/stores/${encodeURIComponent(sellerId)}/banner?v=${version}`;
+export const sellerPhotoUrl = (sellerId) => `${DATA_API_URL}/marketplace/sellers/${encodeURIComponent(sellerId)}/photo`;

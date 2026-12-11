@@ -49,7 +49,7 @@ def _other(db: Connection, person_uuid: str) -> int:
         raise HTTPException(status_code=404, detail="Person not found.") from error
     other = db.execute(text("""
         SELECT p.id FROM person p JOIN account a ON a.id = p.account_id AND a.deleted_at IS NULL
-        WHERE p.uuid = :u
+        WHERE p.uuid = :u AND a.type = 'personal'
     """), {"u": key}).scalar()
     if other is None:
         raise HTTPException(status_code=404, detail="Person not found.")
@@ -88,7 +88,7 @@ def search(q: str, db: DB, person: CurrentPerson) -> list[dict]:
     like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     people = db.execute(text("""
         SELECT BIN_TO_UUID(p.uuid) AS id, p.id AS pk, p.username, p.name
-        FROM person p JOIN account a ON a.id = p.account_id AND a.deleted_at IS NULL
+        FROM person p JOIN account a ON a.id = p.account_id AND a.deleted_at IS NULL AND a.type = 'personal'
         WHERE p.id <> :me AND (p.username LIKE :q OR p.name LIKE :q)
         ORDER BY (p.username = :exact) DESC, (p.username LIKE :start) DESC, p.username
         LIMIT 20

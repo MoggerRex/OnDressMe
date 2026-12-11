@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from api.auth import CurrentAccount, CurrentPerson
+from api.config import STORAGE
 from api.db import DB
 from api.storage import absolute, person_folder, remove_folder, write
 
@@ -35,12 +36,14 @@ _SELECT = """
            l.created_at, l.updated_at, gt.code AS type_code, sz.code AS size,
            (SELECT COUNT(*) FROM listing_photo lp WHERE lp.listing_id = l.id) AS photos,
            l.shows_phone, l.shows_email, a.phone, a.email,
-           BIN_TO_UUID(p.uuid) AS seller_id, p.username, p.name AS seller_name
+           BIN_TO_UUID(p.uuid) AS seller_id, IF(s.id IS NULL, p.username, NULL) AS username,
+           COALESCE(s.name, p.name) AS seller_name, s.id IS NOT NULL AS is_store
     FROM listing l
     JOIN garment_type gt ON gt.id = l.garment_type_id
     JOIN size sz ON sz.id = l.size_id
     JOIN account a ON a.id = l.account_id AND a.deleted_at IS NULL
     JOIN person p ON p.account_id = a.id
+    LEFT JOIN store s ON s.account_id = a.id
     WHERE l.deleted_at IS NULL
 """
 
@@ -84,6 +87,7 @@ def _out(row, mine: bool) -> dict:
         "createdAt": row["created_at"].isoformat() + "Z",
         "updatedAt": row["updated_at"].isoformat() + "Z",
         "seller": {"id": row["seller_id"], "name": row["seller_name"], "username": row["username"],
+                   "isStore": bool(row["is_store"]),
                    "phone": row["phone"] if row["shows_phone"] else None,
                    "email": row["email"] if row["shows_email"] else None},
     }
@@ -111,7 +115,7 @@ def public_listings(db: DB, account_id: CurrentAccount, q: str = "") -> list[dic
     params: dict = {}
     query = q.strip()
     if query:
-        sql += " AND (l.title LIKE :q OR p.name LIKE :q)"
+        sql += " AND (l.title LIKE :q OR COALESCE(s.name, p.name) LIKE :q)"
         params["q"] = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = db.execute(text(sql + " ORDER BY l.created_at DESC LIMIT 200"), params).mappings().all()
     own = db.execute(text("SELECT BIN_TO_UUID(uuid) FROM person WHERE account_id = :a"), {"a": account_id}).scalar()
@@ -213,3 +217,59 @@ def delete_listing(listing_id: str, db: DB, person: CurrentPerson, account_id: C
         raise HTTPException(status_code=403, detail="Only the seller can delete this listing.")
     db.execute(text("UPDATE listing SET deleted_at = UTC_TIMESTAMP(6) WHERE id = :id"), {"id": pk})
     remove_folder(person_folder(person["uuid"]) / "marketplace" / listing_id)
+
+
+def _store(db: Connection, seller_id: str):
+    """La tienda detrás de un vendedor del marketplace (seller.id). 404 si no es una tienda."""
+    try:
+        key = uuid.UUID(seller_id).bytes
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Store not found.") from error
+    row = db.execute(text("""
+        SELECT s.account_id, s.name, s.banner_path, s.banner_color_hex
+        FROM person p
+        JOIN account a ON a.id = p.account_id AND a.deleted_at IS NULL
+        JOIN store s ON s.account_id = a.id
+        WHERE p.uuid = :u
+    """), {"u": key}).mappings().first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Store not found.")
+    return row
+
+
+@router.get("/stores/{seller_id}")
+def store_page(seller_id: str, db: DB, account_id: CurrentAccount) -> dict:
+    """Lo que cualquiera ve arriba del perfil de una tienda: su nombre y su banner (imagen o color)."""
+    store = _store(db, seller_id)
+    path = store["banner_path"]
+    file = STORAGE / path if path else None
+    return {
+        "name": store["name"],
+        "bannerColor": store["banner_color_hex"],
+        # Cambia con el archivo, para que el navegador no muestre el banner viejo.
+        "bannerVersion": file.stat().st_mtime_ns // 1_000_000 if file and file.is_file() else None,
+        "mine": store["account_id"] == account_id,
+    }
+
+
+@router.get("/stores/{seller_id}/banner", response_class=FileResponse)
+def store_banner(seller_id: str, db: DB, account_id: CurrentAccount) -> FileResponse:
+    return FileResponse(absolute(_store(db, seller_id)["banner_path"]))
+
+
+@router.get("/sellers/{seller_id}/photo", response_class=FileResponse)
+def seller_photo(seller_id: str, db: DB, account_id: CurrentAccount) -> FileResponse:
+    """Foto de perfil de quien vende, solo mientras tenga algo Disponible (o si es la tuya)."""
+    try:
+        key = uuid.UUID(seller_id).bytes
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Seller not found.") from error
+    path = db.execute(text("""
+        SELECT IF(s.id IS NULL, p.photo_path, s.photo_path)
+        FROM person p
+        JOIN account a ON a.id = p.account_id AND a.deleted_at IS NULL
+        LEFT JOIN store s ON s.account_id = a.id
+        WHERE p.uuid = :u AND (a.id = :a OR EXISTS (
+            SELECT 1 FROM listing l WHERE l.account_id = a.id AND l.status = 'published' AND l.deleted_at IS NULL))
+    """), {"u": key, "a": account_id}).scalar()
+    return FileResponse(absolute(path))

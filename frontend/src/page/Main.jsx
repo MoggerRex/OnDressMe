@@ -4,6 +4,7 @@ import Tutorial from '../features/tutorial/Tutorial.jsx';
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   CalendarDays,
   Check,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   Moon,
   Plus,
   RotateCcw,
+  Ruler,
   Rotate3d,
   Search,
   Share2,
@@ -24,15 +26,13 @@ import {
   ShoppingBag,
   Sparkles,
   SquarePen,
+  Store,
   Sun,
   Trash2,
   Upload,
   UserMinus,
   UserPlus,
   UserRound,
-  UserRoundCheck,
-  UserRoundPlus,
-  UserRoundStar,
   UsersRoundCollaboration,
   LogOut,
   UserGroup,
@@ -122,6 +122,7 @@ import {
   downloadCloudGarment,
   getCloudAvatar,
   getConnections,
+  getStorePage,
   listCloudGarments,
   listCloudOutfits,
   deleteListing,
@@ -135,6 +136,8 @@ import {
   requestConnection,
   searchPeople,
   setListingStatus,
+  sellerPhotoUrl,
+  storeBannerUrl,
   uploadCloudAvatar,
   uploadCloudGarment,
 } from '../services/cloudStore.js';
@@ -387,6 +390,14 @@ function closetItemsFrom(records, previous) {
     });
 }
 const WARDROBE_CATEGORIES = [...CATEGORIES, 'Favorites'];
+const CONDITION_LABELS_ES = {
+  new_with_tags: 'Nueva con etiquetas',
+  like_new: 'Como nueva',
+  very_good: 'Muy buena',
+  good: 'Buena',
+  fair: 'Aceptable',
+};
+
 const MARKETPLACE_CONDITIONS = {
   new_with_tags: 'New with tags', like_new: 'Like new', very_good: 'Very good', good: 'Good', fair: 'Fair',
 };
@@ -413,9 +424,6 @@ const CATEGORY_ITEM_TYPES = {
   Accessories: 'accessory',
 };
 
-// Quién vende una prenda: el vendedor viene de la API de datos (seller.id).
-const sellerKeyOf = (listing) => listing.seller?.id;
-const FOLLOWING_STORAGE_KEY = 'ondressme-market-following';
 
 // Conexiones: personas reales de la base de datos. Cada una con sus iniciales y un tono fijo de la paleta.
 const MEMBER_ACCENTS = ['#9b7464', '#75806b', '#6f7d8b', '#8e8d77', '#765746', '#727b51'];
@@ -1115,9 +1123,6 @@ export default function Main() {
     return () => { cancelled = true; };
   }, [authUser?.id]);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
-  const [storeProfileEditorOpen, setStoreProfileEditorOpen] = useState(false);
-  const [storeProfileDraft, setStoreProfileDraft] = useState(null);
-  const [storeProfileError, setStoreProfileError] = useState('');
   const [colorimetryOpen, setColorimetryOpen] = useState(false);
   const [profileScreenDirection, setProfileScreenDirection] = useState('');
   const [profileDraft, setProfileDraft] = useState(null);
@@ -1181,13 +1186,19 @@ export default function Main() {
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [marketFavoritesOnly, setMarketFavoritesOnly] = useState(false); // el catálogo solo muestra las prendas con corazón
-  const [followingOpen, setFollowingOpen] = useState(false); // panel lateral con los vendedores que sigues en el Marketplace
-  const [followedSellers, setFollowedSellers] = useState(() => { // [{ key, name }]: solo del Marketplace, aparte de las conexiones del Lobby
-    try { return JSON.parse(localStorage.getItem(FOLLOWING_STORAGE_KEY)) || []; } catch { return []; }
-  });
-  const [marketSeller, setMarketSeller] = useState(null); // clave del vendedor cuyas prendas se muestran
-  const [followingQuery, setFollowingQuery] = useState('');
-  const [followingClosing, setFollowingClosing] = useState(false);
+  const [storePage, setStorePage] = useState(null); // { id, name }: perfil de tienda abierto en el Marketplace
+  const [storeQuery, setStoreQuery] = useState('');
+  const [storeCategory, setStoreCategory] = useState('All');
+  const [storeSort, setStoreSort] = useState('recent');
+  const [storeHeader, setStoreHeader] = useState(null); // banner de la tienda abierta: { id, bannerColor, bannerVersion, mine }
+  useEffect(() => {
+    if (!storePage) return undefined;
+    let active = true;
+    getStorePage(storePage.id)
+      .then((data) => { if (active) setStoreHeader({ ...data, id: storePage.id }); })
+      .catch(() => {}); // sin banner: se ven las publicaciones igual
+    return () => { active = false; };
+  }, [storePage?.id]);
   // categoría y filtros del Marketplace (aparte de los del clóset)
   const [marketCategory, setMarketCategory] = useState('All');
   const [marketColors, setMarketColors] = useState([]);
@@ -1263,13 +1274,14 @@ export default function Main() {
 
   // Al entrar a una cuenta: primero el maniquí y la ropa que guarda el dispositivo (abre al instante), luego
   // se ponen al día con la base de datos (lo hecho en otros dispositivos baja, lo hecho aquí sube).
-  const accountId = authUser?.role === 'personal' ? authUser.id : null;
+  const accountId = authUser && authUser.role !== 'admin' ? authUser.id : null; // maniquí y clóset: personas y tiendas
+  const socialId = authUser?.role === 'personal' ? authUser.id : null; // amigos, lobby y jam: solo personas
   // Closet compartido: lo que llevo puesto (ids de la base) se publica a la jam mientras estoy en una.
   const wornRemoteIds = Object.keys(wornModels)
     .map((id) => closet3d.find((record) => record.garmentId === id)?.remoteId)
     .filter(Boolean)
     .sort();
-  const jam = useJam(Boolean(accountId), wornRemoteIds);
+  const jam = useJam(Boolean(socialId), wornRemoteIds);
   // La jam hace las veces de la pestaña Studio: al entrar a una (o al abrir la página estando en una) se muestra ahí.
   const jamId = jam.jam?.id;
   // Salir de la jam (o que te saquen) siempre regresa a Community (el Lobby).
@@ -1364,7 +1376,7 @@ export default function Main() {
 
   // Conexiones: se consultan al entrar y cada pocos segundos; una solicitud nueva llega como notificación.
   useEffect(() => {
-    if (!accountId) {
+    if (!socialId) {
       setConnections(NO_CONNECTIONS);
       notifiedRequestsRef.current = new Set();
       return undefined;
@@ -1381,7 +1393,7 @@ export default function Main() {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [accountId]);
+  }, [socialId]);
 
   useEffect(() => {
     if (!connectionToast) return undefined;
@@ -1429,7 +1441,7 @@ export default function Main() {
   // Buscar personas mientras se escribe (desde 2 letras).
   useEffect(() => {
     const query = peopleQuery.trim();
-    if (!accountId || query.replace(/^@/, '').length < 2) {
+    if (!socialId || query.replace(/^@/, '').length < 2) {
       setPeopleResults([]);
       setPeopleSearching(false);
       return undefined;
@@ -1446,7 +1458,7 @@ export default function Main() {
       active = false;
       clearTimeout(timer);
     };
-  }, [accountId, peopleQuery]);
+  }, [socialId, peopleQuery]);
 
   // Lo que lleva puesto el maniquí se recuerda en este dispositivo (por cuenta) para que siga puesto al recargar.
   useEffect(() => {
@@ -1496,10 +1508,6 @@ export default function Main() {
       window.removeEventListener('resize', updateMobileNavVisibility);
     };
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem(FOLLOWING_STORAGE_KEY, JSON.stringify(followedSellers));
-  }, [followedSellers]);
 
   useEffect(() => () => {
     if (lightingHoldTimerRef.current) clearTimeout(lightingHoldTimerRef.current);
@@ -1643,9 +1651,7 @@ export default function Main() {
     lobbyRectsRef.current = next;
   }, [communityScope, mobilePeopleSearchOpen, activeSection]);
 
-  const visibleSections = authUser?.role === 'store'
-    ? SECTIONS.filter(({ id }) => id === 'marketplace' || id === 'profile')
-    : SECTIONS;
+  const visibleSections = SECTIONS;
 
   useEffect(() => {
     if (authUser?.role === 'personal' && localStorage.getItem('ondressme.tutorial') === 'pending') setTutorialOpen(true);
@@ -1657,7 +1663,18 @@ export default function Main() {
     navigateTo('studio');
   }
 
+  function openStorePage(seller) {
+    navigateTo('marketplace');
+    setSelectedMarketplaceListing(null);
+    setStoreQuery('');
+    setStoreCategory('All');
+    setStoreSort('recent');
+    setStorePage({ id: seller.id, name: seller.name });
+    window.scrollTo({ top: 0 });
+  }
+
   function navigateTo(section) {
+    setStorePage(null);
     collapseScrollRef.current = 0;
     setActiveSection(section);
     setColorimetryOpen(false);
@@ -1665,9 +1682,6 @@ export default function Main() {
     setEditingLooks(false); // salir de Profile cancela la edición de outfits
     setClosetEditMode(false); // salir del clóset cancela la edición
     setMarketSearchOpen(false);
-    setFollowingOpen(false);
-    setFollowingClosing(false);
-    setMarketSeller(null);
     setSelectedClosetIds([]);
     setWardrobeFiltersOpen(false);
     setClosetNotice('');
@@ -1697,24 +1711,6 @@ export default function Main() {
     setActiveSection('studio');
     setColorimetryOpen(false);
     setProfileScreenDirection('');
-  }
-
-  function openStoreProfileEditor() {
-    setStoreProfileDraft({ name: authUser.name, email: authUser.email, phone: authUser.phone || '' });
-    setStoreProfileError('');
-    setStoreProfileEditorOpen(true);
-  }
-
-  async function saveStoreProfile(event) {
-    event.preventDefault();
-    try {
-      const account = await updateAccountProfile(storeProfileDraft);
-      setAuthUser(account);
-      setProfile((current) => ({ ...current, name: account.name }));
-      setStoreProfileEditorOpen(false);
-    } catch (error) {
-      setStoreProfileError(error instanceof Error ? error.message : 'Unable to update your profile.');
-    }
   }
 
   // Clóset 3D: las prendas del dispositivo para este cuerpo; las prendas de muestra salen.
@@ -2332,7 +2328,7 @@ export default function Main() {
     try {
       const [publicListings, mine] = await Promise.all([
         listMarketplace(),
-        authUser?.role === 'personal' ? listMyListings() : Promise.resolve([]),
+        listMyListings(),
       ]);
       setMarketplaceListings(publicListings);
       setMyListings(mine);
@@ -3192,17 +3188,192 @@ export default function Main() {
       : <GarmentArt item={{ ...CATEGORY_ART[listing.category], name: listing.name }} />;
   }
 
+  // Perfil de una tienda, al estilo de Facebook Marketplace: todas sus publicaciones disponibles en cuadrícula.
+  // El banner de la tienda en grande. A su dueña se le muestra lo que acaba de elegir y los botones para cambiarlo.
+  function renderStoreBanner() {
+    const header = storeHeader?.id === storePage.id ? storeHeader : null;
+    const image = header?.mine
+      ? profileBanner
+      : (header?.bannerVersion ? storeBannerUrl(storePage.id, header.bannerVersion) : null);
+    const color = header?.mine ? profileCardColor : header?.bannerColor;
+    return (
+      <div className="store-banner" style={color && !image ? { background: color } : undefined}>
+        {image && <img src={image} alt={`Banner de ${storePage.name}`} />}
+        {header?.mine && renderProfileBannerActions()}
+      </div>
+    );
+  }
+
+  // Jalar la pestaña hacia abajo cierra la hoja; si se suelta antes de 90 px, regresa a su lugar.
+  function dragSheetToClose(event, close) {
+    if (event.target.closest('button')) return;
+    const grip = event.currentTarget;
+    const sheet = grip.parentElement;
+    const startY = event.clientY;
+    let distance = 0;
+    grip.setPointerCapture(event.pointerId);
+    sheet.style.transition = 'none';
+    const move = (moved) => {
+      distance = Math.max(0, moved.clientY - startY);
+      sheet.style.transform = `translateY(${distance}px)`;
+    };
+    const end = (ended) => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', end);
+      grip.removeEventListener('pointercancel', end);
+      sheet.style.transition = 'transform 0.2s ease';
+      if (ended.type === 'pointerup' && distance > 90) {
+        sheet.style.transform = 'translateY(100%)';
+        setTimeout(close, 200);
+      } else {
+        sheet.style.transform = '';
+      }
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  }
+
+  // Detalle de una publicación. Solo las tiendas llevan "Vendedor verificado" y "Ver tienda".
+  function renderListingSheet(listing) {
+    const { seller } = listing;
+    const close = () => setSelectedMarketplaceListing(null);
+    const facts = [
+      [Shirt, 'Categoría', listing.category],
+      [Ruler, 'Talla', listing.size],
+      [BadgeCheck, 'Estado', CONDITION_LABELS_ES[listing.condition]],
+    ];
+    return (
+      <div className="dialog-backdrop listing-sheet-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}>
+        <section className="listing-sheet" role="dialog" aria-modal="true" aria-labelledby="listing-detail-title">
+          <div className="listing-sheet-grip" onPointerDown={(event) => dragSheetToClose(event, close)}>
+            <span className="listing-sheet-handle" aria-hidden="true" />
+            <div className="listing-sheet-top">
+              <span className="listing-sheet-chip">Categoría: {listing.category}</span>
+              <button className="listing-sheet-close" type="button" onClick={close} aria-label="Cerrar publicación"><X size={19} /></button>
+            </div>
+          </div>
+          <h2 id="listing-detail-title">{listing.name}</h2>
+          {seller.isStore && (
+            <p className="listing-sheet-verified"><BadgeCheck size={18} aria-hidden="true" /> Vendedor verificado • {seller.name}</p>
+          )}
+          <div className="listing-sheet-photo">{renderListingArt(listing)}</div>
+          <strong className="listing-sheet-price">
+            ${Number(listing.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {listing.currency}
+          </strong>
+          <h3>Descripción</h3>
+          <p className="listing-sheet-description">{listing.description || 'Sin descripción.'}</p>
+          <dl className="listing-sheet-facts">
+            {facts.map(([Icon, label, value]) => (
+              <div key={label}>
+                <dt><Icon size={16} aria-hidden="true" /> {label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="listing-sheet-seller">
+            <span className="listing-sheet-avatar" key={seller.id}>
+              {seller.name.charAt(0).toUpperCase()}
+              {/* Sin foto de perfil queda la inicial. */}
+              <img src={sellerPhotoUrl(seller.id)} alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+            </span>
+            <div>
+              <strong>{seller.name}</strong>
+              {seller.username && <span>@{seller.username}</span>}
+            </div>
+            {seller.isStore && (
+              <button className="listing-sheet-action" type="button" onClick={() => openStorePage(seller)}>
+                <Store size={17} /> Ver tienda
+              </button>
+            )}
+          </div>
+          {listing.mine ? (
+            <p className="listing-sheet-note">Esta es tu publicación.</p>
+          ) : (
+            <>
+              {seller.phone && (
+                <a className="listing-sheet-contact is-whatsapp" href={getWhatsAppLink(seller.phone, listing.name)} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle size={20} /> Contactar por WhatsApp
+                </a>
+              )}
+              {seller.email && (
+                <a className="listing-sheet-contact" href={`mailto:${seller.email}?subject=${encodeURIComponent(listing.name)}`}>
+                  <Mail size={20} /> Enviar correo
+                </a>
+              )}
+              {!seller.phone && !seller.email && <p className="listing-sheet-note">Este vendedor no tiene un medio de contacto disponible.</p>}
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  function renderStorePage() {
+    const term = storeQuery.trim().toLowerCase();
+    const all = marketplaceListings.filter((listing) => listing.seller.id === storePage.id);
+    const shown = all
+      .filter((listing) => (storeCategory === 'All' || listing.category === storeCategory) && listing.name.toLowerCase().includes(term))
+      .sort((a, b) => {
+        if (storeSort === 'cheap') return a.price - b.price;
+        if (storeSort === 'expensive') return b.price - a.price;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+
+    return (
+      <section className="page-content store-page" aria-labelledby="store-page-heading">
+        <button className="text-link store-page-back" type="button" onClick={() => setStorePage(null)}>
+          <ArrowLeft size={15} /> Marketplace
+        </button>
+        {renderStoreBanner()}
+        {storeHeader?.mine && profileBannerError && <p className="inline-notice error-notice" role="alert">{profileBannerError}</p>}
+        <h1 id="store-page-heading">Publicaciones de {storePage.name}</h1>
+        <div className="store-page-toolbar">
+          <label className="store-page-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Buscar publicaciones" placeholder="Buscar publicaciones" value={storeQuery} onChange={(event) => setStoreQuery(event.target.value)} />
+          </label>
+          <select className="store-page-select" aria-label="Categoría" value={storeCategory} onChange={(event) => setStoreCategory(event.target.value)}>
+            {CATEGORIES.map((category) => <option key={category} value={category}>{category === 'All' ? 'Todas las categorías' : category}</option>)}
+          </select>
+          <select className="store-page-select" aria-label="Ordenar por" value={storeSort} onChange={(event) => setStoreSort(event.target.value)}>
+            <option value="recent">Más recientes</option>
+            <option value="cheap">Precio: menor a mayor</option>
+            <option value="expensive">Precio: mayor a menor</option>
+          </select>
+        </div>
+        <div className="store-page-grid">
+          {shown.map((listing) => (
+            <button className="store-item" type="button" key={listing.id} onClick={() => setSelectedMarketplaceListing(listing)}>
+              <span className="store-item-art">{renderListingArt(listing)}</span>
+              <strong>{listing.currency === 'MXN' ? 'MX$' : '$'}{Number(listing.price).toLocaleString('es-MX', { maximumFractionDigits: 2 })}</strong>
+              <span className="store-item-name">{listing.name}</span>
+              <span className="store-item-detail">{listing.category} · Talla {listing.size}</span>
+            </button>
+          ))}
+        </div>
+        {shown.length === 0 && (
+          <p className="empty-state">
+            {marketplaceLoading ? 'Cargando…' : (all.length === 0 ? 'Esta tienda no tiene publicaciones disponibles.' : 'Ninguna publicación coincide.')}
+          </p>
+        )}
+      </section>
+    );
+  }
+
   function renderMarketplace() {
+    if (storePage) return renderStorePage();
     const query = marketplaceQuery.trim().toLowerCase();
     const visibleListings = marketplaceListings.filter((listing) => (
       (marketCategory === 'All' || listing.category === marketCategory)
       && (!marketFavoritesOnly || savedMarketplaceIds.includes(listing.id))
-      && (!marketSeller || sellerKeyOf(listing) === marketSeller)
       && `${listing.name} ${listing.category} ${listing.seller.name}`.toLowerCase().includes(query)
       && (marketColors.length === 0
         || marketColors.includes(colorFamilyOf(itemColors[`market-${listing.id}`] || CATEGORY_ART[listing.category]?.color)))
     ));
-    const canSell = authUser.role === 'personal';
+    const canSell = authUser.role !== 'admin';
     const garments = marketplaceSellFormOpen ? sellableGarments() : [];
     const draftGarment = garments.find((garment) => garment.remoteId === marketplaceDraft.garmentId);
     const draftSizes = draftGarment?.garmentType === 'shoes' ? MARKETPLACE_SHOE_SIZES : MARKETPLACE_SIZES;
@@ -3268,12 +3439,6 @@ export default function Main() {
           <>
 
         {renderCategoryTabs(false, true)}
-        {marketSeller && (
-          <p className="market-seller-chip">
-            Pieces from {followedSellers.find((seller) => seller.key === marketSeller)?.name || marketSeller}
-            <button type="button" aria-label="Show pieces from everyone" onClick={() => setMarketSeller(null)}><X size={13} /></button>
-          </p>
-        )}
 
         <div className="marketplace-grid">
           {visibleListings.map((listing) => {
@@ -3310,15 +3475,9 @@ export default function Main() {
                 >
                   <Heart size={16} fill={isSaved ? 'currentColor' : 'none'} />
                 </button>
-                {!listing.mine && (
-                  <button
-                    className={`marketplace-follow-button${isFollowing(listing) ? ' is-following' : ''}`}
-                    type="button"
-                    aria-pressed={isFollowing(listing)}
-                    aria-label={`${isFollowing(listing) ? 'Unfollow' : 'Follow'} ${listing.seller}`}
-                    onClick={() => toggleFollowSeller(listing)}
-                  >
-                    {isFollowing(listing) ? <UserRoundCheck size={13} /> : <UserRoundPlus size={13} />}
+                {listing.seller.isStore && (
+                  <button className="marketplace-store-button" type="button" onClick={() => openStorePage(listing.seller)}>
+                    Ver perfil
                   </button>
                 )}
               </article>
@@ -3378,75 +3537,7 @@ export default function Main() {
           </div>
         )}
         {marketplaceNotice && !marketplaceSellFormOpen && <p className="inline-notice" role="status">{marketplaceNotice}</p>}
-        {!canSell && <p className="community-demo-note">Store accounts can browse the marketplace; listing pieces requires a personal account with a closet.</p>}
       </section>
-      {followingOpen && (
-        <div
-          className={`following-backdrop${followingClosing ? ' is-closing' : ''}`}
-          onMouseDown={(event) => { if (event.target === event.currentTarget) closeFollowing(); }}
-        >
-          <section className="following-panel" role="dialog" aria-modal="true" aria-labelledby="following-title">
-            <div className="following-heading">
-              <h2 id="following-title">Following</h2>
-              <button className="icon-button" type="button" onClick={closeFollowing} aria-label="Close following panel">
-                <X size={19} />
-              </button>
-            </div>
-            <label className="search-field following-search">
-              <Search size={17} />
-              <input
-                type="search"
-                aria-label="Search people you follow"
-                placeholder="Search sellers"
-                value={followingQuery}
-                onChange={(event) => setFollowingQuery(event.target.value)}
-              />
-            </label>
-            <div className="community-member-list">
-              {followedSellers
-                .filter((seller) => seller.name.toLowerCase().includes(followingQuery.trim().toLowerCase()))
-                .map((seller) => {
-                  const pieces = marketplaceListings.filter((listing) => sellerKeyOf(listing) === seller.key).length;
-                  return (
-                    <article className="community-member-card" key={seller.key}>
-                      <button
-                        className="following-row-open"
-                        type="button"
-                        onClick={() => { setMarketSeller(seller.key); setMarketCategory('All'); closeFollowing(); }}
-                      >
-                        <span className="community-member-avatar" style={{ '--member-accent': memberAccent(seller.name) }} aria-hidden="true">
-                          {memberInitials(seller.name)}
-                        </span>
-                        <span className="community-member-copy">
-                          <strong>{seller.name}</strong>
-                          <small>{pieces} {pieces === 1 ? 'piece' : 'pieces'} listed</small>
-                        </span>
-                      </button>
-                      <button
-                        className="button community-connect-button community-decline-button"
-                        type="button"
-                        aria-label={`Unfollow ${seller.name}`}
-                        title="Unfollow"
-                        onClick={() => {
-                          setFollowedSellers((current) => current.filter((other) => other.key !== seller.key));
-                          if (marketSeller === seller.key) setMarketSeller(null);
-                        }}
-                      >
-                        <UserRoundCheck size={14} />
-                      </button>
-                    </article>
-                  );
-                })}
-            </div>
-            {followedSellers.length === 0 && (
-              <p className="lobby-empty">You are not following any seller yet. Tap the follow button on a piece to find their items here faster.</p>
-            )}
-            {followedSellers.length > 0 && !followedSellers.some((seller) => seller.name.toLowerCase().includes(followingQuery.trim().toLowerCase())) && (
-              <p className="lobby-empty">No sellers match your search.</p>
-            )}
-          </section>
-        </div>
-      )}
       {marketplaceSellFormOpen && (
         <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setMarketplaceSellFormOpen(false);
@@ -3650,25 +3741,6 @@ export default function Main() {
       )}
       </>
     );
-  }
-
-  function isFollowing(listing) {
-    return followedSellers.some((seller) => seller.key === sellerKeyOf(listing));
-  }
-
-  function toggleFollowSeller(listing) {
-    const key = sellerKeyOf(listing);
-    setFollowedSellers((current) => (
-      current.some((seller) => seller.key === key)
-        ? current.filter((seller) => seller.key !== key)
-        : [...current, { key, name: listing.seller.name }]
-    ));
-  }
-
-  function closeFollowing() {
-    setFollowingQuery('');
-    setFollowingClosing(true);
-    setTimeout(() => { setFollowingOpen(false); setFollowingClosing(false); }, 220);
   }
 
   function renderMemberCard(person, note, actions) {
@@ -3884,7 +3956,7 @@ export default function Main() {
 
         {lobbyNotice && <p className="inline-notice lobby-notice" role="status">{lobbyNotice}</p>}
 
-        {accountId && (
+        {socialId && (
           <section className="lobby-panel jam-lobby-panel" aria-labelledby="jam-lobby-heading">
             <h2 id="jam-lobby-heading" className="jam-lobby-title">Shared closet</h2>
             <p className="jam-lobby-text">Dress up with up to {jam.maxMembers} friends in the same room and see each other's outfits live.</p>
@@ -4129,10 +4201,18 @@ export default function Main() {
         <div className="profile-content-grid">
           <article className="profile-panel">
             <div className="panel-heading"><h2>Store profile</h2></div>
-            <p>Your store account can browse the pieces listed in Marketplace.</p>
-            <button className="text-link" type="button" onClick={() => navigateTo('marketplace')}>
-              Go to Marketplace <ArrowRight size={15} />
-            </button>
+            <p>Create your store's mannequin, add garments to your closet and publish them in Marketplace.</p>
+            <div className="store-profile-links">
+              <button className="text-link" type="button" onClick={openProfileEditor}>
+                Set up mannequin <ArrowRight size={15} />
+              </button>
+              <button className="text-link" type="button" onClick={() => navigateTo('closet')}>
+                Go to my closet <ArrowRight size={15} />
+              </button>
+              <button className="text-link" type="button" onClick={() => navigateTo('marketplace')}>
+                Go to Marketplace <ArrowRight size={15} />
+              </button>
+            </div>
           </article>
         </div>
       </section>
@@ -4259,7 +4339,7 @@ export default function Main() {
           <img className="wordmark-image" src="/ondressme-logo2.png" alt="" />
           <span className="wordmark-name">OnDressMe</span>
         </button>
-        <nav className={`desktop-nav${authUser.role === 'store' ? ' is-store-nav' : ''}`} aria-label="Main navigation">
+        <nav className="desktop-nav" aria-label="Main navigation">
           {visibleSections.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" className={activeSection === id ? 'desktop-nav-item is-active' : 'desktop-nav-item'} onClick={() => navigateTo(id)} aria-label={label} title={label}>
               <Icon size={16} /><span className="desktop-nav-label">{label}</span>
@@ -4279,7 +4359,7 @@ export default function Main() {
               <LogOut size={19} />
             </button>
           )}
-          {activeSection === 'studio' && !jam.jam && (
+          {socialId && activeSection === 'studio' && !jam.jam && (
             <button
               className="icon-button header-context-action"
               type="button"
@@ -4318,18 +4398,6 @@ export default function Main() {
               {closetEditMode ? <Check size={19} /> : <SquarePen size={19} />}
             </button>
           )}
-          {activeSection === 'marketplace' && (
-            <button
-              className="icon-button header-context-action"
-              type="button"
-              aria-label="Sellers you follow"
-              aria-haspopup="dialog"
-              title="Following"
-              onClick={() => { setFollowingClosing(false); setFollowingOpen(true); }}
-            >
-              <UserRoundStar size={19} />
-            </button>
-          )}
           {activeSection === 'profile' && colorimetryOpen && (
             <button
               className="icon-button header-context-action"
@@ -4350,7 +4418,7 @@ export default function Main() {
               type="button"
               aria-label="Edit profile"
               title="Edit profile"
-              onClick={authUser.role === 'store' ? openStoreProfileEditor : openProfileEditor}
+              onClick={openProfileEditor}
             >
               <Settings size={19} />
             </button>
@@ -4541,75 +4609,7 @@ export default function Main() {
         </div>
       )}
 
-      {selectedMarketplaceListing && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setSelectedMarketplaceListing(null);
-        }}>
-          <section className="profile-dialog listing-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="listing-detail-title">
-            <div className="dialog-heading">
-              <div>
-                <p className="eyebrow">MARKETPLACE LISTING</p>
-                <h2 id="listing-detail-title">{selectedMarketplaceListing.name}</h2>
-              </div>
-              <button className="icon-button" type="button" onClick={() => setSelectedMarketplaceListing(null)} aria-label="Close listing details"><X size={19} /></button>
-            </div>
-            <div className="listing-detail-layout">
-              <div className="listing-detail-image">
-                {renderListingArt(selectedMarketplaceListing)}
-              </div>
-              <div className="listing-detail-copy">
-                <strong className="listing-detail-price">${Number(selectedMarketplaceListing.price).toFixed(2)} {selectedMarketplaceListing.currency}</strong>
-                <h3>Description</h3>
-                <p className="listing-detail-description">{selectedMarketplaceListing.description || 'No description provided.'}</p>
-                <dl className="listing-detail-facts">
-                  <div><dt>Category</dt><dd>{selectedMarketplaceListing.category}</dd></div>
-                  <div><dt>Size</dt><dd>{selectedMarketplaceListing.size}</dd></div>
-                  <div><dt>Condition</dt><dd>{MARKETPLACE_CONDITIONS[selectedMarketplaceListing.condition]}</dd></div>
-                </dl>
-                <div className="listing-seller-contact">
-                  <p className="eyebrow">SELLER</p>
-                  <strong>{selectedMarketplaceListing.seller.name}{selectedMarketplaceListing.seller.username ? ` · @${selectedMarketplaceListing.seller.username}` : ''}</strong>
-                  {selectedMarketplaceListing.mine && <p className="listing-contact-unavailable">This is your listing.</p>}
-                  {!selectedMarketplaceListing.mine && (
-                    <button
-                      className="button button-outline button-small listing-follow-button"
-                      type="button"
-                      aria-pressed={isFollowing(selectedMarketplaceListing)}
-                      onClick={() => toggleFollowSeller(selectedMarketplaceListing)}
-                    >
-                      {isFollowing(selectedMarketplaceListing) ? <><UserRoundCheck size={14} /> Following</> : <><UserRoundPlus size={14} /> Follow seller</>}
-                    </button>
-                  )}
-                  {!selectedMarketplaceListing.mine && selectedMarketplaceListing.seller.phone && (
-                    <>
-                      <a
-                        className="button button-dark"
-                        href={getWhatsAppLink(selectedMarketplaceListing.seller.phone, selectedMarketplaceListing.name)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <MessageCircle size={15} /> Contact on WhatsApp
-                      </a>
-                      <span>{selectedMarketplaceListing.seller.phone}</span>
-                    </>
-                  )}
-                  {!selectedMarketplaceListing.mine && selectedMarketplaceListing.seller.email && (
-                    <a
-                      className="button button-outline"
-                      href={`mailto:${selectedMarketplaceListing.seller.email}?subject=${encodeURIComponent(selectedMarketplaceListing.name)}`}
-                    >
-                      Send an email
-                    </a>
-                  )}
-                  {!selectedMarketplaceListing.mine && !selectedMarketplaceListing.seller.phone && !selectedMarketplaceListing.seller.email && (
-                    <p className="listing-contact-unavailable">The seller has no contact method available.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
+      {selectedMarketplaceListing && renderListingSheet(selectedMarketplaceListing)}
 
       {tutorialConfirmOpen && createPortal(
         <div className="dialog-backdrop is-centered" onMouseDown={(event) => {
@@ -4939,54 +4939,6 @@ export default function Main() {
               {profileError && <p className="inline-notice error-notice" role="alert">{profileError}</p>}
               <div className="dialog-actions profile-editor-actions">
                 <button className="button dialog-button" type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button>
-                <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
-      {storeProfileEditorOpen && storeProfileDraft && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setStoreProfileEditorOpen(false);
-        }}>
-          <section className="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="store-profile-dialog-title">
-            <div className="dialog-heading">
-              <h2 id="store-profile-dialog-title">Edit store profile</h2>
-              <button className="icon-button" type="button" onClick={() => setStoreProfileEditorOpen(false)} aria-label="Close store profile editor"><X size={19} /></button>
-            </div>
-            <form onSubmit={saveStoreProfile}>
-              <label className="form-field">Store name
-                <input
-                  type="text"
-                  autoComplete="organization"
-                  maxLength={80}
-                  value={storeProfileDraft.name}
-                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, name: event.target.value })}
-                  required
-                />
-              </label>
-              <label className="form-field">Phone number for WhatsApp
-                <input
-                  type="tel"
-                  autoComplete="tel"
-                  value={storeProfileDraft.phone}
-                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, phone: event.target.value })}
-                  placeholder="+52 55 1234 5678"
-                  required
-                />
-              </label>
-              <label className="form-field">Email
-                <input
-                  type="email"
-                  autoComplete="email"
-                  value={storeProfileDraft.email}
-                  onChange={(event) => setStoreProfileDraft({ ...storeProfileDraft, email: event.target.value })}
-                  required
-                />
-              </label>
-              {storeProfileError && <p className="inline-notice error-notice" role="alert">{storeProfileError}</p>}
-              <div className="dialog-actions">
-                <button className="button dialog-button" type="button" onClick={() => setStoreProfileEditorOpen(false)}>Cancel</button>
                 <button className="button dialog-button" type="submit">Save changes <Check size={15} /></button>
               </div>
             </form>

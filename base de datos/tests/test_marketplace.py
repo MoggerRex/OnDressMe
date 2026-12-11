@@ -40,7 +40,7 @@ def _row(**extra):
     row = {"id": "x", "title": "Blazer", "description": "d", "item_condition": "good", "price": Decimal("45.50"),
            "currency": "MXN", "status": "published", "created_at": datetime(2026, 1, 1), "updated_at": datetime(2026, 1, 2),
            "type_code": "blazer", "size": "M", "photos": 1, "shows_phone": True, "shows_email": True,
-           "phone": "+5215512345678", "email": "a@b.co", "seller_id": "s", "username": "ana", "seller_name": "Ana"}
+           "phone": "+5215512345678", "email": "a@b.co", "seller_id": "s", "username": "ana", "seller_name": "Ana", "is_store": 0}
     return {**row, **extra}
 
 
@@ -54,3 +54,8 @@ def test_no_se_muestra_el_contacto_que_el_vendedor_oculta():
     out = marketplace._out(_row(shows_phone=False), mine=False)
     assert out["seller"]["phone"] is None and out["seller"]["email"] == "a@b.co"
     assert marketplace._out(_row(photos=0), mine=False)["hasPhoto"] is False
+
+
+def test_marca_las_publicaciones_de_tiendas():
+    assert marketplace._out(_row(is_store=1), mine=False)["seller"]["isStore"] is True
+    assert marketplace._out(_row(), mine=False)["seller"]["isStore"] is False
